@@ -152,7 +152,9 @@ for (const filePath of files) {
   if (html.includes('id="afuchat-static-content"')) continue;
 
   const route = routeForFile(relative(root, filePath).replaceAll("\\", "/"));
-  if (!route) continue;
+  // Only inject shared public landing routes. Keep authentication and app-only
+  // routes untouched because their Expo HTML structures are not crawler pages.
+  if (!route || !Object.hasOwn(routeCopy, route)) continue;
   const copy = fallbackFor(route);
   const title = escapeAttribute(copy.title.trim());
   const description = escapeAttribute(copy.description);
@@ -177,11 +179,13 @@ for (const filePath of files) {
   `;
 
   const enhancedHead = html.replace("</head>", `${metadata}</head>`);
-  const rootPattern = /(<div\b[^>]*\bid=["']root["'][^>]*>)(\s*<\/div>)/i;
+  // Match the root opening tag whether Expo emitted an empty root or
+  // pre-rendered children. Insert crawler copy at the start of the root.
+  const rootPattern = /<div\\b(?=[^>]*\\bid=["']root["'])[^>]*>/i;
   if (!rootPattern.test(enhancedHead)) {
-    throw new Error(`[static-web] expected Expo root element in ${relative(root, filePath)}; refusing to emit a JS-only crawler page`);
+    throw new Error(`[static-web] expected Expo root element on public route ${route}; refusing to emit a JS-only crawler page`);
   }
-  const enhanced = enhancedHead.replace(rootPattern, `$1${fallback}$2`);
+  const enhanced = enhancedHead.replace(rootPattern, (openingTag) => `${openingTag}${fallback}`);
   await writeFile(filePath, enhanced);
   updated += 1;
 }
