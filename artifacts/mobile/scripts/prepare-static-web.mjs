@@ -261,18 +261,21 @@ ${audioUrl ? `<audio controls preload="none" src="${escapeHtml(audioUrl)}">Your 
        "headline": item.content?.title || "Public content on AfuChat",
        "description": String(item.content?.description || "Public content shared on AfuChat").slice(0, 300),
        "url": canonicalUrl,
+       ...(item.content?.image ? { "image": item.content.image } : {}),
        "datePublished": item.createdAt || undefined,
        "publisher": { "@type": "Organization", "name": "AfuChat", "url": "https://afuchat.com/" },
        ...(item.kind === "video" && item.videoUrl ? { "contentUrl": item.videoUrl } : {}),
      };
      const safeSchema = JSON.stringify(schema).replaceAll("<", "\\u003c");
+     const previewImage = typeof item.content?.image === "string" && /^https:\/\//i.test(item.content.image) ? item.content.image : "";
      const page = `<!doctype html>
  <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>${title}</title><meta name="description" content="${description}">
  <link rel="canonical" href="${canonicalUrl}"><meta name="robots" content="index,follow">
  <meta property="og:site_name" content="AfuChat"><meta property="og:type" content="${item.kind === "article" ? "article" : item.kind === "video" ? "video.other" : "website"}">
  <meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${canonicalUrl}">
- <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">
+ ${previewImage ? `<meta property="og:image" content="${escapeHtml(previewImage)}"><meta name="twitter:image" content="${escapeHtml(previewImage)}">` : ""}
+ <meta name="twitter:card" content="${previewImage ? "summary_large_image" : "summary"}"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">
  <script type="application/ld+json">${safeSchema}</script>
  <style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172033;font:16px/1.65 system-ui,-apple-system,sans-serif}header{padding:18px 22px;background:#fff;border-bottom:1px solid #e5e9f0}header a{color:#1f65ce;text-decoration:none;font-weight:800;font-size:20px}main{max-width:780px;margin:30px auto;padding:28px;background:#fff;border:1px solid #e5e9f0;border-radius:16px;overflow-wrap:anywhere}h1{line-height:1.25}p{color:#374151}a{color:#2458d3}img,video{max-width:100%;height:auto;border-radius:12px}@media(max-width:600px){main{margin:16px;padding:20px;border-radius:12px}}</style>
  </head><body><header><a href="/">AfuChat</a></header><main>${body}<p><a href="/welcome">Open AfuChat</a></p></main></body></html>`;
