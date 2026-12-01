@@ -234,6 +234,34 @@ export async function publicProfileSummaries() {
   );
 }
 
+export async function publicPostPages() {
+  // Export only explicitly public (or legacy-null visibility) content. Never crawl private,
+  // followers-only, group-only, or otherwise restricted posts.
+  const posts = await rows(
+    "posts",
+    "id,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
+    [
+      ["or", "(visibility.eq.public,visibility.is.null)"],
+      ["order", "created_at.desc"],
+      ["limit", "1000"],
+    ],
+  );
+  return (Array.isArray(posts) ? posts : [])
+    .filter((post) => post?.id && (post.content || post.image_url || post.article_title || post.article_body || post.video_url || post.post_images?.length))
+    .map((post) => {
+      const kind = post.post_type === "article"
+        ? "article"
+        : (post.post_type === "video" || post.video_url ? "video" : "post");
+      return {
+        id: String(post.id),
+        kind,
+        createdAt: post.created_at || null,
+        videoUrl: post.video_url || null,
+        content: postContent(post, kind),
+      };
+    });
+}
+
 async function postById(id, requiredType = null) {
   const post = await first("posts",
     "id,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
