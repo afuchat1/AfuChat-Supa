@@ -177,7 +177,7 @@ for (const filePath of files) {
   `;
 
   const enhancedHead = html.replace("</head>", `${metadata}</head>`);
-  const rootPattern = /(<div\\b[^>]*\\bid=["']root["'][^>]*>)(\\s*<\\/div>)/i;
+  const rootPattern = /(<div\b[^>]*\bid=["']root["'][^>]*>)(\s*<\/div>)/i;
   if (!rootPattern.test(enhancedHead)) {
     throw new Error(`[static-web] expected Expo root element in ${relative(root, filePath)}; refusing to emit a JS-only crawler page`);
   }
