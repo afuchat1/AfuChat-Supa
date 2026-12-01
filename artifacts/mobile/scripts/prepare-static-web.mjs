@@ -109,7 +109,7 @@ try {
     // and is replaced by the app when the Expo bundle hydrates.
     const crawlerMarkup = `\n<main id="afuchat-static-content" aria-label="Public AfuChat profile">\n${content.html}\n<p><a href="/welcome">Open AfuChat</a></p>\n</main>\n`;
     const profileMetadata = `\n<title>${title}</title>\n<meta name="description" content="${description}">\n<link rel="canonical" href="${canonicalUrl}">\n<meta property="og:type" content="profile">\n<meta property="og:site_name" content="AfuChat">\n<meta property="og:title" content="${title}">\n<meta property="og:description" content="${description}">\n<meta property="og:url" content="${canonicalUrl}">\n<meta name="robots" content="index,follow">\n`;
-    const rootPattern = /<div\\b(?=[^>]*\\bid=["']root["'])[^>]*>/i;
+    const rootPattern = /<div\b(?=[^>]*\bid=["']root["'])[^>]*>/i;
     if (!rootPattern.test(template)) throw new Error("[static-web] Expo handle template has no root element");
     const profilePage = template
       .replace("</head>", `${profileMetadata}</head>`)
