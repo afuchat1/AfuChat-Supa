@@ -149,7 +149,7 @@ try {
 let updated = 0;
 for (const filePath of files) {
   const html = await readFile(filePath, "utf8");
-  if (html.includes('id="afuchat-nojs-content"')) continue;
+  if (html.includes('id="afuchat-static-content"')) continue;
 
   const route = routeForFile(relative(root, filePath).replaceAll("\\", "/"));
   if (!route) continue;
@@ -160,12 +160,13 @@ for (const filePath of files) {
   const canonicalMetadata = canonicalUrl
     ? `\n    <link rel="canonical" href="${escapeAttribute(canonicalUrl)}">\n    <meta property="og:url" content="${escapeAttribute(canonicalUrl)}">\n  `
     : "";
+  // Put real, readable HTML inside the app root. Crawlers and scrapers can
+  // extract it from the initial response without running JavaScript. Expo's
+  // client renderer replaces the root contents when the interactive app boots.
   const fallback = `
-    <noscript>
-      <main id="afuchat-nojs-content" aria-label="${title}">
-        ${copy.body}
-      </main>
-    </noscript>
+    <main id="afuchat-static-content" aria-label="${title}">
+      ${copy.body}
+    </main>
   `;
   const metadata = `
     <title>${title}</title>
@@ -175,9 +176,12 @@ for (const filePath of files) {
     ${canonicalMetadata}
   `;
 
-  const enhanced = html
-    .replace("</head>", `${metadata}</head>`)
-    .replace("</body>", `${fallback}</body>`);
+  const enhancedHead = html.replace("</head>", `${metadata}</head>`);
+  const rootPattern = /(<div\\b[^>]*\\bid=["']root["'][^>]*>)(\\s*<\\/div>)/i;
+  if (!rootPattern.test(enhancedHead)) {
+    throw new Error(`[static-web] expected Expo root element in ${relative(root, filePath)}; refusing to emit a JS-only crawler page`);
+  }
+  const enhanced = enhancedHead.replace(rootPattern, `$1${fallback}$2`);
   await writeFile(filePath, enhanced);
   updated += 1;
 }
@@ -353,4 +357,4 @@ await writeFile(join(root, "robots.txt"), [
   "",
 ].join("\n"));
 
-console.log(`[static-web] added crawlable fallback content to ${updated} HTML routes, prerendered ${generatedProfiles} public profiles and ${generatedFreeMusic} free music pages, and generated ${generatedPublicPosts} public post/article/video pages and ${generatedPublicChannels} public channel pages plus canonical metadata, sitemap.xml, and crawler-specific robots.txt`);
+console.log(`[static-web] embedded JavaScript-independent HTML in ${updated} HTML routes, prerendered ${generatedProfiles} public profiles and ${generatedFreeMusic} free music pages, and generated ${generatedPublicPosts} public post/article/video pages and ${generatedPublicChannels} public channel pages plus canonical metadata, sitemap.xml, and crawler-specific robots.txt`);
