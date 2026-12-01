@@ -279,9 +279,9 @@ ${audioUrl ? `<audio controls preload="none" src="${escapeHtml(audioUrl)}">Your 
  <script type="application/ld+json">${safeSchema}</script>
  <style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172033;font:16px/1.65 system-ui,-apple-system,sans-serif}header{padding:18px 22px;background:#fff;border-bottom:1px solid #e5e9f0}header a{color:#1f65ce;text-decoration:none;font-weight:800;font-size:20px}main{max-width:780px;margin:30px auto;padding:28px;background:#fff;border:1px solid #e5e9f0;border-radius:16px;overflow-wrap:anywhere}h1{line-height:1.25}p{color:#374151}a{color:#2458d3}img,video{max-width:100%;height:auto;border-radius:12px}@media(max-width:600px){main{margin:16px;padding:20px;border-radius:12px}}</style>
  </head><body><header><a href="/">AfuChat</a></header><main>${body}<p><a href="/welcome">Open AfuChat</a></p></main></body></html>`;
-     const target = join(root, item.kind, id);
-     await (await import("node:fs/promises")).mkdir(target, { recursive: true });
-     await writeFile(join(target, "index.html"), page);
+     const routeDirectory = join(root, item.kind);
+     await (await import("node:fs/promises")).mkdir(routeDirectory, { recursive: true });
+     await writeFile(join(routeDirectory, `${id}.html`), page);
      publicPostUrls.push(canonicalUrl);
      generatedPublicPosts += 1;
    }
