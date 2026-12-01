@@ -290,6 +290,22 @@ const publicUrls = Object.keys(routeCopy).map((route) => `https://afuchat.com${r
 publicUrls.push(...profileUrls, ...musicUrls, ...publicPostUrls);
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${publicUrls.map((url) => `  <url><loc>${url}</loc></url>`).join("\n")}\n</urlset>\n`;
 await writeFile(join(root, "sitemap.xml"), sitemap);
-await writeFile(join(root, "robots.txt"), "User-agent: *\nAllow: /\nSitemap: https://afuchat.com/sitemap.xml\n");
+await writeFile(join(root, "robots.txt"), [
+  "User-agent: *",
+  "Allow: /",
+  "",
+  "# Public pages are searchable; model-training crawler remains opted out.",
+  "User-agent: OAI-SearchBot",
+  "Allow: /",
+  "",
+  "User-agent: ChatGPT-User",
+  "Allow: /",
+  "",
+  "User-agent: GPTBot",
+  "Disallow: /",
+  "",
+  "Sitemap: https://afuchat.com/sitemap.xml",
+  "",
+].join("\n"));
 
 console.log(`[static-web] added crawlable fallback content to ${updated} HTML routes, prerendered ${generatedProfiles} public profiles and ${generatedFreeMusic} free music pages, and generated ${generatedPublicPosts} public post/article/video pages plus canonical metadata, sitemap.xml, and crawler-specific robots.txt`);
