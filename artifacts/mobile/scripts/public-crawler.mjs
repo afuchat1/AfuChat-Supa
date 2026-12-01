@@ -307,6 +307,26 @@ async function channelById(id) {
   ]);
 }
 
+export async function publicChannels() {
+  // Only channels explicitly marked public are eligible for static discovery.
+  const channels = await rows(
+    "channels",
+    "id,name,handle,description,avatar_url,is_public",
+    [
+      ["is_public", "eq.true"],
+      ["order", "name.asc"],
+      ["limit", "1000"],
+    ],
+  );
+  return (Array.isArray(channels) ? channels : [])
+    .filter((channel) => channel?.id && channel.is_public === true)
+    .map((channel) => ({
+      id: String(channel.id),
+      content: channelContent(channel),
+      image: typeof channel.avatar_url === "string" && /^https:\/\//i.test(channel.avatar_url) ? channel.avatar_url : null,
+    }));
+}
+
 function channelContent(channel) {
   const name = text(channel.name || channel.handle || "Public channel");
   return {
