@@ -102,7 +102,7 @@ try {
     });
     const title = content.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
     const description = content.description.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-    const canonicalUrl = `https://afuchat.com/${encodeURIComponent(handle)}`;
+    const canonicalUrl = `https://afuchat.com/@${encodeURIComponent(handle)}`;
     const profilePage = `<!doctype html>
 <html lang="en">
 <head>
@@ -138,6 +138,10 @@ try {
   <footer>Public profile on AfuChat</footer>
 </body>
 </html>`;
+    // Expo Router serves public profiles at /@handle. Emit that exact static
+    // asset path so Cloudflare Pages returns profile HTML before the SPA fallback.
+    await writeFile(join(root, `@${handle}.html`), profilePage);
+    // Keep the legacy /handle URL resolving to the same profile document.
     await writeFile(join(root, `${handle}.html`), profilePage);
     profileUrls.push(canonicalUrl);
     generatedProfiles += 1;
