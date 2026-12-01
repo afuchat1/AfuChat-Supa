@@ -235,6 +235,48 @@ ${audioUrl ? `<audio controls preload="none" src="${escapeHtml(audioUrl)}">Your 
 }
 
 
+
+ // Public channels are indexed only when their database record explicitly sets is_public=true.
+ let generatedPublicChannels = 0;
+ const publicChannelUrls = [];
+ try {
+   const channels = await publicChannels();
+   const channelRoot = join(root, "channel");
+   await (await import("node:fs/promises")).mkdir(channelRoot, { recursive: true });
+   const escapeChannel = (value) => String(value ?? "")
+     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+   for (const channel of Array.isArray(channels) ? channels : []) {
+     const id = String(channel?.id || "").trim();
+     if (!/^[a-zA-Z0-9-]{8,100}$/.test(id)) continue;
+     const canonicalUrl = `https://afuchat.com/channel/${encodeURIComponent(id)}`;
+     const title = escapeChannel(channel.content?.title || "Public AfuChat channel");
+     const description = escapeChannel(String(channel.content?.description || "Public channel on AfuChat").slice(0, 300));
+     const imageUrl = channel.image || "";
+     const schema = JSON.stringify({
+       "@context": "https://schema.org",
+       "@type": "WebPage",
+       "name": channel.content?.title || "Public AfuChat channel",
+       "description": String(channel.content?.description || "Public channel on AfuChat").slice(0, 300),
+       "url": canonicalUrl,
+       "publisher": { "@type": "Organization", "name": "AfuChat", "url": "https://afuchat.com/" },
+     }).replaceAll("<", "\\u003c");
+     const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${canonicalUrl}"><meta name="robots" content="index,follow">
+ <meta property="og:site_name" content="AfuChat"><meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${canonicalUrl}">
+ ${imageUrl ? `<meta property="og:image" content="${escapeChannel(imageUrl)}"><meta name="twitter:image" content="${escapeChannel(imageUrl)}">` : ""}
+ <meta name="twitter:card" content="${imageUrl ? "summary_large_image" : "summary"}"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">
+ <script type="application/ld+json">${schema}</script>
+ <style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172033;font:16px/1.65 system-ui,sans-serif}header{padding:18px 22px;background:#fff;border-bottom:1px solid #e5e9f0}header a{color:#1f65ce;text-decoration:none;font-weight:800;font-size:20px}main{max-width:780px;margin:30px auto;padding:28px;background:#fff;border:1px solid #e5e9f0;border-radius:16px;overflow-wrap:anywhere}img{max-width:100%;height:auto;border-radius:12px}a{color:#2458d3}</style></head>
+ <body><header><a href="/">AfuChat</a></header><main>${channel.content?.html || "<h1>Public AfuChat channel</h1>"}<p><a href="/welcome">Open AfuChat</a></p></main></body></html>`;
+     await writeFile(join(channelRoot, `${id}.html`), page);
+     publicChannelUrls.push(canonicalUrl);
+     generatedPublicChannels += 1;
+   }
+ } catch (error) {
+   console.warn(`[static-web] public channel prerender skipped: ${error?.message || error}`);
+ }
+
  // Generate individual server-rendered pages for recent public posts, articles, and videos.
  // These are crawler-facing static documents; the React Native app UI is untouched.
  let generatedPublicPosts = 0;
@@ -290,7 +332,7 @@ ${audioUrl ? `<audio controls preload="none" src="${escapeHtml(audioUrl)}">Your 
  }
 
 const publicUrls = Object.keys(routeCopy).map((route) => `https://afuchat.com${route === "/" ? "" : route}`);
-publicUrls.push(...profileUrls, ...musicUrls, ...publicPostUrls);
+publicUrls.push(...profileUrls, ...musicUrls, ...publicPostUrls, ...publicChannelUrls);
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${publicUrls.map((url) => `  <url><loc>${url}</loc></url>`).join("\n")}\n</urlset>\n`;
 await writeFile(join(root, "sitemap.xml"), sitemap);
 await writeFile(join(root, "robots.txt"), [
@@ -311,4 +353,4 @@ await writeFile(join(root, "robots.txt"), [
   "",
 ].join("\n"));
 
-console.log(`[static-web] added crawlable fallback content to ${updated} HTML routes, prerendered ${generatedProfiles} public profiles and ${generatedFreeMusic} free music pages, and generated ${generatedPublicPosts} public post/article/video pages plus canonical metadata, sitemap.xml, and crawler-specific robots.txt`);
+console.log(`[static-web] added crawlable fallback content to ${updated} HTML routes, prerendered ${generatedProfiles} public profiles and ${generatedFreeMusic} free music pages, and generated ${generatedPublicPosts} public post/article/video pages and ${generatedPublicChannels} public channel pages plus canonical metadata, sitemap.xml, and crawler-specific robots.txt`);
