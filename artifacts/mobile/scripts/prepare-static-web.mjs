@@ -181,7 +181,7 @@ for (const filePath of files) {
   const enhancedHead = html.replace("</head>", `${metadata}</head>`);
   // Match the root opening tag whether Expo emitted an empty root or
   // pre-rendered children. Insert crawler copy at the start of the root.
-  const rootPattern = /<div\\b(?=[^>]*\\bid=["']root["'])[^>]*>/i;
+  const rootPattern = /<div\b(?=[^>]*\bid=["']root["'])[^>]*>/i;
   if (!rootPattern.test(enhancedHead)) {
     throw new Error(`[static-web] expected Expo root element on public route ${route}; refusing to emit a JS-only crawler page`);
   }
