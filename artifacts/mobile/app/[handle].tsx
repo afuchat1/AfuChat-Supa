@@ -107,45 +107,18 @@ export default function HandleScreen() {
     setTargetNotFound(false);
 
     async function resolve() {
-      // Public chat usernames are reserved across profiles, channels, and
-      // groups. Resolve each public source before allowing any navigation so
-      // a chat username can never fall through to a profile error screen.
-      const [
-        { data: profiles, error: profileError },
-        { data: channels, error: channelError },
-        { data: groups, error: groupError },
-        { data: aliases, error: aliasError },
-      ] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("id")
-          .ilike("handle", cleanHandle)
-          .limit(1),
-        supabase
-          .from("channels")
-          .select("id, name, handle, description, avatar_url, is_public")
-          .ilike("handle", cleanHandle)
-          .eq("is_public", true)
-          .limit(1),
-        supabase
-          .from("chats")
-          .select("id, name, handle, is_group, is_channel")
-          .ilike("handle", cleanHandle)
-          .eq("is_group", true)
-          .eq("is_channel", false)
-          .limit(1),
-        supabase
-          .from("owned_usernames")
-          .select("owner_id")
-          .ilike("handle", cleanHandle)
-          .limit(1),
-      ]);
+      // Resolve the profile first. A failure in an unrelated channels/groups/
+      // aliases query must never make an existing profile appear unavailable.
+      const { data: profiles, error: profileError } = await supabase
+        .from("profiles")
+        .select("id")
+        .ilike("handle", cleanHandle)
+        .limit(1);
 
       if (cancelled) return;
-      const queryError = profileError || channelError || groupError || aliasError;
-      if (queryError) {
-        console.warn("[HandleScreen] username lookup failed:", queryError.message);
-        throw queryError;
+      if (profileError) {
+        console.warn("[HandleScreen] profile lookup failed:", profileError.message);
+        throw profileError;
       }
 
       const primary = (profiles as any[] | null)?.[0];
@@ -155,6 +128,15 @@ export default function HandleScreen() {
         return;
       }
 
+      // Only consult other public username namespaces when no profile matched.
+      const { data: channels, error: channelError } = await supabase
+        .from("channels")
+        .select("id, name, handle, description, avatar_url, is_public")
+        .ilike("handle", cleanHandle)
+        .eq("is_public", true)
+        .limit(1);
+      if (cancelled) return;
+      if (channelError) console.warn("[HandleScreen] channel lookup skipped:", channelError.message);
       const channel = (channels as any[] | null)?.[0];
       if (channel?.id) {
         setTarget({
@@ -169,6 +151,15 @@ export default function HandleScreen() {
         return;
       }
 
+      const { data: groups, error: groupError } = await supabase
+        .from("chats")
+        .select("id, name, handle, is_group, is_channel")
+        .ilike("handle", cleanHandle)
+        .eq("is_group", true)
+        .eq("is_channel", false)
+        .limit(1);
+      if (cancelled) return;
+      if (groupError) console.warn("[HandleScreen] group lookup skipped:", groupError.message);
       const group = (groups as any[] | null)?.[0];
       if (group?.id) {
         setTarget({
@@ -181,21 +172,25 @@ export default function HandleScreen() {
         return;
       }
 
+      const { data: aliases, error: aliasError } = await supabase
+        .from("owned_usernames")
+        .select("owner_id")
+        .ilike("handle", cleanHandle)
+        .limit(1);
+      if (cancelled) return;
+      if (aliasError) console.warn("[HandleScreen] alias lookup skipped:", aliasError.message);
       const alias = (aliases as any[] | null)?.[0];
       if (alias?.owner_id) {
-        // An owned username can outlive a deleted profile. Confirm the owner
-        // still has a profile before treating the alias as navigable.
         const { data: aliasProfile, error: aliasProfileError } = await supabase
           .from("profiles")
           .select("id")
           .eq("id", alias.owner_id)
           .maybeSingle();
 
-        if (aliasProfileError) {
-          console.warn("[HandleScreen] owner lookup failed:", aliasProfileError.message);
-          throw aliasProfileError;
-        }
         if (cancelled) return;
+        if (aliasProfileError) {
+          console.warn("[HandleScreen] owner lookup skipped:", aliasProfileError.message);
+        }
         if (aliasProfile?.id) {
           setTarget({ kind: "profile", id: aliasProfile.id });
           setDataReady(true);
