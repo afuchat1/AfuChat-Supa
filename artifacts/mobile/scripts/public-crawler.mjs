@@ -251,7 +251,7 @@ export async function publicPostPages() {
     .map((post) => {
       const kind = post.post_type === "article"
         ? "article"
-        : (post.post_type === "video" || post.video_url ? "video" : "post");
+        : (post.post_type === "video" && post.video_url ? "video" : "post");
       return {
         id: String(post.id),
         kind,
@@ -288,6 +288,7 @@ function postContent(post, kind = "post") {
   return {
     title: `${title} — AfuChat`,
     description: body || `${kind} shared by @${text(author.handle)}`,
+    image: images.find((url) => typeof url === "string" && /^https:\/\//i.test(url)) || null,
     html: `
       <h1>${escapeHtml(title)}</h1>
       <p>${escapeHtml(kind[0].toUpperCase() + kind.slice(1))} by <a href="/${encodeURIComponent(text(author.handle))}">${escapeHtml(authorName)} (@${escapeHtml(author.handle)})</a>${post.created_at ? ` on ${escapeHtml(formatDate(post.created_at))}` : ""}</p>
