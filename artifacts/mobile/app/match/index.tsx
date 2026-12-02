@@ -607,45 +607,90 @@ export default function MatchScreen({ initialTab }: { initialTab?: "discover" | 
   async function fetchCandidates() {
     if (!user) return;
     setLoading(true);
-    // Get my preferences
-    const { data: prefs } = await supabase.from("match_preferences").select("user_id, show_in_match, interested_in, min_age, max_age").eq("user_id", user.id).maybeSingle();
-    // Get swiped IDs
-    const { data: swiped } = await supabase.from("match_swipes").select("swiped_id").eq("swiper_id", user.id);
-    const swipedIds = (swiped ?? []).map((s: any) => s.swiped_id);
-
-    // Build query
-    let query = supabase
-      .from("match_profiles")
-      .select("user_id, name, date_of_birth, bio, job_title, company, school, location_name, country, interests, relationship_goal, show_age")
-      .neq("user_id", user.id)
-      .eq("show_in_discovery", true)
-      .eq("is_paused", false)
-      .eq("profile_complete", true)
-      .limit(30);
-
-    if (swipedIds.length > 0) {
-      query = query.not("user_id", "in", `(${swipedIds.join(",")})`);
-    }
-    if (prefs?.interested_in && prefs.interested_in !== "everyone") {
-      query = query.eq("gender", prefs.interested_in === "men" ? "man" : "woman");
-    }
-
-    const { data: profileData } = await query;
-
-    if (!profileData) { setLoading(false); return; }
-
     try {
-      // Fetch photos for each candidate
-      const withPhotos = await Promise.all(
-        (profileData as any[]).map(async (p) => {
-          const { data: ph } = await supabase.from("match_photos").select("url, display_order").eq("user_id", p.user_id).order("display_order").limit(6);
-          return { ...p, photos: ph ?? [], interests: p.interests ?? [] };
-        })
-      );
+      // Always re-read the live pool. A previously exhausted feed must not
+      // become a permanent queue: newly eligible profiles are picked up here.
+      const [{ data: prefs, error: prefsError }, { data: swiped, error: swipesError }] = await Promise.all([
+        supabase.from("match_preferences").select("user_id, show_in_match, interested_in, min_age, max_age").eq("user_id", user.id).maybeSingle(),
+        supabase.from("match_swipes").select("swiped_id").eq("swiper_id", user.id),
+      ]);
 
-      // Filter out candidates with no photos
-      setCandidates(withPhotos.filter((c) => c.photos.length > 0));
-    } catch (_) {} finally {
+      if (prefsError) throw prefsError;
+      if (swipesError) throw swipesError;
+
+      const swipedIds = new Set((swiped ?? []).map((s: any) => s.swiped_id));
+      const minAge = Number(prefs?.min_age ?? 18);
+      const maxAge = Number(prefs?.max_age ?? 50);
+
+      // Read the complete eligible profile set in stable pages instead of
+      // stopping at the first 30 profiles (which can hide later eligible users).
+      const pageSize = 500;
+      const profileData: any[] = [];
+      for (let from = 0; ; from += pageSize) {
+        let query = supabase
+          .from("match_profiles")
+          .select("user_id, name, date_of_birth, bio, job_title, company, school, location_name, country, interests, relationship_goal, show_age, gender")
+          .neq("user_id", user.id)
+          .eq("show_in_discovery", true)
+          .eq("is_paused", false)
+          .eq("profile_complete", true)
+          .order("user_id", { ascending: true })
+          .range(from, from + pageSize - 1);
+
+        if (prefs?.interested_in && prefs.interested_in !== "everyone") {
+          query = query.eq("gender", prefs.interested_in === "men" ? "man" : "woman");
+        }
+
+        const { data: page, error } = await query;
+        if (error) throw error;
+        const rows = page ?? [];
+        profileData.push(...rows);
+        if (rows.length < pageSize) break;
+      }
+
+      // Swipe history is per profile. A "nope" excludes only that profile;
+      // it never disables discovery for this user.
+      const unseenProfiles = profileData.filter((p) => {
+        if (swipedIds.has(p.user_id)) return false;
+        const age = calcAge(p.date_of_birth);
+        return age !== null && age >= minAge && age <= maxAge;
+      });
+
+      const withPhotos: Candidate[] = [];
+      for (let from = 0; from < unseenProfiles.length; from += pageSize) {
+        const batch = unseenProfiles.slice(from, from + pageSize);
+        const ids = batch.map((p) => p.user_id);
+        const { data: photos, error } = await supabase
+          .from("match_photos")
+          .select("user_id, url, display_order")
+          .in("user_id", ids)
+          .order("display_order", { ascending: true });
+        if (error) throw error;
+
+        const photosByUser = new Map<string, { url: string; display_order: number }[]>();
+        for (const photo of photos ?? []) {
+          const existing = photosByUser.get(photo.user_id) ?? [];
+          existing.push({ url: photo.url, display_order: photo.display_order });
+          photosByUser.set(photo.user_id, existing);
+        }
+
+        for (const profile of batch) {
+          const candidatePhotos = photosByUser.get(profile.user_id) ?? [];
+          if (candidatePhotos.length > 0) {
+            withPhotos.push({
+              ...profile,
+              photos: candidatePhotos.slice(0, 6),
+              interests: profile.interests ?? [],
+            });
+          }
+        }
+      }
+
+      setCandidates(withPhotos);
+    } catch (error: any) {
+      console.warn("[AfuMatch] Discovery refresh failed:", error?.message ?? error);
+      showAlert("Couldn't refresh discovery", "Check your connection and try again.");
+    } finally {
       setLoading(false);
     }
   }
@@ -870,8 +915,8 @@ export default function MatchScreen({ initialTab }: { initialTab?: "discover" | 
             ) : displayStack.length === 0 ? (
             <View style={[styles.card, { width: cardWidth, height: cardHeight, backgroundColor: colors.cardSurface, alignItems: "center", justifyContent: "center", padding: 32 }]}>
                 <View style={[styles.emptyIcon, { backgroundColor: BRAND }]}><Ionicons name="search" size={40} color="#fff" /></View>
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>You've seen everyone!</Text>
-                <Text style={[styles.emptySub, { color: colors.textMuted }]}>New people join every day. Check back later or adjust your preferences.</Text>
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>You've seen everyone available right now</Text>
+                <Text style={[styles.emptySub, { color: colors.textMuted }]}>New eligible profiles appear as people join. Refresh to check for new profiles or adjust your preferences.</Text>
                 <Pressable style={styles.refreshBtn} onPress={fetchCandidates}>
                   <Ionicons name="refresh" size={16} color="#fff" />
                   <Text style={styles.refreshBtnText}>Refresh</Text>
