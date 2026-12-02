@@ -253,6 +253,7 @@ function SwipeCard({
   onTap: () => void;
 }) {
   const pan = useRef(new Animated.ValueXY()).current;
+  const flyOutInProgressRef = useRef(false);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const cardWidth = Math.min(screenWidth - 32, 420);
   const cardHeight = Math.min(screenHeight * 0.64, 580);
@@ -282,13 +283,23 @@ function SwipeCard({
   }), [isTop]);
 
   function flyOut(dir: "left" | "right" | "up") {
-    Haptics.impactAsync();
+    if (flyOutInProgressRef.current) return;
+    flyOutInProgressRef.current = true;
+    void Haptics.impactAsync().catch(() => {});
     const toVal = dir === "right" ? { x: screenWidth * 1.5, y: 0 } : dir === "left" ? { x: -screenWidth * 1.5, y: 0 } : { x: 0, y: -screenHeight * 1.5 };
-    Animated.timing(pan, { toValue: toVal, duration: SWIPE_OUT_DURATION, useNativeDriver: true }).start(() => {
+    Animated.timing(pan, { toValue: toVal, duration: SWIPE_OUT_DURATION, useNativeDriver: true }).start(({ finished }) => {
+      if (!finished) {
+        flyOutInProgressRef.current = false;
+        pan.setValue({ x: 0, y: 0 });
+        return;
+      }
       pan.setValue({ x: 0, y: 0 });
       if (dir === "right") onSwipeRight();
       else if (dir === "left") onSwipeLeft();
       else onSuperLike();
+      // Allow another attempt if the parent keeps this card (e.g. insufficient
+      // balance on Super Like); successful swipes unmount this card.
+      flyOutInProgressRef.current = false;
     });
   }
 
@@ -579,6 +590,11 @@ export default function MatchScreen({ initialTab }: { initialTab?: "discover" | 
   const [detailCandidate, setDetailCandidate] = useState<Candidate | null>(null);
   const [undoStack, setUndoStack] = useState<Candidate[]>([]);
   const [acoinBalance, setAcoinBalance] = useState(0);
+  const swipeActionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    swipeActionRef.current = null;
+  }, [candidates[0]?.user_id]);
 
   useLayoutEffect(() => {
     setTab(initialTab === "matches" ? "matches" : "discover");
@@ -697,63 +713,91 @@ export default function MatchScreen({ initialTab }: { initialTab?: "discover" | 
 
   async function recordSwipe(c: Candidate, direction: "like" | "nope" | "superlike") {
     if (!user) return;
-    await supabase.from("match_swipes").upsert({ swiper_id: user.id, swiped_id: c.user_id, direction }, { onConflict: "swiper_id,swiped_id" });
+    try {
+      const { error: swipeError } = await supabase
+        .from("match_swipes")
+        .upsert(
+          { swiper_id: user.id, swiped_id: c.user_id, direction },
+          { onConflict: "swiper_id,swiped_id" }
+        );
+      if (swipeError) throw swipeError;
 
-    if (direction !== "nope") {
-      const { data: matchId } = await supabase.rpc("check_mutual_match", { p_swiper: user.id, p_swiped: c.user_id, p_direction: direction });
-      if (matchId) {
-        // Fetch the match record
-        const primary = c.photos[0]?.url ?? null;
-        Haptics.impactAsync();
-        setMatchResult({
-          id: matchId,
-          user1_id: user.id,
-          user2_id: c.user_id,
-          matched_at: new Date().toISOString(),
-          is_super_match: direction === "superlike",
-          other: { ...c, primary_photo: primary },
-        });
+      if (direction !== "nope") {
+        const { data: matchId, error: matchError } = await supabase.rpc(
+          "check_mutual_match",
+          { p_swiper: user.id, p_swiped: c.user_id, p_direction: direction }
+        );
+        if (matchError) throw matchError;
+        if (matchId) {
+          const primary = c.photos[0]?.url ?? null;
+          await Haptics.impactAsync().catch(() => {});
+          setMatchResult({
+            id: matchId,
+            user1_id: user.id,
+            user2_id: c.user_id,
+            matched_at: new Date().toISOString(),
+            is_super_match: direction === "superlike",
+            other: { ...c, primary_photo: primary },
+          });
+        }
       }
+    } catch (error: any) {
+      console.warn("[AfuMatch] Swipe could not be saved:", error?.message ?? error);
+      showAlert("Swipe couldn't be saved", "Please check your connection and try again.");
+      // Restore the candidate so a failed write never silently loses a profile.
+      setCandidates((prev) => prev.some((item) => item.user_id === c.user_id) ? prev : [c, ...prev]);
+      setUndoStack((prev) => prev.filter((item) => item.user_id !== c.user_id));
     }
+  }
+
+  function beginSwipe(c: Candidate, direction: "like" | "nope") {
+    if (swipeActionRef.current === c.user_id) return;
+    swipeActionRef.current = c.user_id;
+    setUndoStack((prev) => [c, ...prev.filter((item) => item.user_id !== c.user_id).slice(0, 2)]);
+    setCandidates((prev) => prev.filter((item) => item.user_id !== c.user_id));
+    void recordSwipe(c, direction);
   }
 
   function handleSwipeLeft() {
     const top = candidates[0];
     if (!top) return;
-    setUndoStack((prev) => [top, ...prev.slice(0, 2)]);
-    setCandidates((prev) => prev.slice(1));
-    recordSwipe(top, "nope");
-    Haptics.selectionAsync();
+    beginSwipe(top, "nope");
+    void Haptics.selectionAsync().catch(() => {});
   }
 
   function handleSwipeRight() {
     const top = candidates[0];
     if (!top) return;
-    setUndoStack((prev) => [top, ...prev.slice(0, 2)]);
-    setCandidates((prev) => prev.slice(1));
-    recordSwipe(top, "like");
+    beginSwipe(top, "like");
   }
 
   async function handleSuperLike() {
     const top = candidates[0];
-    if (!top || !user) return;
+    if (!top || !user || swipeActionRef.current === top.user_id) return;
+    swipeActionRef.current = top.user_id;
 
-    const result = await chargeMatchSuperLike(user.id, top.name);
-    if (!result.success) {
-      showAlert("Insufficient ACoins", `${result.error}\n\nSuper Likes cost ${MATCH_PRICES.SUPER_LIKE} AC after your 3 free daily ones. Top up your wallet to continue.`, [
-        { text: "Top Up Wallet", onPress: () => router.push("/app/afupay?section=topup" as any) },
-        { text: "Cancel", style: "cancel" },
-      ]);
-      return;
+    try {
+      const result = await chargeMatchSuperLike(user.id, top.name);
+      if (!result.success) {
+        swipeActionRef.current = null;
+        showAlert("Insufficient ACoins", `${result.error}\n\nSuper Likes cost ${MATCH_PRICES.SUPER_LIKE} AC after your 3 free daily ones. Top up your wallet to continue.`, [
+          { text: "Top Up Wallet", onPress: () => router.push("/app/afupay?section=topup" as any) },
+          { text: "Cancel", style: "cancel" },
+        ]);
+        return;
+      }
+      if (!result.wasFree && result.newBalance !== undefined) {
+        setAcoinBalance(result.newBalance);
+      }
+      setUndoStack((prev) => [top, ...prev.filter((item) => item.user_id !== top.user_id).slice(0, 2)]);
+      setCandidates((prev) => prev.filter((item) => item.user_id !== top.user_id));
+      await recordSwipe(top, "superlike");
+      await Haptics.impactAsync().catch(() => {});
+    } catch (error: any) {
+      swipeActionRef.current = null;
+      console.warn("[AfuMatch] Super Like failed:", error?.message ?? error);
+      showAlert("Super Like failed", "Your swipe wasn't completed. Please try again.");
     }
-    if (!result.wasFree && result.newBalance !== undefined) {
-      setAcoinBalance(result.newBalance);
-    }
-
-    setUndoStack((prev) => [top, ...prev.slice(0, 2)]);
-    setCandidates((prev) => prev.slice(1));
-    recordSwipe(top, "superlike");
-    Haptics.impactAsync();
   }
 
   async function handleBoost() {
