@@ -297,6 +297,9 @@ function SwipeCard({
       if (dir === "right") onSwipeRight();
       else if (dir === "left") onSwipeLeft();
       else onSuperLike();
+      // Allow another attempt if the parent keeps this card (e.g. insufficient
+      // balance on Super Like); successful swipes unmount this card.
+      flyOutInProgressRef.current = false;
     });
   }
 
