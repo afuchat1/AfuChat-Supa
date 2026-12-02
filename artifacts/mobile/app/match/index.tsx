@@ -253,6 +253,7 @@ function SwipeCard({
   onTap: () => void;
 }) {
   const pan = useRef(new Animated.ValueXY()).current;
+  const flyOutInProgressRef = useRef(false);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const cardWidth = Math.min(screenWidth - 32, 420);
   const cardHeight = Math.min(screenHeight * 0.64, 580);
@@ -282,9 +283,16 @@ function SwipeCard({
   }), [isTop]);
 
   function flyOut(dir: "left" | "right" | "up") {
-    Haptics.impactAsync();
+    if (flyOutInProgressRef.current) return;
+    flyOutInProgressRef.current = true;
+    void Haptics.impactAsync().catch(() => {});
     const toVal = dir === "right" ? { x: screenWidth * 1.5, y: 0 } : dir === "left" ? { x: -screenWidth * 1.5, y: 0 } : { x: 0, y: -screenHeight * 1.5 };
-    Animated.timing(pan, { toValue: toVal, duration: SWIPE_OUT_DURATION, useNativeDriver: true }).start(() => {
+    Animated.timing(pan, { toValue: toVal, duration: SWIPE_OUT_DURATION, useNativeDriver: true }).start(({ finished }) => {
+      if (!finished) {
+        flyOutInProgressRef.current = false;
+        pan.setValue({ x: 0, y: 0 });
+        return;
+      }
       pan.setValue({ x: 0, y: 0 });
       if (dir === "right") onSwipeRight();
       else if (dir === "left") onSwipeLeft();
