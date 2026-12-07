@@ -11,18 +11,14 @@ import {
   Text,
   TouchableOpacity,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { KeyboardAvoidingViewCompat as KeyboardAvoidingView } from "@/components/KeyboardAvoidingViewCompat";
-import { StatusBar } from "expo-status-bar";
 import { TextInput } from "@/components/ui/AfuTextInput";
 import type { TextInputInstance } from "react-native";
 
 import { router } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { GlassBackButton } from "@/components/ui/GlassBackButton";
-import AuthContent from "@/components/ui/AuthContent";
+import SignInLayout from "@/components/auth/SignInLayout";
 import * as WebBrowser from "expo-web-browser";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
@@ -37,8 +33,6 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
-import AfuLogo from "@/components/ui/AfuLogo";
-import { GitHubLogo, GoogleLogo } from "@/components/ui/OAuthLogos";
 import Colors from "@/constants/colors";
 import {
   isNativeGoogleConfigurationError,
@@ -54,25 +48,15 @@ const BIO_REFRESH_KEY = "afu_bio_refresh_token";
 const BIO_EMAIL_KEY = "afu_bio_display_email";
 const PENDING_INVITE_KEY = "afuchat_pending_invite_code";
 
-// ─── Soft orb ─────────────────────────────────────────────────────────────────
-function SoftOrb({ cx, cy, size, color }: { cx: number; cy: number; size: number; color: string }) {
-  return (
-    <>
-      <View style={{ position: "absolute", left: cx - size * 0.75, top: cy - size * 0.75, width: size * 1.5, height: size * 1.5, borderRadius: size * 0.75, backgroundColor: color, opacity: 0.07 }} />
-      <View style={{ position: "absolute", left: cx - size * 0.5, top: cy - size * 0.5, width: size, height: size, borderRadius: size * 0.5, backgroundColor: color, opacity: 0.11 }} />
-      <View style={{ position: "absolute", left: cx - size * 0.27, top: cy - size * 0.27, width: size * 0.54, height: size * 0.54, borderRadius: size * 0.27, backgroundColor: color, opacity: 0.16 }} />
-    </>
-  );
-}
-
 // ─── Glass input ──────────────────────────────────────────────────────────────
-function AuthInput({ icon, placeholder, value, onChangeText, secureTextEntry, keyboardType, inputMode, autoCapitalize, autoComplete, maxLength, testID, rightElement, onSubmitEditing, returnKeyType, inputRef, accent }: any) {
-  const { colors } = useTheme();
+function AuthInput({ icon, placeholder, accessibilityLabel, value, onChangeText, secureTextEntry, keyboardType, inputMode, autoCapitalize, autoComplete, maxLength, testID, rightElement, onSubmitEditing, returnKeyType, inputRef, accent }: any) {
+  const { colors, isDark } = useTheme();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={[inp.wrap, {
+    <View testID={testID ? `${testID}-field-${isDark ? "dark" : "light"}` : undefined} style={[inp.wrap, {
       backgroundColor: colors.inputBg,
-      borderColor: focused ? accent : colors.border,
+      borderColor: focused ? accent : isDark ? "#50596A" : "#CBD5E1",
+      borderWidth: focused ? 1.5 : 1.25,
     }]}>
       <Ionicons name={icon} size={17} color={focused ? accent : colors.iconMuted} style={inp.icon} />
       <TextInput
@@ -80,6 +64,7 @@ function AuthInput({ icon, placeholder, value, onChangeText, secureTextEntry, ke
         appearance="embedded"
         style={inp.text}
         placeholder={placeholder}
+        accessibilityLabel={accessibilityLabel ?? placeholder}
         placeholderTextColor={colors.textMuted}
         value={value} onChangeText={onChangeText}
         secureTextEntry={secureTextEntry}
@@ -93,9 +78,9 @@ function AuthInput({ icon, placeholder, value, onChangeText, secureTextEntry, ke
   );
 }
 const inp = StyleSheet.create({
-  wrap: { flexDirection: "row", alignItems: "center", borderRadius: 999, paddingHorizontal: 18, height: 56, borderWidth: StyleSheet.hairlineWidth },
+  wrap: { flexDirection: "row", alignItems: "center", borderRadius: 13, paddingHorizontal: 14, height: 52, borderWidth: 1.25 },
   icon: { marginRight: 10 },
-  text: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", height: 56, outlineStyle: "none" } as any,
+  text: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", height: 52, outlineStyle: "none" } as any,
 });
 
 // ─── Glass modal wrapper ───────────────────────────────────────────────────────
@@ -334,9 +319,6 @@ export default function SignInScreen() {
   const { accent } = useAppAccent();
   const { t } = useLanguage();
   const { user } = useAuth();
-  const insets = useSafeAreaInsets();
-  const { width: SW, height: SH } = useWindowDimensions();
-  const panelWidth = SW || 2048;
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
@@ -354,7 +336,6 @@ export default function SignInScreen() {
     return () => { cancelled = true; };
   }, [user]);
 
-  const [step, setStep] = useState<"landing" | "email">("landing");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
@@ -489,36 +470,6 @@ export default function SignInScreen() {
     }
   }
 
-  // Slide animation
-  const landingX = useRef(new Animated.Value(0)).current;
-  const formX = useRef(new Animated.Value(panelWidth)).current;
-  const stepRef = useRef(step);
-  stepRef.current = step;
-
-  // Static web rendering can start with a zero-width viewport. Keep the
-  // inactive panel off-screen in the exported HTML, then use the real width.
-  useEffect(() => {
-    const onLanding = stepRef.current === "landing";
-    landingX.setValue(onLanding ? 0 : -panelWidth);
-    formX.setValue(onLanding ? panelWidth : 0);
-  }, [panelWidth, landingX, formX]);
-
-  function goToEmail() {
-    setStep("email");
-    Animated.parallel([
-      Animated.spring(landingX, { toValue: -panelWidth, useNativeDriver: Platform.OS !== "web", tension: 200, friction: 28 }),
-      Animated.spring(formX, { toValue: 0, useNativeDriver: Platform.OS !== "web", tension: 200, friction: 28 }),
-    ]).start();
-  }
-
-  function goToLanding() {
-    setStep("landing");
-    Animated.parallel([
-      Animated.spring(landingX, { toValue: 0, useNativeDriver: Platform.OS !== "web", tension: 200, friction: 28 }),
-      Animated.spring(formX, { toValue: panelWidth, useNativeDriver: Platform.OS !== "web", tension: 200, friction: 28 }),
-    ]).start();
-  }
-
   function detectType(raw: string): "email" | "handle" | "phone" {
     const s = raw.trim();
     if (s.includes("@") && /\.\w+$/.test(s.split("@")[1] ?? "")) return "email";
@@ -544,7 +495,6 @@ export default function SignInScreen() {
     if (!raw || !password) return showAlert("Missing fields", "Please enter your email/username and password.");
     isSubmittingRef.current = true;
     setLoading(true);
-    if (__DEV__) console.log("[Auth] signInWithPassword →", raw, new Date().toISOString());
     try {
       let resolvedEmail = raw;
       const type = detectType(raw);
@@ -679,275 +629,87 @@ export default function SignInScreen() {
 
   const idType = detectType(identifier);
   const idIcon = idType === "email" ? "mail" : idType === "phone" ? "call" : "at";
-  const showBioBtn = bioAvailable && bioStored;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, overflow: "hidden" }}>
-      <StatusBar style={isDark ? "light" : "dark"} />
-
-      {/* ── Background orbs ── */}
-      <View style={[StyleSheet.absoluteFill, { pointerEvents: "none" }]}>
-        <SoftOrb cx={SW * 0.85} cy={SH * 0.08} size={280} color={accent} />
-        <SoftOrb cx={SW * 0.10} cy={SH * 0.55} size={220} color="#7B5EA7" />
-        <SoftOrb cx={SW * 0.55} cy={SH * 0.85} size={180} color={accent} />
-      </View>
-
-      {/* ── LANDING PANEL ── */}
-      <Animated.View style={[sc.panel, { transform: [{ translateX: landingX }], pointerEvents: step === "landing" ? "auto" : "none" } as any]}>
-        <AuthContent style={{ flex: 1, paddingHorizontal: 28, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 32 }}>
-
-          {/* Logo + wordmark */}
-          <View style={{ alignItems: "center", marginBottom: showBioBtn ? 32 : 48 }}>
-            <View style={sc.logoRing}>
-              <AfuLogo size={56} visualScale={1.12} forceTheme={isDark ? "dark" : "light"} />
-            </View>
-            <Text style={[sc.logoWordmark, { color: colors.text }]}>AfuChat</Text>
-          </View>
-
-          {/* Biometric quick-sign-in */}
-          {showBioBtn && (
-            <View style={{ alignItems: "center", marginBottom: 28 }}>
+    <>
+      <SignInLayout
+        identifierField={
+          <AuthInput
+            icon={idIcon}
+            placeholder={t("Email, @username, or phone")}
+            accessibilityLabel={t("Email, username, or phone")}
+            value={identifier}
+            onChangeText={setIdentifier}
+            keyboardType={idType === "phone" ? "phone-pad" : "email-address"}
+            inputMode={idType === "phone" ? "tel" : "email"}
+            autoComplete="username"
+            testID="login-identifier-input"
+            returnKeyType="next"
+            onSubmitEditing={() => pwdRef.current?.focus()}
+            accent={accent}
+          />
+        }
+        passwordField={
+          <AuthInput
+            inputRef={pwdRef}
+            icon="lock-closed"
+            placeholder={t("Password")}
+            accessibilityLabel={t("Password")}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPwd}
+            autoComplete="current-password"
+            testID="login-password-input"
+            returnKeyType="go"
+            onSubmitEditing={handleLogin}
+            accent={accent}
+            rightElement={
               <TouchableOpacity
-                style={[sc.bioCircle, { borderColor: accent + "50", backgroundColor: accent + "12" }]}
-                onPress={handleBioSignIn}
-                disabled={bioLoading}
-                activeOpacity={0.82}
+                onPress={() => setShowPwd((value) => !value)}
+                style={{ padding: 4 }}
+                accessibilityRole="button"
+                accessibilityLabel={showPwd ? t("Hide password") : t("Show password")}
+                hitSlop={8}
               >
-                {bioLoading
-                  ? <ActivityIndicator size="large" color={accent} />
-                  : <Ionicons name={bioIcon} size={32} color={accent} />
-                }
+                <Ionicons name={showPwd ? "eye-off" : "eye"} size={18} color={colors.iconMuted} />
               </TouchableOpacity>
-              <Text style={{ marginTop: 10, fontSize: 13, fontFamily: "Inter_600SemiBold", color: accent, letterSpacing: 0.1 }}>
-                {bioLoading ? "Verifying…" : `Sign in with ${bioLabel}`}
-              </Text>
-              <Text style={{ marginTop: 3, fontSize: 11.5, fontFamily: "Inter_400Regular", color: colors.textMuted }}>
-                Tap to unlock instantly
-              </Text>
-            </View>
-          )}
-
-          <Text style={[sc.heading, { color: colors.text }]}>{t("Welcome back")}</Text>
-          <Text style={[sc.subheading, { color: colors.textSecondary }]}>{t("Sign in to your AfuChat account")}</Text>
-
-          <View style={{ gap: 12, marginTop: 28 }}>
-            <TouchableOpacity style={[sc.glassBtn, { backgroundColor: colors.surface, borderColor: colors.border }, oauthLoading === "google" && { opacity: 0.62 }]} onPress={handleGoogle} disabled={oauthLoading !== null} activeOpacity={0.78}>
-              {oauthLoading === "google" ? <ActivityIndicator size="small" color={accent} /> : <GoogleLogo size={20} />}
-              <Text style={[sc.glassBtnText, { color: colors.text }]}>{oauthLoading === "google" ? t("Signing in…") : t("Continue with Google")}</Text>
-            </TouchableOpacity>
-
-            {/* GitHub */}
-            <TouchableOpacity style={[sc.glassBtn, { backgroundColor: colors.surface, borderColor: colors.border }, oauthLoading === "github" && { opacity: 0.62 }]} onPress={handleGitHub} disabled={oauthLoading !== null} activeOpacity={0.78}>
-              {oauthLoading === "github" ? <ActivityIndicator size="small" color={accent} /> : <GitHubLogo size={20} color={colors.text} />}
-              <Text style={[sc.glassBtnText, { color: colors.text }]}>{oauthLoading === "github" ? t("Signing in…") : t("Continue with GitHub")}</Text>
-            </TouchableOpacity>
-
-            {/* Email */}
-            <TouchableOpacity style={[sc.glassBtn, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={goToEmail} activeOpacity={0.78}>
-              <Ionicons name="mail" size={20} color={colors.icon} />
-              <Text style={[sc.glassBtnText, { color: colors.text }]}>{t("Continue with email")}</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Divider */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginVertical: 24 }}>
-            <View style={{ flex: 1, height: 0.5, backgroundColor: colors.separator }} />
-            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: colors.textMuted, letterSpacing: 0.4 }}>or</Text>
-            <View style={{ flex: 1, height: 0.5, backgroundColor: colors.separator }} />
-          </View>
-
-          {/* Create account */}
-          <TouchableOpacity
-            style={[sc.outlineBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
-            onPress={() => router.push("/(auth)/register")}
-            activeOpacity={0.78}
-          >
-            <Text style={[sc.outlineBtnText, { color: accent }]}>{t("Create a new account")}</Text>
-          </TouchableOpacity>
-
-          {/* Footer */}
-          <View style={{ marginTop: "auto", paddingTop: 28, alignItems: "center", gap: 6 }}>
-            <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-              <Text style={[sc.footerLink, { color: accent }]} onPress={() => router.push("/terms")}>{t("Terms")}</Text>
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>·</Text>
-              <Text style={[sc.footerLink, { color: accent }]} onPress={() => router.push("/privacy")}>{t("Privacy")}</Text>
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>·</Text>
-              <Text style={[sc.footerLink, { color: accent }]} onPress={() => router.push("/help")}>{t("Help")}</Text>
-            </View>
-            <Text style={{ fontSize: 10.5, fontFamily: "Inter_400Regular", color: colors.textMuted }}>
-              © {new Date().getFullYear()} AfuChat Technologies Limited
-            </Text>
-          </View>
-        </AuthContent>
-      </Animated.View>
-
-      {/* ── EMAIL FORM PANEL ── */}
-      <Animated.View style={[sc.panel, { transform: [{ translateX: formX }], pointerEvents: step === "email" ? "auto" : "none" } as any]}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-          <ScrollView
-            contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 40 }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <AuthContent style={{ flexGrow: 1, paddingHorizontal: 28 }}>
-            {/* Back */}
-            <GlassBackButton onPress={goToLanding} style={sc.backBtn} />
-
-            <View style={{ marginTop: 24, marginBottom: 36 }}>
-              <Text style={[sc.heading, { color: colors.text }]}>{t("Sign in")}</Text>
-              <Text style={[sc.subheading, { color: colors.textSecondary }]}>{t("Enter your credentials to continue")}</Text>
-            </View>
-
-            <View style={{ gap: 14 }}>
-              <AuthInput
-                icon={idIcon}
-                placeholder="Email, @username, or phone"
-                value={identifier} onChangeText={setIdentifier}
-                keyboardType={idType === "phone" ? "phone-pad" : "email-address"}
-                autoComplete="username"
-                returnKeyType="next" onSubmitEditing={() => pwdRef.current?.focus()}
-                accent={accent}
-              />
-              <AuthInput
-                inputRef={pwdRef}
-                icon="lock-closed" placeholder="Password"
-                value={password} onChangeText={setPassword}
-                secureTextEntry={!showPwd} autoComplete="current-password"
-                returnKeyType="go" onSubmitEditing={handleLogin}
-                accent={accent}
-                rightElement={
-                  <TouchableOpacity onPress={() => setShowPwd(p => !p)} style={{ padding: 4 }}>
-                    <Ionicons name={showPwd ? "eye-off" : "eye"} size={18} color={colors.iconMuted} />
-                  </TouchableOpacity>
-                }
-              />
-            </View>
-
-            <TouchableOpacity onPress={() => setForgotVisible(true)} style={{ alignSelf: "flex-end", paddingVertical: 12, marginBottom: 4 }}>
-              <Text style={{ fontSize: 13.5, fontFamily: "Inter_500Medium", color: accent }}>{t("Forgot password?")}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[sc.primaryBtn, loading && { opacity: 0.62 }]}
-              onPress={handleLogin}
-              disabled={loading}
-              activeOpacity={0.85}
-            >
-              <LinearGradient colors={[accent, Colors.brandDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={sc.primaryGrad}>
-                {loading ? <ActivityIndicator color="#fff" size="small" /> : (
-                  <Text style={sc.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-                    {t("Sign in")}
-                  </Text>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
-
-            <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 4, marginTop: 24 }}>
-              <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: colors.textSecondary }}>{t("Don't have an account?")}</Text>
-              <TouchableOpacity onPress={() => router.push("/(auth)/register")} activeOpacity={0.7}>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: accent }}>{t("Sign up")}</Text>
-              </TouchableOpacity>
-            </View>
-            </AuthContent>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Animated.View>
-
+            }
+          />
+        }
+        loading={loading}
+        oauthLoading={oauthLoading}
+        showBioBtn={bioAvailable && bioStored}
+        bioLoading={bioLoading}
+        bioLabel={bioLabel}
+        bioIcon={bioIcon}
+        onLogin={handleLogin}
+        onGoogle={handleGoogle}
+        onGitHub={handleGitHub}
+        onBiometric={handleBioSignIn}
+        onForgotPassword={() => setForgotVisible(true)}
+      />
       <ForgotPasswordModal visible={forgotVisible} onClose={() => setForgotVisible(false)} isDark={isDark} accent={accent} />
       <EmailVerifyModal
-        visible={verifyVisible} email={verifyEmail}
+        visible={verifyVisible}
+        email={verifyEmail}
         onClose={() => { Keyboard.dismiss(); setVerifyVisible(false); }}
         onVerified={() => { Keyboard.dismiss(); setVerifyVisible(false); router.replace("/(tabs)/chats"); }}
-        isDark={isDark} accent={accent}
+        isDark={isDark}
+        accent={accent}
       />
-    </View>
+    </>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const sc = StyleSheet.create({
-  panel: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
-
-  logoRing: {
-    width: 100,
-    height: 100,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-  },
-  logoWordmark: {
-    fontSize: 22,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.4,
-  },
-
-  heading: {
-    fontSize: 32,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.8,
-    lineHeight: 40,
-    marginBottom: 8,
-  },
-  subheading: {
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 22,
-  },
-
-  bioCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 0,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  glassBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    height: 56,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  glassBtnText: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: -0.1,
-  },
-  outlineBtn: {
-    height: 56,
-    borderRadius: 999,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  outlineBtnText: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
-  },
-
-  backBtn: {
-    marginBottom: 4,
-  },
-  backBtnInner: {
-    width: 42,
-    height: 42,
-    borderRadius: 999,
-    borderWidth: 0,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  primaryBtn: { borderRadius: 999, overflow: "hidden", marginTop: 4 },
-  primaryGrad: { height: 58, alignItems: "center", justifyContent: "center" },
+  primaryBtn: { borderRadius: 14, overflow: "hidden", marginTop: 4 },
+  primaryGrad: { height: 54, alignItems: "center", justifyContent: "center" },
   primaryText: {
     color: "#fff",
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: "Inter_700Bold",
-    letterSpacing: -0.1,
+    letterSpacing: 0.1,
     flexShrink: 1,
     minWidth: 0,
     textAlign: "center",
@@ -955,6 +717,4 @@ const sc = StyleSheet.create({
       web: { whiteSpace: "nowrap" } as any,
     }),
   },
-
-  footerLink: { fontSize: 12.5, fontFamily: "Inter_500Medium" },
 });

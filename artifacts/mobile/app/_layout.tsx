@@ -377,6 +377,53 @@ function WebGlobalStyles() {
         border: 0;
         padding: 0;
       }
+      [data-testid="login-identifier-input-field-light"],
+      [data-testid="login-password-input-field-light"] {
+        border: 1.25px solid #CBD5E1 !important;
+        border-radius: 13px !important;
+      }
+      [data-testid="login-identifier-input-field-dark"],
+      [data-testid="login-password-input-field-dark"] {
+        border: 1.25px solid #50596A !important;
+        border-radius: 13px !important;
+      }
+      [data-testid="login-identifier-input-field-light"]:focus-within,
+      [data-testid="login-password-input-field-light"]:focus-within,
+      [data-testid="login-identifier-input-field-dark"]:focus-within,
+      [data-testid="login-password-input-field-dark"]:focus-within {
+        border-color: #258FE5 !important;
+      }
+      @media (min-width: 768px) {
+        [data-testid="afu-signin-scroll"] > div {
+          justify-content: center !important;
+          padding: 36px 32px 24px !important;
+        }
+        [data-testid="afu-signin-card"] {
+          flex-direction: row !important;
+          max-width: 1120px !important;
+          min-height: 590px !important;
+        }
+        [data-testid="afu-signin-brand-panel"] {
+          flex: 0.92 1 0% !important;
+          min-height: 590px !important;
+          padding: 36px 40px !important;
+        }
+        [data-testid="afu-signin-brand-copy"] {
+          gap: 12px !important;
+          margin: 24px 0 !important;
+        }
+        [data-testid="afu-signin-brand-headline"] {
+          font-size: 36px !important;
+          line-height: 43px !important;
+        }
+        [data-testid="afu-signin-footnote"] {
+          display: flex !important;
+        }
+        [data-testid="afu-signin-form-panel"] {
+          flex: 1 1 0% !important;
+          padding: 44px 52px !important;
+        }
+      }
     `;
     document.head.appendChild(style);
     return () => style.remove();
