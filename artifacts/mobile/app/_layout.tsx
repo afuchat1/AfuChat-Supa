@@ -570,21 +570,31 @@ function DesktopAccessBlocked() {
   );
 }
 
-function isDesktopWebClient(): boolean {
-  if (Platform.OS !== "web") return false;
-  if (typeof navigator === "undefined") return false;
+function isDesktopOrTabletWebClient(): boolean {
+  if (Platform.OS !== "web" || typeof navigator === "undefined") return false;
+
   const agent = navigator.userAgent || "";
   const platform = (navigator as any).userAgentData?.platform || navigator.platform || "";
-  const mobileAgent = /Android|iPhone|iPod|Mobile|Windows Phone/i.test(agent);
+  const touchPoints = (navigator as any).maxTouchPoints || 0;
+
+  // iPads (including iPadOS desktop-mode, which reports itself as a Mac),
+  // Android tablets, and other tablet browsers must never enter the web app.
+  const ipad = /iPad/i.test(agent) || (/Macintosh|MacIntel/i.test(platform) && touchPoints > 1);
+  const androidTablet = /Android/i.test(agent) && !/Mobile/i.test(agent);
+  const tabletAgent = /Tablet|PlayBook|Silk/i.test(agent) || ipad || androidTablet;
+
+  // Desktop-class operating systems are blocked even when their browser
+  // spoofs a narrow viewport or a mobile user-agent string.
   const desktopPlatform = /Windows|Macintosh|MacIntel|Linux x86_64|X11|CrOS/i.test(platform);
   const desktopAgent = /Windows NT|Macintosh|X11|CrOS/i.test(agent);
-  return !mobileAgent && (desktopPlatform || desktopAgent);
+
+  return tabletAgent || desktopPlatform || desktopAgent;
 }
 
 export default function RootLayout() {
   const { width: viewportWidth } = useWindowDimensions();
   const rootNavigationState = useRootNavigationState();
-  const desktopBlocked = Platform.OS === "web" && (viewportWidth >= 768 || isDesktopWebClient());
+  const desktopBlocked = Platform.OS === "web" && (viewportWidth >= 768 || isDesktopOrTabletWebClient());
   // Register the same bundled font family globally, but never make route
   // visibility depend on font loading. Until Inter is ready, every route uses
   // the platform sans-serif fallback; once ready, all routes switch together.
