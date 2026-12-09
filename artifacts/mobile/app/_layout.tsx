@@ -11,7 +11,7 @@ markStartupPhase("primary");
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { AppState, BackHandler, I18nManager, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AppState, BackHandler, I18nManager, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
@@ -64,7 +64,6 @@ import { MiniAppRuntimeProvider } from "@/lib/superapp/MiniAppRuntime";
 import { GlobalMusicPlayerProvider } from "@/components/GlobalMusicPlayer";
 import { AnimationGuardInit } from "@/components/AnimationGuardInit";
 import NativeShareShortcutSync from "@/components/NativeShareShortcutSync";
-import DesktopShell from "@/components/web/DesktopShell";
 import { safeRouter } from "@/lib/navUtils";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { getNativeShareChatId } from "@/lib/nativeShareShortcuts";
@@ -268,7 +267,7 @@ function AppNavigationStack() {
       <Stack.Screen name="+not-found" />
     </Stack>
   );
-  return Platform.OS === "web" ? <DesktopShell>{stack}</DesktopShell> : stack;
+  return stack;
 }
 
 function ThemedStatusBar() {
@@ -515,8 +514,42 @@ function DeepLinkGate({ navigationReady }: { navigationReady: boolean }) {
 }
 
 
+function DesktopAccessBlocked() {
+  return (
+    <View style={{ flex: 1, minHeight: "100vh" as any, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: "#F7F9FC" }}>
+      <View style={{ width: "100%", maxWidth: 420, alignItems: "center" }}>
+        <Text style={{ color: "#1F95FF", fontSize: 15, fontWeight: "800", letterSpacing: 1.2 }}>AFUCHAT</Text>
+        <Text style={{ marginTop: 24, color: "#101828", fontSize: 25, lineHeight: 32, fontWeight: "800", textAlign: "center" }}>
+          Please use AfuChat on mobile
+        </Text>
+        <Text style={{ marginTop: 12, color: "#667085", fontSize: 15, lineHeight: 23, textAlign: "center" }}>
+          AfuChat is currently available on mobile devices. Desktop support is planned for a future update.
+        </Text>
+        <View style={{ marginTop: 24, borderRadius: 14, backgroundColor: "#EAF4FF", paddingHorizontal: 18, paddingVertical: 13 }}>
+          <Text style={{ color: "#1769AA", fontSize: 14, fontWeight: "700", textAlign: "center" }}>
+            Open AfuChat on your phone to continue.
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function isDesktopWebClient(): boolean {
+  if (Platform.OS !== "web") return false;
+  if (typeof navigator === "undefined") return false;
+  const agent = navigator.userAgent || "";
+  const platform = (navigator as any).userAgentData?.platform || navigator.platform || "";
+  const mobileAgent = /Android|iPhone|iPod|Mobile|Windows Phone/i.test(agent);
+  const desktopPlatform = /Windows|Macintosh|MacIntel|Linux x86_64|X11|CrOS/i.test(platform);
+  const desktopAgent = /Windows NT|Macintosh|X11|CrOS/i.test(agent);
+  return !mobileAgent && (desktopPlatform || desktopAgent);
+}
+
 export default function RootLayout() {
+  const { width: viewportWidth } = useWindowDimensions();
   const rootNavigationState = useRootNavigationState();
+  const desktopBlocked = Platform.OS === "web" && (viewportWidth >= 768 || isDesktopWebClient());
   // Register the same bundled font family globally, but never make route
   // visibility depend on font loading. Until Inter is ready, every route uses
   // the platform sans-serif fallback; once ready, all routes switch together.
@@ -625,6 +658,8 @@ export default function RootLayout() {
     };
   }, [rootNavigationState?.key]);
 
+
+  if (desktopBlocked) return <DesktopAccessBlocked />;
 
   return (
     <ErrorBoundary FallbackComponent={BootstrapErrorFallback}>
