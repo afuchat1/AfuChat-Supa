@@ -59,7 +59,7 @@ export function MobileOnlyView({ title, description }: Props) {
             <Text style={[styles.storeLabel, { color: "#FFFFFF" }]}>DOWNLOAD AFUCHAT</Text>
             <Text style={[styles.storeName, { color: "#FFFFFF" }]}>Google Play</Text>
           </View>
-          <Ionicons name="open-outline" size={18} color={colors.textSecondary} />
+          <Ionicons name="open-outline" size={20} color="#FFFFFF" />
         </Pressable>
         <Text style={[styles.availabilityNote, { color: colors.textMuted }]}>
           Desktop support is planned for a future update.
