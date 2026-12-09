@@ -99,7 +99,6 @@ type AuthContextType = {
   subscription: Subscription | null;
   isPremium: boolean;
   isVerifiedCreator: boolean;
-  equippedGoods: Set<string>;
   loading: boolean;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -115,7 +114,6 @@ const AuthContext = createContext<AuthContextType>({
   subscription: null,
   isPremium: false,
   isVerifiedCreator: false,
-  equippedGoods: new Set(),
   loading: true,
   signOut: async () => {},
   refreshProfile: async () => {},
@@ -149,7 +147,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } as User)
       : null
   );
-  const [equippedGoods, setEquippedGoods] = useState<Set<string>>(new Set());
   const [linkedAccounts, setLinkedAccounts] = useState<StoredAccount[]>([]);
   const isAuthenticated = Boolean(
     session?.user?.id &&
@@ -194,7 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const [{ data: profileData }, { data: subData }, { data: goodsData }] = await Promise.all([
+      const [{ data: profileData }, { data: subData }] = await Promise.all([
         supabase
           .from("profiles")
           .select(
@@ -211,11 +208,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle(),
-        supabase
-          .from("status_goods_purchases")
-          .select("good_id")
-          .eq("user_id", userId)
-          .eq("equipped", true),
       ]);
 
       if (!isCurrent()) return null;
@@ -250,8 +242,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else {
         setSubscription(null);
       }
-
-      setEquippedGoods(goodsData ? new Set(goodsData.map((g: any) => g.good_id)) : new Set());
 
       return profileData as Profile | null;
     } catch {
@@ -588,7 +578,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSubscription(null);
       setUser(null);
       setSession(null);
-      setEquippedGoods(new Set());
       clearProfileCache();
       invalidateConversationsPreload();
       stopOfflineSync();
@@ -1134,13 +1123,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription,
       isPremium,
       isVerifiedCreator,
-      equippedGoods,
       loading,
       signOut,
       refreshProfile,
       patchProfile,
     }),
-    [session, user, isAuthenticated, profile, subscription, isPremium, isVerifiedCreator, equippedGoods, loading, signOut]
+    [session, user, isAuthenticated, profile, subscription, isPremium, isVerifiedCreator, loading, signOut]
   );
 
   return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;

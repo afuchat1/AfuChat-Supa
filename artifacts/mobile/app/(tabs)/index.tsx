@@ -2,11 +2,9 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 // PagerView gives true native 1:1 finger-tracking on Android/iOS.
 const _PagerView: any = (() => { try { return require("react-native-pager-view").default; } catch { return null; } })();
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { BlurView } from "expo-blur";
 import {
   ActivityIndicator,
   Animated,
-  Easing,
   FlatList,
   Modal,
   Platform,
@@ -22,8 +20,6 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
-import { TextInput } from "@/components/ui/AfuTextInput";
-import type { TextInputInstance } from "react-native";
 import type PagerViewInstance from "react-native-pager-view";
 
 import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
@@ -51,7 +47,6 @@ import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import { Separator } from "@/components/ui/Separator";
 import Colors from "@/constants/colors";
-import { GLASS, glassTokens } from "@/constants/glass";
 import { ChatRowSkeleton } from "@/components/ui/Skeleton";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import OfflineBanner from "@/components/ui/OfflineBanner";
@@ -567,7 +562,6 @@ function waitForRequest<T>(
  */
 export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boolean; onOpenChat?: (item: ChatItem, chatId: string) => void } = {}) {
   const { colors, isDark, setThemeMode } = useTheme();
-  const searchGlass = glassTokens(isDark);
   const { user, session, isPremium, signOut, loading: authLoading } = useAuth();
   // AuthContext may expose a cached "synthetic" user during Android startup so
   // the shell can render immediately. That identity is not authorized for
@@ -593,12 +587,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   chatsRef.current = chats;
   const [loading, setLoading] = useState(() => !hasPreloadedConversations());
   const [refreshing, setRefreshing] = useState(false);
-  const [search, setSearch] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [showArchivedOnly, setShowArchivedOnly] = useState(false);
   const [quickMenuVisible, setQuickMenuVisible] = useState(false);
-  const searchAnim = useRef(new Animated.Value(0)).current;
-  const searchInputRef = useRef<TextInputInstance>(null);
   const [tabFilter, setTabFilter] = useState<ChatTabKey>("all");
   const [chatActivities, setChatActivities] = useState<Record<string, ChatActivity>>({});
   const chatActivitiesBySenderRef = useRef<Map<string, Map<string, ChatActivity>>>(new Map());
@@ -655,31 +645,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   }, []);
 
   const openChatSearch = useCallback(() => {
-    setSearchOpen(true);
-    Animated.spring(searchAnim, {
-      toValue: 1,
-      useNativeDriver: true,
-      damping: 18,
-      stiffness: 190,
-      mass: 0.75,
-    }).start();
-    setTimeout(() => searchInputRef.current?.focus(), 80);
-  }, [searchAnim]);
-
-  const closeChatSearch = useCallback(() => {
-    searchInputRef.current?.blur();
-    Animated.timing(searchAnim, {
-      toValue: 0,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished) {
-        setSearchOpen(false);
-        setSearch("");
-      }
-    });
-  }, [searchAnim]);
+    safeRouter.push({ pathname: "/app/afusearch", params: { entry: "chats" } } as any);
+  }, []);
 
   // ── Folder state ────────────────────────────────────────────────────────────
   const [folders, setFolders]           = useState<ChatFolder[]>([]);
@@ -1589,12 +1556,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     return true;
   });
 
-  const filtered = search
-    ? tabFiltered.filter((c) => {
-        const name = c.is_group || c.is_channel ? c.name : c.other_display_name;
-        return name?.toLowerCase().includes(search.toLowerCase());
-      })
-    : tabFiltered;
+  const filtered = tabFiltered;
 
   const totalUnread = chats.reduce((sum, c) => sum + c.unread_count, 0);
     const personalCount = chats.filter((c) => !c.is_group && !c.is_channel).length;
@@ -1661,7 +1623,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         setShowArchivedOnly((current) => !current);
         setTabFilter("all");
         setPageIdx(0);
-        setSearch("");
       },
     },
     { key: "contacts", label: "Contacts", icon: "people-outline", onPress: () => openChatMenuRoute("/contacts") },
@@ -1727,15 +1688,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         else if (page.filter === "groups")   result = chats.filter((c) => c.is_group && !c.is_channel);
         else if (page.filter === "channels") result = chats.filter((c) => c.is_channel);
       }
-      if (search) {
-        result = result.filter((c) => {
-          const name = c.is_group || c.is_channel ? c.name : c.other_display_name;
-          return name?.toLowerCase().includes(search.toLowerCase());
-        });
-      }
       return result;
     },
-    [chats, search, showArchivedOnly],
+    [chats, showArchivedOnly],
   );
 
   useEffect(() => {
@@ -1812,62 +1767,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         ]}
       >
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, zIndex: 0 }]} />
-         {!selectMode && !panelMode && (
-           <Animated.View
-             style={[
-               styles.headerSearchOverlay,
-               {
-                  backgroundColor: "transparent",
-                  borderColor: `${colors.textMuted}33`,
-                 opacity: searchAnim,
-                  pointerEvents: searchOpen ? "auto" : "none",
-                 transform: [
-                   { translateX: searchAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
-                   { scaleX: searchAnim.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) },
-                 ],
-               },
-             ]}
-           >
-              <BlurView
-                intensity={GLASS.blur.medium}
-                tint={isDark ? "dark" : "light"}
-                style={[StyleSheet.absoluteFill, styles.headerSearchBlur]}
-                pointerEvents="none"
-              />
-              <View
-                pointerEvents="none"
-                style={[
-                  StyleSheet.absoluteFill,
-                  styles.headerSearchGlassFill,
-                  { backgroundColor: searchGlass.fill },
-                ]}
-              />
-             <Ionicons name="search" size={18} color={colors.textMuted} />
-             <TextInput
-               ref={searchInputRef}
-               appearance="embedded"
-               value={search}
-               onChangeText={setSearch}
-               placeholder="Search chats"
-               placeholderTextColor={colors.textMuted}
-               style={[styles.headerSearchInput, { color: colors.text }]}
-               autoCorrect={false}
-               returnKeyType="search"
-             />
-             {search.length > 0 && (
-               <TouchableOpacity
-                 onPress={() => setSearch("")}
-                 hitSlop={8}
-                 style={styles.headerSearchClear}
-               >
-                 <Ionicons name="close-circle" size={17} color={colors.textMuted} />
-               </TouchableOpacity>
-             )}
-             <TouchableOpacity onPress={closeChatSearch} hitSlop={8} style={styles.headerSearchClose}>
-               <Ionicons name="close" size={21} color={colors.text} />
-             </TouchableOpacity>
-           </Animated.View>
-         )}
          <View style={styles.headerLeading}>
            {selectMode ? (
              <TouchableOpacity
@@ -2087,7 +1986,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                         )}
                         ItemSeparatorComponent={() => <Separator indent={102} />}
                         ListHeaderComponent={(
-                          isAll && !search && user ? (
+                          isAll && user ? (
                             <>
                               <StoryUploadBanner colors={colors} />
                               <PostUploadBanner colors={colors} />
@@ -2164,7 +2063,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                         )}
                         ItemSeparatorComponent={() => <Separator indent={102} />}
                         ListHeaderComponent={(
-                          isAll && !search && user ? (
+                          isAll && user ? (
                             <>
                               <StoryUploadBanner colors={colors} />
                               <PostUploadBanner colors={colors} />
@@ -2231,7 +2130,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                 )}
                 ItemSeparatorComponent={() => <Separator indent={102} />}
                 ListHeaderComponent={(
-                  user && tabFilter === "all" && !search ? (
+                  user && tabFilter === "all" ? (
                     <>
                       <StoryUploadBanner colors={colors} />
                       <PostUploadBanner colors={colors} />
@@ -2680,54 +2579,6 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     fontWeight: "700",
     letterSpacing: -0.3,
-  },
-  headerSearchOverlay: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    bottom: 7,
-    height: 42,
-    zIndex: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 21,
-    borderWidth: 1,
-    paddingHorizontal: 13,
-    gap: 8,
-    overflow: "hidden",
-  },
-  headerSearchBlur: {
-    borderRadius: 21,
-  },
-  headerSearchGlassFill: {
-    borderRadius: 21,
-  },
-  headerSearchInput: {
-    flex: 1,
-    height: 40,
-    paddingVertical: 0,
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
-    letterSpacing: 0.1,
-  },
-  headerSearchButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerSearchClear: {
-    width: 24,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerSearchClose: {
-    width: 28,
-    height: 28,
-    alignItems: "center",
-    justifyContent: "center",
   },
   quickMenuRoot: { flex: 1 },
   quickMenuScrim: {

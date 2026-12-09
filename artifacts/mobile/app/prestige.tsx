@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Dimensions,
   Platform,
   RefreshControl,
@@ -21,20 +20,14 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { supabase } from "@/lib/supabase";
 import Colors from "@/constants/colors";
-import { showAlert } from "@/lib/alert";
 import { PRESTIGE_TIERS, getPrestigeTier, getNextPrestigeTier, prestigeProgress } from "@/lib/prestige";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
-import { invalidateUserEffects } from "@/hooks/useUserEffects";
 import { ListRowSkeleton } from "@/components/ui/Skeleton";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
 type RichUser = { id: string; display_name: string; handle: string; acoin: number; avatar_url: string | null };
-type Purchase = { id: string; good_id: string; good_name: string; good_emoji: string; acoin_cost: number; tier_required: string; equipped: boolean; created_at: string };
-
-const TIER_ID_ORDER = ["bronze", "silver", "gold", "diamond", "obsidian", "legend"];
-function tierIndex(id: string) { return TIER_ID_ORDER.indexOf(id); }
 
 function fmtAcoin(n: number): string {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(2).replace(/\.?0+$/, "") + "M";
@@ -42,56 +35,10 @@ function fmtAcoin(n: number): string {
   return String(n);
 }
 
-// ── Status Goods — grouped by category with WHERE the effect appears ──────────
-const SHOP_CATEGORIES = [
-  {
-    id: "avatar",
-    label: "Avatar Effects",
-    emoji: "🪞",
-    subtitle: "Visible on your profile photo everywhere",
-    items: [
-      { id: "sg2", name: "Obsidian Void Ring",  emoji: "⬛", where: "Avatar ring in chats & profile",  description: "Your avatar pulses with a dark void aura in every conversation.", acoin: 20000, tier: "obsidian" },
-      { id: "sg3", name: "Diamond Halo",         emoji: "💎", where: "Avatar ring in chats & profile",  description: "Ice-blue shimmer ring visible to everyone who sees your avatar.", acoin: 8000,  tier: "diamond" },
-      { id: "sg1", name: "Crown Aura",            emoji: "👑", where: "Avatar ring in chats & profile",  description: "An animated gold crown floats above your avatar in every chat.", acoin: 50000, tier: "legend" },
-    ],
-  },
-  {
-    id: "name",
-    label: "Name Effects",
-    emoji: "✍️",
-    subtitle: "Changes how your name appears in chats and posts",
-    items: [
-      { id: "sg4", name: "Gold Nameplate",  emoji: "🥇", where: "Your name in every chat & comment", description: "Your display name renders in gold wherever it appears on AfuChat.", acoin: 2500,  tier: "gold" },
-      { id: "sg5", name: "Verified Star",   emoji: "⭐", where: "Next to your name everywhere",       description: "A gold star badge appears beside your name on posts and in DMs.", acoin: 1500,  tier: "silver" },
-      { id: "sg7", name: "Royalty Title",   emoji: "🎖️", where: "Under your name on your profile", description: "Shows 'Royalty of AfuChat' as a custom title on your profile page.", acoin: 30000, tier: "obsidian" },
-    ],
-  },
-  {
-    id: "messages",
-    label: "Message Effects",
-    emoji: "💬",
-    subtitle: "Shows up on every message you send",
-    items: [
-      { id: "sg8", name: "Status Glow",    emoji: "💎", where: "On every message bubble you send",  description: "A soft prestige-colored glow frames all your chat messages.", acoin: 3000,  tier: "gold" },
-    ],
-  },
-  {
-    id: "exclusive",
-    label: "Exclusive",
-    emoji: "🔒",
-    subtitle: "One-time or limited items for true believers",
-    items: [
-      { id: "sg6", name: "Founder's Seal", emoji: "🔏", where: "Profile badge. Lifetime status", description: "Exclusive for early AfuChat believers. Proves you were here first. Never sold again.", acoin: 100000, tier: "legend" },
-    ],
-  },
-];
-
-const ALL_GOODS = SHOP_CATEGORIES.flatMap((c) => c.items);
-
-type Tab = "overview" | "shop" | "ranks" | "history";
+type Tab = "overview" | "ranks" | "history";
 
 export default function PrestigeScreen() {
-  const { user, profile, refreshProfile, equippedGoods } = useAuth();
+  const { user, profile } = useAuth();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -100,9 +47,7 @@ export default function PrestigeScreen() {
   const [myRank,           setMyRank]            = useState<number | null>(null);
   const [totalUsers,       setTotalUsers]        = useState<number>(0);
   const [loadingList,      setLoadingList]       = useState(true);
-  const [purchases,        setPurchases]         = useState<Purchase[]>([]);
   const [transactions,     setTransactions]      = useState<any[]>([]);
-  const [purchasing,       setPurchasing]        = useState<string | null>(null);
   const [refreshing,       setRefreshing]        = useState(false);
   const [activeTab,        setActiveTab]         = useState<Tab>("overview");
   const [profileStats,     setProfileStats]      = useState<{ posts: number; messages: number; friends: number; stories: number; reactions: number } | null>(null);
@@ -112,18 +57,13 @@ export default function PrestigeScreen() {
   const nextTier = getNextPrestigeTier(acoin);
   const progress = prestigeProgress(acoin);
 
-  const ownedIds    = new Set(purchases.map((p) => p.good_id));
-  const equippedIds = new Set(purchases.filter((p) => p.equipped).map((p) => p.good_id));
-
-
   const loadData = useCallback(async () => {
     if (!user) return;
 
-    const [richRes, aheadRes, totalRes, purchaseRes, txRes, statsRes, followsRes] = await Promise.all([
+    const [richRes, aheadRes, totalRes, txRes, statsRes, followsRes] = await Promise.all([
       supabase.from("profiles").select("id, display_name, handle, acoin, avatar_url").order("acoin", { ascending: false }).limit(50),
       supabase.from("profiles").select("id", { count: "exact", head: true }).gt("acoin", acoin),
       supabase.from("profiles").select("id", { count: "exact", head: true }).gt("acoin", 0),
-      supabase.from("status_goods_purchases").select("id, good_id, good_name, good_emoji, acoin_cost, tier_required, equipped, created_at").eq("user_id", user.id).order("created_at", { ascending: false }),
       supabase.from("acoin_transactions").select("id, amount, transaction_type, created_at, metadata").eq("user_id", user.id).order("created_at", { ascending: false }).limit(40),
       supabase.from("posts").select("id", { count: "exact", head: true }).eq("author_id", user.id),
       supabase.from("follows").select("id", { count: "exact", head: true }).eq("follower_id", user.id),
@@ -133,8 +73,6 @@ export default function PrestigeScreen() {
     if (richRes.data) setRichList(richRes.data as RichUser[]);
     setMyRank(rank);
     setTotalUsers(totalRes.count ?? 0);
-    if (purchaseRes.data) setPurchases(purchaseRes.data as Purchase[]);
-
     if (richRes.data) {
       const nearStart = Math.max(0, rank - 4);
       const nearEnd   = Math.min(richRes.data.length, rank + 3);
@@ -170,61 +108,8 @@ export default function PrestigeScreen() {
 
   useEffect(() => { loadData().finally(() => setRefreshing(false)); }, [loadData]);
 
-  async function purchaseGood(item: typeof ALL_GOODS[0]) {
-    if (!user || !profile) return;
-    if (ownedIds.has(item.id)) { showAlert("Already Owned", `You already own ${item.emoji} ${item.name}.`); return; }
-    if (acoin < item.acoin)    { showAlert("Not Enough ACoin", `You need ${item.acoin.toLocaleString()} AC but have ${acoin.toLocaleString()} AC.\n\nTop up your wallet to purchase this item.`, [{ text: "Top Up", onPress: () => router.push("/app/afupay") }, { text: "Cancel", style: "cancel" }]); return; }
-    const tierIdx = tierIndex(tier.id);
-    const reqIdx  = tierIndex(item.tier);
-    if (tierIdx < reqIdx) {
-      const reqTier = PRESTIGE_TIERS.find((t) => t.id === item.tier)!;
-      showAlert("Tier Required", `${item.emoji} ${item.name} requires ${reqTier.emoji} ${reqTier.label} tier (${reqTier.minAcoin.toLocaleString()} AC). You need ${(reqTier.minAcoin - acoin).toLocaleString()} more AC.`);
-      return;
-    }
-    showAlert(
-      `Buy ${item.emoji} ${item.name}`,
-      `Cost: ${item.acoin.toLocaleString()} ACoin\nBalance after: ${(acoin - item.acoin).toLocaleString()} AC\n\n${item.description}`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Purchase",
-          onPress: async () => {
-            setPurchasing(item.id);
-            const { data, error } = await supabase.rpc("purchase_status_good", {
-              p_user_id: user.id, p_good_id: item.id, p_good_name: item.name,
-              p_good_emoji: item.emoji, p_acoin_cost: item.acoin, p_tier_required: item.tier,
-            });
-            setPurchasing(null);
-            if (error) { showAlert("Error", error.message); return; }
-            const result = data as { ok: boolean; error?: string };
-            if (!result.ok) { showAlert("Purchase Failed", result.error || "Please try again."); return; }
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            showAlert("Purchased!", `${item.emoji} ${item.name} is now in your collection. Equip it from the Shop tab.`);
-            refreshProfile();
-            loadData();
-          },
-        },
-      ],
-    );
-  }
-
-  async function toggleEquip(p: Purchase) {
-    const next = !p.equipped;
-    const { error } = await supabase.from("status_goods_purchases").update({ equipped: next }).eq("id", p.id);
-    if (error) { showAlert("Error", error.message); return; }
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setPurchases((prev) => prev.map((pp) => pp.id === p.id ? { ...pp, equipped: next } : pp));
-    if (user?.id) {
-      invalidateUserEffects(user.id);
-      refreshProfile();
-    }
-  }
-
-
-
   const TABS: { id: Tab; label: string; icon: string }[] = [
     { id: "overview", label: "Overview", icon: "layers" },
-    { id: "shop",     label: "Shop",     icon: "storefront" },
     { id: "ranks",    label: "Ranks",    icon: "trophy" },
     { id: "history",  label: "History",  icon: "receipt" },
   ];
@@ -289,8 +174,8 @@ export default function PrestigeScreen() {
             </View>
             <View style={s.heroStatDivider} />
             <View style={s.heroStatItem}>
-              <Text style={s.heroStatValue}>{purchases.length}</Text>
-              <Text style={s.heroStatLabel}>Owned Items</Text>
+              <Text style={s.heroStatValue}>{totalUsers.toLocaleString()}</Text>
+              <Text style={s.heroStatLabel}>Users Ranked</Text>
             </View>
           </View>
 
@@ -317,7 +202,7 @@ export default function PrestigeScreen() {
               >
                 <Text style={{ fontSize: 14 }}>{nextTier.emoji}</Text>
                 <Text style={[s.tierUnlockHintText, { color: nextTier.color }]}>
-                  {`Unlock ${nextTier.label}: ${nextTier.perks[0]?.text}`}
+                  {`Next rank: ${nextTier.label} at ${nextTier.minAcoin.toLocaleString()} AC`}
                 </Text>
                 <Ionicons name="chevron-forward" size={13} color={nextTier.color} />
               </TouchableOpacity>
@@ -384,7 +269,7 @@ export default function PrestigeScreen() {
               <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <Text style={[s.valueTitle, { color: colors.text }]}>Make your activity count</Text>
                 <Text style={[s.valueBody, { color: colors.textSecondary }]}>
-                  {"ACoin is AfuChat's reward currency. Use it to unlock status goods, show your progress and make your presence your own."}
+                  {"ACoin is AfuChat's reward currency. Your balance sets your Prestige tier and place on the Rich List."}
                 </Text>
               </View>
             </View>
@@ -428,7 +313,7 @@ export default function PrestigeScreen() {
             )}
 
             {/* All tiers at a glance */}
-            <SectionHeader title="ALL TIERS" subtitle="Tap a tier to see what it unlocks" colors={colors} />
+            <SectionHeader title="ALL TIERS" subtitle="ACoin balance determines your rank" colors={colors} />
             {PRESTIGE_TIERS.map((t) => {
               const isActive   = t.id === tier.id;
               const isUnlocked = acoin >= t.minAcoin;
@@ -443,7 +328,7 @@ export default function PrestigeScreen() {
                       {isActive && <View style={[s.youPill, { backgroundColor: t.color + "22", borderColor: t.color + "44" }]}><Text style={[s.youText, { color: t.color }]}>You</Text></View>}
                     </View>
                     <Text style={[s.tierRowMin, { color: colors.textMuted }]}>
-                      {t.minAcoin === 0 ? "Free to start" : `${t.minAcoin.toLocaleString()} AC`} · {t.perks.length} perks
+                      {t.minAcoin === 0 ? "Free to start" : `${t.minAcoin.toLocaleString()} AC required`}
                     </Text>
                   </View>
                   {isUnlocked
@@ -483,128 +368,6 @@ export default function PrestigeScreen() {
           </View>
         )}
 
-        {/* ── SHOP ────────────────────────────────────────────────────────── */}
-        {activeTab === "shop" && (
-          <View style={s.section}>
-            {/* My equipped items */}
-            {equippedIds.size > 0 && (
-              <>
-                <SectionHeader title="EQUIPPED" subtitle="Currently active on your profile" colors={colors} />
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 4 }}>
-                  {purchases.filter((p) => p.equipped).map((p) => {
-                    const good = ALL_GOODS.find((g) => g.id === p.good_id);
-                    return (
-                      <TouchableOpacity
-                        key={p.id}
-                        style={[s.equippedChip, { backgroundColor: tier.color + "18", borderColor: tier.color + "55" }]}
-                        onPress={() => toggleEquip(p)}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={{ fontSize: 18 }}>{p.good_emoji}</Text>
-                        <View>
-                          <Text style={[s.equippedChipName, { color: tier.color }]}>{p.good_name}</Text>
-                          <Text style={[s.equippedChipWhere, { color: colors.textMuted }]}>{good?.where || ""}</Text>
-                        </View>
-                        <Ionicons name="checkmark-circle" size={15} color={tier.color} />
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              </>
-            )}
-
-            {/* Shop by category */}
-            {SHOP_CATEGORIES.map((cat) => {
-              const canSeeAny = cat.items.some((item) => tierIndex(tier.id) >= tierIndex(item.tier));
-              return (
-                <View key={cat.id}>
-                  <SectionHeader
-                    title={`${cat.emoji} ${cat.label.toUpperCase()}`}
-                    subtitle={cat.subtitle}
-                    colors={colors}
-                  />
-                  <View style={{ gap: 10 }}>
-                    {cat.items.map((item) => {
-                      const itemTier     = PRESTIGE_TIERS.find((t) => t.id === item.tier)!;
-                      const owned        = ownedIds.has(item.id);
-                      const isEquipped   = equippedIds.has(item.id);
-                      const tierUnlocked = tierIndex(tier.id) >= tierIndex(item.tier);
-                      const canAfford    = acoin >= item.acoin;
-                      const ownedPurchase = purchases.find((p) => p.good_id === item.id);
-                      return (
-                        <View
-                          key={item.id}
-                          style={[s.shopCard, {
-                            backgroundColor: colors.cardSurface,
-                            borderColor: owned ? itemTier.color + "66" : tierUnlocked ? colors.border : colors.border,
-                            opacity: tierUnlocked ? 1 : 0.5,
-                          }]}
-                        >
-                          {/* Emoji + info */}
-                          <View style={s.shopCardTop}>
-                            <View style={[s.shopCardEmojiBox, { backgroundColor: itemTier.color + "18" }]}>
-                              <Text style={s.shopCardEmoji}>{item.emoji}</Text>
-                            </View>
-                            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                                <Text style={[s.shopCardName, { color: colors.text }]}>{item.name}</Text>
-                                {owned && <View style={[s.shopOwnedChip, { backgroundColor: itemTier.color + "22" }]}><Text style={[s.shopOwnedText, { color: itemTier.color }]}>Owned</Text></View>}
-                              </View>
-                              <View style={[s.whereRow]}>
-                                <Ionicons name="eye" size={11} color={colors.textMuted} />
-                                <Text style={[s.shopCardWhere, { color: colors.textMuted }]}>{item.where}</Text>
-                              </View>
-                              <Text style={[s.shopCardDesc, { color: colors.textSecondary }]}>{item.description}</Text>
-                            </View>
-                          </View>
-
-                          {/* Bottom row */}
-                          <View style={s.shopCardBottom}>
-                            <View style={[s.tierRequiredChip, { backgroundColor: itemTier.color + "18" }]}>
-                              <Text style={[s.tierRequiredText, { color: itemTier.color }]}>{itemTier.emoji} {itemTier.label}+</Text>
-                            </View>
-                            <Text style={[s.shopCardPrice, { color: Colors.gold }]}>
-                              {"🪙 "}{fmtAcoin(item.acoin)}
-                            </Text>
-
-                            {owned && ownedPurchase ? (
-                              <TouchableOpacity
-                                style={[s.actionBtn, { backgroundColor: isEquipped ? tier.color : colors.backgroundSecondary, borderColor: isEquipped ? tier.color : colors.border }]}
-                                onPress={() => toggleEquip(ownedPurchase)}
-                              >
-                                {isEquipped
-                                  ? <><Ionicons name="checkmark" size={12} color="#fff" /><Text style={[s.actionBtnText, { color: "#fff" }]}>Equipped</Text></>
-                                  : <Text style={[s.actionBtnText, { color: colors.textSecondary }]}>Equip</Text>
-                                }
-                              </TouchableOpacity>
-                            ) : !tierUnlocked ? (
-                              <View style={[s.actionBtn, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
-                                <Ionicons name="lock-closed" size={12} color={colors.textMuted} />
-                                <Text style={[s.actionBtnText, { color: colors.textMuted }]}>Locked</Text>
-                              </View>
-                            ) : (
-                              <TouchableOpacity
-                                style={[s.actionBtn, { backgroundColor: canAfford ? tier.color : colors.backgroundSecondary, borderColor: canAfford ? tier.color : colors.border }]}
-                                onPress={() => purchaseGood(item)}
-                                disabled={purchasing === item.id}
-                              >
-                                {purchasing === item.id
-                                  ? <ActivityIndicator size="small" color={canAfford ? "#fff" : colors.textMuted} />
-                                  : <Text style={[s.actionBtnText, { color: canAfford ? "#fff" : colors.textMuted }]}>{canAfford ? "Buy" : "Fund"}</Text>
-                                }
-                              </TouchableOpacity>
-                            )}
-                          </View>
-                        </View>
-                      );
-                    })}
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
-
         {/* ── RANKS ───────────────────────────────────────────────────────── */}
         {activeTab === "ranks" && (
           <View style={s.section}>
@@ -618,7 +381,7 @@ export default function PrestigeScreen() {
                 </View>
                 <Avatar uri={profile?.avatar_url} name={profile?.display_name || ""} size={40} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <UserName userId={user?.id} name={profile?.display_name || "You"} style={[s.myRankName, { color: equippedGoods.has('sg4') ? Colors.gold : colors.text }]} />
+                  <UserName userId={user?.id} name={profile?.display_name || "You"} style={[s.myRankName, { color: colors.text }]} />
                   <Text style={[s.myRankAcoin, { color: Colors.gold }]}>{fmtAcoin(acoin)} 🪙</Text>
                 </View>
                 <View style={{ alignItems: "flex-end", gap: 2 }}>
@@ -728,7 +491,7 @@ export default function PrestigeScreen() {
               <View style={s.empty}>
                 <Ionicons name="receipt" size={44} color={colors.textMuted} />
                 <Text style={[s.emptyTitle, { color: colors.text }]}>No transactions yet</Text>
-                <Text style={[s.emptySub, { color: colors.textMuted }]}>Purchase Status Goods or top up to see activity here</Text>
+                <Text style={[s.emptySub, { color: colors.textMuted }]}>Use your ACoin wallet to see activity here</Text>
                 <TouchableOpacity style={[s.emptyBtn, { backgroundColor: tier.color }]} onPress={() => router.push("/app/afupay")}>
                   <Text style={s.emptyBtnText}>Go to Wallet</Text>
                 </TouchableOpacity>
@@ -890,29 +653,6 @@ const s = StyleSheet.create({
   earnRow: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14 },
   earnLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold", textAlign: "left" },
   earnSub: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2, textAlign: "left" },
-
-  // Shop cards
-  shopCard: { borderRadius: 16, borderWidth: 0.5, padding: 14, gap: 12 },
-  shopCardTop: { flexDirection: "row", gap: 12 },
-  shopCardEmojiBox: { width: 56, height: 56, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  shopCardEmoji: { fontSize: 30 },
-  shopCardName: { fontSize: 15, fontFamily: "Inter_700Bold", textAlign: "left" },
-  whereRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  shopCardWhere: { fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "left" },
-  shopCardDesc: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17, textAlign: "left" },
-  shopOwnedChip: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
-  shopOwnedText: { fontSize: 10, fontFamily: "Inter_700Bold" },
-  shopCardBottom: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  tierRequiredChip: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10 },
-  tierRequiredText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  shopCardPrice: { fontSize: 13, fontFamily: "Inter_700Bold" },
-  actionBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 12, borderWidth: 1 },
-  actionBtnText: { fontSize: 12, fontFamily: "Inter_700Bold" },
-
-  // Equipped chips
-  equippedChip: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, borderWidth: 1 },
-  equippedChipName: { fontSize: 12, fontFamily: "Inter_700Bold" },
-  equippedChipWhere: { fontSize: 10, fontFamily: "Inter_400Regular" },
 
   // My rank card
   myRankCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, borderWidth: 1 },

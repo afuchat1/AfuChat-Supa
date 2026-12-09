@@ -484,7 +484,7 @@ export function SearchScreen({
 
   const insets = useSafeAreaInsets();
   const { width: SW } = useWindowDimensions();
-  const { tag: incomingTag, q: incomingQ, imageUrl: incomingImageUrl } = useLocalSearchParams<{ tag?: string; q?: string; imageUrl?: string }>();
+  const { tag: incomingTag, q: incomingQ, imageUrl: incomingImageUrl, entry: incomingEntry } = useLocalSearchParams<{ tag?: string; q?: string; imageUrl?: string; entry?: string }>();
   const handledTagRef = useRef<string | null>(null);
   const handledQRef   = useRef<string | null>(null);
   const handledImageRef = useRef<string | null>(null);
@@ -500,7 +500,7 @@ export function SearchScreen({
   const searchEngagementSentRef = useRef(new Map<string, number>());
 
   const [query,        setQuery]        = useState("");
-  const [searchOverlayOpen, setSearchOverlayOpen] = useState(false);
+  const [searchOverlayOpen, setSearchOverlayOpen] = useState(incomingEntry === "chats");
   const [tab,          setTab]          = useState<SearchTab>(requestedTab);
   const sortMode: SortMode = "relevance";
   const dateRange: DateRange = "all";
@@ -1226,6 +1226,14 @@ export function SearchScreen({
   }
 
   function closeSearchOverlay(resetDraft = false) {
+    if (isAfuSearch && incomingEntry === "chats") {
+      overlayInputRef.current?.blur();
+      if (resetDraft) {
+        setSearchOverlayOpen(false);
+        safeRouter.back("/(tabs)");
+      }
+      return;
+    }
     setSearchOverlayOpen(false);
     overlayInputRef.current?.blur();
     if (resetDraft && !hasSearched) {
@@ -1329,6 +1337,7 @@ export function SearchScreen({
     clearLensResults();
     closeSearchOverlay();
     performSearch(query, tab, verifiedOnly, sortMode, dateRange, true, undefined, true);
+    overlayInputRef.current?.blur();
     inputRef.current?.blur();
   }
 
@@ -1585,13 +1594,23 @@ export function SearchScreen({
             >
               <Ionicons name="arrow-back" size={22} color={colors.text} />
             </TouchableOpacity>
-            <AfuInputSurface style={[ss.searchBar, { flex: 1, height: 48, marginBottom: 0 }]}>
-              <Ionicons name="search" size={17} color={query.length > 0 ? BRAND : colors.textMuted} />
+            <View style={[ss.searchBar, {
+              flex: 1,
+              height: 48,
+              marginBottom: 0,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderWidth: 1,
+              shadowOpacity: 0,
+              elevation: 0,
+            }]}>
               <TextInput
                 ref={overlayInputRef}
                 appearance="embedded"
-                style={[ss.searchInput, { color: colors.text }]}
-                placeholder="Search AfuChat"
+                testID="afusearch-overlay-input"
+                accessibilityLabel="Search people, posts, videos, and more"
+                style={[ss.searchInput, { color: colors.text, fontFamily: "Inter_500Medium" }]}
+                placeholder="Search people, posts, videos..."
                 placeholderTextColor={colors.textMuted}
                 value={query}
                 onChangeText={onChangeText}
@@ -1601,12 +1620,7 @@ export function SearchScreen({
                 autoCorrect={false}
                 autoCapitalize="none"
               />
-              {query.length > 0 && (
-                <TouchableOpacity onPress={() => onChangeText("")} hitSlop={8} accessibilityLabel="Clear search text">
-                  <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-                </TouchableOpacity>
-              )}
-            </AfuInputSurface>
+            </View>
             <TouchableOpacity
               onPress={() => { closeSearchOverlay(); void openLens(); }}
               accessibilityRole="button"
@@ -1617,7 +1631,41 @@ export function SearchScreen({
               <Ionicons name="scan" size={22} color={colors.text} />
             </TouchableOpacity>
           </View>
-          {query.trim().length > 0 ? renderSuggestionPage() : renderAfuSearchOverlayList()}
+          <View style={[ss.tabBar, { backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingHorizontal: 12 }}>
+              {(isVisualSearchActive ? TABS.filter((item) => item.id === "all" || item.id === "images") : TABS).map((filter) => {
+                const active = tab === filter.id;
+                return (
+                  <TouchableOpacity
+                    key={filter.id}
+                    style={[
+                      ss.tabBtn,
+                      { borderWidth: 1, borderColor: active ? BRAND : colors.border },
+                      active && { backgroundColor: BRAND, borderColor: BRAND },
+                    ]}
+                    onPress={() => onTabPress(filter.id)}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Filter search results by ${filter.label}`}
+                  >
+                    <Ionicons name={filter.icon as any} size={13} color={active ? "#fff" : colors.textMuted} />
+                    <Text style={{ color: active ? "#fff" : colors.textSecondary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>{filter.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+          {loading ? (
+            <View style={{ flex: 1, paddingTop: 8 }}>
+              {[1, 2, 3, 4, 5, 6].map((index) => <RowSkeleton key={index} />)}
+            </View>
+          ) : hasSearched ? (
+            <View style={{ flex: 1 }}>{renderResults()}</View>
+          ) : query.trim().length > 0 ? (
+            renderSuggestionPage()
+          ) : (
+            renderAfuSearchOverlayList()
+          )}
         </View>
       </Modal>
     );
@@ -1643,6 +1691,7 @@ export function SearchScreen({
     closeSearchOverlay();
     setQuery(term);
     performSearch(term, tab, verifiedOnly, sortMode, dateRange, true, undefined, true);
+    overlayInputRef.current?.blur();
     inputRef.current?.blur();
   }
 
@@ -1656,6 +1705,7 @@ export function SearchScreen({
     const q = `#${tag}`;
     setQuery(q); selectSearchTab("posts");
     performSearch(q, "posts", verifiedOnly, sortMode, dateRange, true, undefined, true);
+    overlayInputRef.current?.blur();
     inputRef.current?.blur();
   }
 

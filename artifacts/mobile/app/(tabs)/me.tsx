@@ -196,7 +196,7 @@ const pc = StyleSheet.create({
 export default function MeScreen() {
   const { colors, accent, isDark } = useTheme();
   const { t, preferredLang } = useLanguage();
-  const { profile: authProfile, isPremium, isVerifiedCreator, subscription, loading, user, equippedGoods } = useAuth();
+  const { profile: authProfile, isPremium, isVerifiedCreator, subscription, loading, user } = useAuth();
   const planLabel = useMemo(() => {
     const tier = subscription?.plan_tier?.toLowerCase();
     if (tier === "premium") return t("profile.plan_premium");
@@ -422,10 +422,6 @@ export default function MeScreen() {
         size={74}
         userId={user?.id}
         square={!!(profile?.is_organization_verified || profile?.is_business_mode)}
-        prestigeRing={
-          equippedGoods.has("sg2") ? "void" :
-          equippedGoods.has("sg3") ? "diamond" : null
-        }
       />
       {isPremium && (
         <View style={s.premiumDot}>

@@ -23,9 +23,8 @@ export const PRESTIGE_TIERS: PrestigeTier[] = [
     tagline: "Just getting started",
     description: "Every legend starts here",
     perks: [
-      { icon: "ribbon-outline", text: "Bronze badge on your profile" },
-      { icon: "storefront-outline", text: "Access to the Prestige shop" },
-      { icon: "trophy-outline", text: "Appear on the Rich List" },
+      { icon: "trophy-outline", text: "Your Bronze tier appears on the Prestige leaderboard" },
+      { icon: "list-outline", text: "Track your ACoin position on the Rich List" },
     ],
   },
   {
@@ -39,9 +38,8 @@ export const PRESTIGE_TIERS: PrestigeTier[] = [
     tagline: "Making a name for yourself",
     description: "People are starting to notice you",
     perks: [
-      { icon: "ellipse-outline", text: "Silver ring around your avatar in all chats" },
-      { icon: "star-outline", text: "Silver badge next to your name on posts" },
-      { icon: "gift-outline", text: "Unlock Silver-tier Status Goods" },
+      { icon: "trophy-outline", text: "Your Silver tier appears on the Prestige leaderboard" },
+      { icon: "list-outline", text: "Track your ACoin position on the Rich List" },
     ],
   },
   {
@@ -55,10 +53,8 @@ export const PRESTIGE_TIERS: PrestigeTier[] = [
     tagline: "You know how to play",
     description: "The Gold standard of AfuChat",
     perks: [
-      { icon: "ellipse", text: "Gold glowing ring on your avatar everywhere" },
-      { icon: "text-outline", text: "Your display name appears in gold in every chat" },
-      { icon: "search-outline", text: "Priority placement in search results" },
-      { icon: "gift-outline", text: "Unlock Gold-tier Status Goods" },
+      { icon: "trophy-outline", text: "Your Gold tier appears on the Prestige leaderboard" },
+      { icon: "list-outline", text: "Track your ACoin position on the Rich List" },
     ],
   },
   {
@@ -72,11 +68,8 @@ export const PRESTIGE_TIERS: PrestigeTier[] = [
     tagline: "Rare and valuable",
     description: "Top 5% of AfuChat. You've earned it",
     perks: [
-      { icon: "ellipse", text: "Ice-blue animated diamond ring on your avatar" },
-      { icon: "diamond-outline", text: "Diamond glow effect on your messages" },
-      { icon: "person-circle-outline", text: "Featured on the Rich List with diamond badge" },
-      { icon: "gift-outline", text: "Unlock Diamond-tier Status Goods" },
-      { icon: "pricetag-outline", text: "Custom Diamond title on your profile" },
+      { icon: "trophy-outline", text: "Your Diamond tier appears on the Prestige leaderboard" },
+      { icon: "list-outline", text: "Track your ACoin position on the Rich List" },
     ],
   },
   {
@@ -90,11 +83,8 @@ export const PRESTIGE_TIERS: PrestigeTier[] = [
     tagline: "Dark power",
     description: "Top 1%. Feared and respected",
     perks: [
-      { icon: "ellipse", text: "Pulsing dark void ring on your avatar" },
-      { icon: "color-palette-outline", text: "Purple particle trail on your messages" },
-      { icon: "medal-outline", text: "Exclusive 'Obsidian' title on your profile" },
-      { icon: "trophy", text: "Rich List Top 100 dedicated section" },
-      { icon: "gift-outline", text: "Unlock Obsidian-tier Status Goods" },
+      { icon: "trophy-outline", text: "Your Obsidian tier appears on the Prestige leaderboard" },
+      { icon: "list-outline", text: "Track your ACoin position on the Rich List" },
     ],
   },
   {
@@ -108,12 +98,8 @@ export const PRESTIGE_TIERS: PrestigeTier[] = [
     tagline: "The upper 0.1% of AfuChat",
     description: "A living legend. There are very few of you.",
     perks: [
-      { icon: "ellipse", text: "Rainbow-shifting Legend ring on your avatar" },
-      { icon: "crown-outline", text: "👑 Crown badge visible beside your name everywhere" },
-      { icon: "flame", text: "Golden flame aura on all your messages" },
-      { icon: "trophy", text: "Permanent Rich List Top 10 showcase" },
-      { icon: "diamond-outline", text: "Exclusive Legend showcase on the Discover page" },
-      { icon: "gift-outline", text: "All Status Goods unlocked" },
+      { icon: "trophy-outline", text: "Your Legend tier appears on the Prestige leaderboard" },
+      { icon: "list-outline", text: "Track your ACoin position on the Rich List" },
     ],
   },
 ];

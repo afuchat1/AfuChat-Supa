@@ -24,7 +24,6 @@ import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import UserName from "@/components/ui/UserName";
-import RoyaltyBadge from "@/components/ui/RoyaltyBadge";
 import { ProfileNotFoundView } from "@/app/profile-not-found";
 import { ProfilePrivateView } from "@/app/profile-private";
 import { ContactProfileSkeleton } from "@/components/ui/Skeleton";
@@ -568,7 +567,6 @@ export default function ContactScreen() {
           )}
 
           <View style={s.profileActionRow}>
-            <RoyaltyBadge userId={profile.id} />
             <View style={s.identityRight}>
               {isSelf && (
                 <TouchableOpacity

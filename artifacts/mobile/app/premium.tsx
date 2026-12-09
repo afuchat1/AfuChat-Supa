@@ -187,7 +187,6 @@ const TIER_CONFIG: Record<string, TierCfg> = {
           "Red Envelope sends & claims",
           "Creator Studio: Monetise posts",
           "Eligibility to sell one username and music",
-          "Prestige Status",
         ],
       },
       {

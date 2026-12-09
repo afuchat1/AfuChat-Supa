@@ -1,4 +1,4 @@
-import { markStartupPhase, setCrashReporterUserId, setCrashNotificationHandler } from "@/lib/crashReporter";
+import { markStartupPhase, setCrashReporterUserId, setCrashNotificationHandler, formatCrashErrorDetails, redactCrashText } from "@/lib/crashReporter";
 import "react-native-gesture-handler";
 import "@/lib/navigationGuard";
 import * as SplashScreen from "expo-splash-screen";
@@ -11,7 +11,7 @@ markStartupPhase("primary");
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { AppState, BackHandler, I18nManager, Linking, LogBox, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { AppState, BackHandler, I18nManager, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
@@ -688,9 +688,11 @@ export default function RootLayout() {
 function BootstrapErrorFallback({
   error,
   resetError,
+  componentStack,
 }: {
   error: Error;
   resetError: () => void;
+  componentStack?: string;
 }) {
   return (
     <View
@@ -704,11 +706,29 @@ function BootstrapErrorFallback({
       <Text style={{ color: "#171717", fontSize: 20, fontWeight: "700" }}>
         AfuChat couldn’t finish starting
       </Text>
-      <Text style={{ color: "#555", marginTop: 10 }}>
-        {__DEV__ ? error.message : "Restart the app and try again."}
+      <Text selectable style={{ color: "#9B1C1C", marginTop: 10, fontWeight: "600" }}>
+        {formatCrashErrorDetails(error)}
       </Text>
+      <ScrollView
+        style={{ maxHeight: 320, marginTop: 14, padding: 12, backgroundColor: "#ECE7DF", borderRadius: 12 }}
+        contentContainerStyle={{ gap: 8 }}
+      >
+        <Text style={{ color: "#333", fontWeight: "700" }}>JavaScript stack trace</Text>
+        <Text selectable style={{ color: "#333", fontFamily: "monospace", fontSize: 11, lineHeight: 16 }}>
+          {error.stack ? redactCrashText(error.stack).slice(0, 8000) : "No JavaScript stack trace was provided."}
+        </Text>
+        {componentStack ? (
+          <>
+            <Text style={{ color: "#333", fontWeight: "700" }}>React component stack</Text>
+            <Text selectable style={{ color: "#333", fontFamily: "monospace", fontSize: 11, lineHeight: 16 }}>
+              {redactCrashText(componentStack).slice(0, 4000)}
+            </Text>
+          </>
+        ) : null}
+      </ScrollView>
       <Pressable
         accessibilityRole="button"
+        testID="bootstrap-retry"
         onPress={resetError}
         style={{
           alignSelf: "flex-start",

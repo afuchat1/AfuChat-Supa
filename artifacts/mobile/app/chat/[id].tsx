@@ -2611,7 +2611,7 @@ function ChatScreen() {
     messageId?: string;
   }>();
   const isDraft = id === "new";
-  const { user, session, profile, isPremium, subscription, refreshProfile, equippedGoods } = useAuth();
+  const { user, session, profile, isPremium, subscription, refreshProfile } = useAuth();
   const { status: callStatus, isAvailable: callAvailable, startCall: callStart } = useCall();
   const callStartingRef = useRef(false);
   const { openApp } = useSuperApp();
@@ -2712,50 +2712,6 @@ function ChatScreen() {
       } satisfies Message;
     });
   });
-  const [senderRingMap, setSenderRingMap] = useState<Map<string, 'crown'|'void'|'diamond'>>(new Map());
-
-  useEffect(() => {
-    const senderIds = [...new Set(messages.map((m) => m.sender_id).filter((id) => id && id !== user?.id))];
-    if (senderIds.length === 0) return;
-
-    const rings = new Map<string, 'crown'|'void'|'diamond'>();
-    const crownCandidates = new Set<string>();
-    const platinumIds = new Set<string>();
-
-    // Query 1: status goods — rings only (sg1-3); nameplate/star/glow props removed
-    const goodsPromise = supabase
-      .from("status_goods_purchases")
-      .select("user_id, good_id")
-      .in("user_id", senderIds)
-      .in("good_id", ["sg1", "sg2", "sg3"])
-      .eq("equipped", true)
-      .then(({ data }) => {
-        for (const r of (data || []) as { user_id: string; good_id: string }[]) {
-          if (r.good_id === "sg1") crownCandidates.add(r.user_id);
-          if (r.good_id === "sg2" && !rings.has(r.user_id)) rings.set(r.user_id, 'void');
-          if (r.good_id === "sg3" && !rings.has(r.user_id)) rings.set(r.user_id, 'diamond');
-        }
-      }, () => {});
-
-    // Query 2: Platinum required before an equipped Crown Aura can render.
-    const subPromise = supabase
-      .from("user_subscriptions")
-      .select("user_id, subscription_plans(tier)")
-      .in("user_id", senderIds)
-      .eq("is_active", true)
-      .then(({ data }) => {
-        for (const s of (data || []) as { user_id: string; subscription_plans: any }[]) {
-          if (s.subscription_plans?.tier === "platinum") platinumIds.add(s.user_id);
-        }
-      }, () => {});
-
-    Promise.allSettled([goodsPromise, subPromise]).then(() => {
-      for (const userId of crownCandidates) {
-        if (platinumIds.has(userId) && !rings.has(userId)) rings.set(userId, 'crown');
-      }
-      setSenderRingMap(new Map(rings));
-    });
-  }, [messages.length]);
   const [input, setInput] = useState("");
   const [composerInputLines, setComposerInputLines] = useState(1);
   const composerLineHeight = 20;
@@ -9073,7 +9029,6 @@ STRICT RULES:
                   name={headerTitle}
                   style={[st.headerName, { color: colors.text }]}
                   numberOfLines={1}
-                  suppressStar
                 />
               ) : (
                 <Text style={[st.headerName, { color: colors.text }]} numberOfLines={1}>{headerTitle}</Text>

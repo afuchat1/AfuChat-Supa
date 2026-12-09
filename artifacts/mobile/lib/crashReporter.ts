@@ -260,16 +260,84 @@ async function _enqueue(report: CrashReport): Promise<void> {
 
 export function redactCrashText(value: string): string {
   return value
+    .replace(/(https?:\/\/)[^/\s:@]+:[^@\s/]+@/gi, "$1[REDACTED]@")
+    .replace(/\bBasic\s+[A-Za-z0-9+/=]+/gi, "Basic [REDACTED]")
     .replace(/\bBearer\s+[^\s"'`]+/gi, "Bearer [REDACTED]")
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[JWT]")
+    .replace(/\b(?:sk|rk)_(?:live|test|proj|secret)_[A-Za-z0-9_-]{8,}\b/gi, "[API KEY]")
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[AWS KEY]")
     .replace(
-      /\b(access[_-]?token|refresh[_-]?token|token|password|secret|authorization)\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;&]+)/gi,
+      /\b(access[_-]?token|refresh[_-]?token|token|password|secret|authorization|api[_-]?key|anon[_-]?key|service[_-]?role[_-]?key|client[_-]?secret|user[_-]?id|account[_-]?id|profile[_-]?id|email|phone|mobile)\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;&]+)/gi,
       "$1=[REDACTED]",
     )
     .replace(
-      /([?&](?:access_token|refresh_token|token|password|secret)=)[^&\s]+/gi,
+      /([?&](?:access_token|refresh_token|token|password|secret|authorization|api_key|apikey|anon_key|service_role_key|client_secret|code|session|user_id|account_id|profile_id|email|phone|mobile)=)[^&\s]+/gi,
       "$1[REDACTED]",
     )
+    .replace(
+      /\b(private[_-]?message|message[_-]?content|request[_-]?body|response[_-]?body|body)\s*[:=]\s*("[^"]*"|'[^']*'|[^\n,;]+)/gi,
+      "$1=[REDACTED]",
+    )
+    .replace(
+      /\b(phone|mobile|telephone)\s*[:=]\s*("[^"]*"|'[^']*'|[+\d][\d\s().-]{5,})/gi,
+      "$1=[REDACTED]",
+    )
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[EMAIL]");
+}
+
+export function formatCrashErrorDetails(error: unknown): string {
+  const lines: string[] = [];
+  const seen = new Set<object>();
+  let current: unknown = error;
+
+  for (let depth = 0; current && depth < 5; depth++) {
+    let name = "Error";
+    let message = "No error message was provided.";
+
+    if (current instanceof Error) {
+      if (seen.has(current)) break;
+      seen.add(current);
+      name = current.name || name;
+      message = current.message || message;
+    } else if (typeof current === "string") {
+      message = current;
+    } else if (typeof current === "object") {
+      if (seen.has(current)) break;
+      seen.add(current);
+      const record = current as Record<string, unknown>;
+      name = typeof record.name === "string" ? record.name : name;
+      message = typeof record.message === "string" ? record.message : message;
+    } else {
+      message = String(current);
+    }
+
+    const prefix = depth === 0 ? "" : "Caused by: ";
+    lines.push(`${prefix}${redactCrashText(name).slice(0, 120)}: ${redactCrashText(message).slice(0, 2000)}`);
+
+    const record = typeof current === "object" && current !== null
+      ? current as Record<string, unknown>
+      : null;
+    if (record && Array.isArray(record.errors)) {
+      for (const child of record.errors.slice(0, 3)) {
+        const childRecord = child && typeof child === "object"
+          ? child as Record<string, unknown>
+          : null;
+        const childName = child instanceof Error
+          ? child.name
+          : typeof childRecord?.name === "string" ? childRecord.name : "Error";
+        const childMessage = child instanceof Error
+          ? child.message
+          : typeof child === "string" ? child
+          : typeof childRecord?.message === "string" ? childRecord.message
+          : "No error message was provided.";
+        lines.push(`Contained error: ${redactCrashText(childName || "Error").slice(0, 120)}: ${redactCrashText(childMessage).slice(0, 2000)}`);
+      }
+    }
+
+    current = record?.cause;
+  }
+
+  return lines.join("\n") || "Unknown error";
 }
 
 export function safeCrashSummary(message: string): string {

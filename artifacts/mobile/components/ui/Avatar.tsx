@@ -3,9 +3,6 @@ import { StyleSheet, Text, View, ViewStyle } from "react-native";
 import { CachedImage } from "./CachedImage";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { PremiumRing } from "./PremiumRing";
-import { useUserEffects } from "@/hooks/useUserEffects";
-
-type PrestigeRing = 'crown' | 'void' | 'diamond';
 
 type Props = {
   uri?: string | null;
@@ -15,7 +12,6 @@ type Props = {
   online?: boolean;
   premium?: boolean;
   square?: boolean;
-  prestigeRing?: PrestigeRing | null;
   userId?: string | null;
 };
 
@@ -37,22 +33,15 @@ function hashColor(name?: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
-export function Avatar({ uri, name, size = 44, style, online, premium, square, prestigeRing, userId }: Props) {
+export function Avatar({ uri, name, size = 44, style, online, premium, square, userId }: Props) {
   const { accent } = useAppAccent();
-  const effects = useUserEffects(userId);
   const initials = getInitials(name);
   const bgColor = hashColor(name);
   const radius = square ? size * 0.2 : size / 2;
 
-  // Status effect rings take full priority — suppress premium ring when one is active
-  const requestedRing: PrestigeRing | null =
-    prestigeRing === "crown" && !effects.isPlatinum ? null : (prestigeRing ?? null);
-  const resolvedRing: PrestigeRing | null = requestedRing
-    ?? (effects.crownRing ? 'crown' : effects.voidRing ? 'void' : effects.diamondRing ? 'diamond' : null);
-
-  // When userId is provided, effects are the sole source of truth for rings.
-  // The premium prop is only honoured when no userId is known (e.g. anonymous/system avatars).
-  const showRing = resolvedRing !== null || (!userId && !!premium);
+  // Premium rings remain separate from Prestige rank labels. User-provided IDs
+  // continue to suppress the fallback ring as before.
+  const showRing = !userId && !!premium;
 
   const innerNode = (
     <View style={{ width: size, height: size }}>
@@ -98,7 +87,7 @@ export function Avatar({ uri, name, size = 44, style, online, premium, square, p
   if (showRing) {
     return (
       <View style={[{ width: outerSize, height: outerSize }, style]}>
-        <PremiumRing size={size} square={square} ringType={resolvedRing ?? 'premium'}>
+        <PremiumRing size={size} square={square} ringType="premium">
           {innerNode}
         </PremiumRing>
       </View>

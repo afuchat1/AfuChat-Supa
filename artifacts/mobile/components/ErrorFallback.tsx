@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { reloadAppAsync } from "expo";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -17,7 +17,7 @@ import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTheme } from "@/hooks/useTheme";
-import { redactCrashText, safeCrashSummary } from "@/lib/crashReporter";
+import { formatCrashErrorDetails, redactCrashText } from "@/lib/crashReporter";
 
 export const CRASH_LOG_KEY = "afuchat_last_crash_log";
 const PREV_CRASH_KEY = "afuchat_prev_crash_log";
@@ -25,6 +25,7 @@ const PREV_CRASH_KEY = "afuchat_prev_crash_log";
 export type ErrorFallbackProps = {
   error: Error;
   resetError: () => void;
+  componentStack?: string;
 };
 
 function buildDeviceInfo(): string {
@@ -51,17 +52,17 @@ export function buildCrashLog(error: Error, componentStack?: string): string {
     buildDeviceInfo(),
     "",
     "────────────────  Error  ───────────────────",
-    safeCrashSummary(error.message ?? "Unknown error"),
+    formatCrashErrorDetails(error).slice(0, 6000),
     "",
   ];
   if (error.stack) {
     parts.push("────────────  JS Stack Trace  ──────────────");
-    parts.push(redactCrashText(error.stack.trim()));
+    parts.push(redactCrashText(error.stack.trim()).slice(0, 8000));
     parts.push("");
   }
   if (componentStack) {
     parts.push("──────────  React Component Stack  ─────────");
-    parts.push(redactCrashText(componentStack.trim()));
+    parts.push(redactCrashText(componentStack.trim()).slice(0, 4000));
     parts.push("");
   }
   parts.push("════════════════════════════════════════════");
@@ -77,7 +78,7 @@ export function saveCrashLog(log: string) {
   } catch {}
 }
 
-export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
+export function ErrorFallback({ error, resetError, componentStack }: ErrorFallbackProps) {
   const scheme = useColorScheme();
   const isDark = scheme === "dark";
   const insets = useSafeAreaInsets();
@@ -93,19 +94,20 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
   const green   = colors.success;
   const mono    = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 
-  const [crashLog, setCrashLog] = useState("");
   const [prevLog, setPrevLog]   = useState<string | null>(null);
   const [showPrev, setShowPrev] = useState(false);
   const [copied, setCopied]     = useState(false);
+  const crashLog = useMemo(
+    () => buildCrashLog(error, componentStack),
+    [componentStack, error],
+  );
 
   useEffect(() => {
-    const log = buildCrashLog(error);
-    setCrashLog(log);
-    saveCrashLog(log);
+    saveCrashLog(crashLog);
     AsyncStorage.getItem(PREV_CRASH_KEY)
       .then((v) => { if (v) setPrevLog(v); })
       .catch(() => {});
-  }, [error]);
+  }, [crashLog]);
 
   const handleRestart = useCallback(async () => {
     try { await reloadAppAsync(); } catch { resetError(); }
@@ -139,7 +141,7 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[s.headerTitle, { color: text }]}>
-            {__DEV__ ? "App crashed" : "Something went wrong"}
+          {__DEV__ ? "App crashed" : "App crash details"}
           </Text>
           <Text style={[s.headerSub, { color: muted }]}>
             v{appVer} · {Platform.OS} {Platform.Version}
@@ -147,6 +149,7 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
         </View>
         <Pressable
           onPress={handleRestart}
+          testID="crash-restart"
           style={({ pressed }) => [s.restartChip, { backgroundColor: blue, opacity: pressed ? 0.8 : 1 }]}
         >
           <Feather name="refresh-cw" size={13} color="#fff" />
@@ -180,17 +183,15 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
             s.errorMsgText,
             {
               color: danger,
-              fontFamily: __DEV__ ? mono : undefined,
-              fontSize: __DEV__ ? 12 : 14,
-              lineHeight: __DEV__ ? 18 : 20,
+              fontFamily: mono,
+              fontSize: 12,
+              lineHeight: 18,
             },
           ]}
-          selectable={__DEV__}
+          selectable
           numberOfLines={5}
         >
-          {__DEV__
-            ? safeCrashSummary(error.message ?? "Unknown error")
-            : "AfuChat encountered an unexpected problem. Restart the app to continue."}
+          {formatCrashErrorDetails(error)}
         </Text>
       </View>
 
@@ -199,49 +200,48 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
         contentContainerStyle={{ padding: 12, paddingBottom: 20 }}
         showsVerticalScrollIndicator
       >
-        {__DEV__ ? (
+        <View>
+          <Text style={[s.diagnosticsTitle, { color: text }]}>Technical details</Text>
           <View style={[s.logBox, { backgroundColor: surface, borderColor: border }]}>
             <Text
               style={[s.logText, { color: text, fontFamily: mono }]}
               selectable
+              testID="crash-error-details"
             >
-              {activeLog || "Generating crash report…"}
+              {activeLog}
             </Text>
           </View>
-        ) : (
-          <Text style={{ color: muted, fontSize: 15, lineHeight: 22, padding: 8 }}>
-            Restart AfuChat and try again. If the issue continues, contact support
-            from the Help section.
+          <Text style={[s.privacyNote, { color: muted }]}>
+            Credentials, email addresses, and sensitive request values are redacted.
           </Text>
-        )}
+        </View>
       </ScrollView>
 
       {/* ── Action bar ── */}
       <View style={[s.actionBar, { backgroundColor: surface, borderTopColor: border }]}>
-        {__DEV__ ? (
-          <>
-            <Pressable
-              onPress={handleCopy}
-              style={({ pressed }) => [s.actionBtn, { borderColor: border, opacity: pressed ? 0.7 : 1 }]}
-            >
-              <Feather name={copied ? "check" : "copy"} size={15} color={copied ? green : text} />
-              <Text style={[s.actionBtnLabel, { color: copied ? green : text }]}>
-                {copied ? "Copied" : "Copy log"}
-              </Text>
-            </Pressable>
+        <Pressable
+          onPress={handleCopy}
+          testID="crash-copy-details"
+          style={({ pressed }) => [s.actionBtn, { borderColor: border, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Feather name={copied ? "check" : "copy"} size={15} color={copied ? green : text} />
+          <Text style={[s.actionBtnLabel, { color: copied ? green : text }]}>
+            {copied ? "Copied" : "Copy details"}
+          </Text>
+        </Pressable>
 
-            <Pressable
-              onPress={handleShare}
-              style={({ pressed }) => [s.actionBtn, { borderColor: border, opacity: pressed ? 0.7 : 1 }]}
-            >
-              <Feather name="share-2" size={15} color={text} />
-              <Text style={[s.actionBtnLabel, { color: text }]}>Share</Text>
-            </Pressable>
-          </>
-        ) : null}
+        <Pressable
+          onPress={handleShare}
+          testID="crash-share-details"
+          style={({ pressed }) => [s.actionBtn, { borderColor: border, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Feather name="share-2" size={15} color={text} />
+          <Text style={[s.actionBtnLabel, { color: text }]}>Share details</Text>
+        </Pressable>
 
         <Pressable
           onPress={handleRestart}
+          testID="crash-restart-bottom"
           style={({ pressed }) => [s.actionBtn, s.actionBtnPrimary, { backgroundColor: blue, opacity: pressed ? 0.85 : 1 }]}
         >
           <Feather name="refresh-cw" size={15} color="#fff" />
@@ -289,6 +289,8 @@ const s = StyleSheet.create({
     padding: 12, overflow: "hidden",
   },
   logText: { fontSize: 11, lineHeight: 17 },
+  diagnosticsTitle: { fontSize: 14, fontWeight: "700", marginBottom: 8 },
+  privacyNote: { fontSize: 11, lineHeight: 16, marginTop: 8 },
 
   actionBar: {
     flexDirection: "row", gap: 8, padding: 12,

@@ -1004,7 +1004,6 @@ const VideoItem = React.memo(function VideoItem({
                   name={`@${item.profile.handle}`}
                   style={[vStyles.barHandle, { color: colors.text }]}
                   numberOfLines={1}
-                  suppressStar
                 />
                 <VerifiedBadge
                   isVerified={item.profile.is_verified}

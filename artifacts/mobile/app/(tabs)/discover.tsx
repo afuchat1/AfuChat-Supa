@@ -78,7 +78,7 @@ import { StoryRing } from "@/components/ui/StoryRing";
 import { LinearGradient } from "@/components/ui/SafeGradient";
 import { BlurView } from "expo-blur";
 import { GLASS, glassTokens } from "@/constants/glass";
-import { useUserEffects } from "@/hooks/useUserEffects";
+import { usePlatinumStatus } from "@/hooks/usePlatinumStatus";
 import { getViewedUserIds, hydrateViewedUsers, subscribeStoryViewed } from "@/lib/storyViewedStore";
 import { getCachedStoryMedia } from "@/lib/storyMediaCache";
 import { prefetchAvatars, prefetchThumbnails, prefetchListImages } from "@/lib/storage/imagePrefetcher";
@@ -659,7 +659,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
   const { width: screenW } = useWindowDimensions();
   const cardInsets = useCardInsets();
   const { user: currentUser } = useAuth();
-  const { isPlatinum } = useUserEffects(item.author_id);
+  const isPlatinum = usePlatinumStatus(item.author_id);
   const watchedFraction = useVideoProgress(item.post_type === "video" ? item.id : "");
   const [displayContent, setDisplayContent] = useState(item.content);
   const [isTranslated, setIsTranslated] = useState(false);
