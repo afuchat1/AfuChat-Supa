@@ -1880,19 +1880,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
            ) : (
              <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
            )}
-           {!selectMode && (
-             <TouchableOpacity
-               onPress={openChatSearch}
-               hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-               style={styles.headerAction}
-               activeOpacity={0.7}
-               accessibilityRole="button"
-               accessibilityLabel="Search chats"
-               testID="chat-search"
-             >
-               <Ionicons name="search" size={20} color={colors.text} />
-             </TouchableOpacity>
-           )}
          </View>
 
          {selectMode && (
@@ -1930,6 +1917,17 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
            ) : (
              <>
                <TouchableOpacity
+                 onPress={openChatSearch}
+                 hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                 style={styles.headerAction}
+                 activeOpacity={0.7}
+                 accessibilityRole="button"
+                 accessibilityLabel="Search chats"
+                 testID="chat-search"
+               >
+                 <Ionicons name="search-sharp" size={22} color={colors.text} />
+               </TouchableOpacity>
+               <TouchableOpacity
                  onPress={() => safeRouter.push("/stories/camera" as any)}
                  hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                  style={styles.headerAction}
@@ -1938,7 +1936,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                  accessibilityLabel="Create a story"
                  testID="chat-create-story"
                >
-                 <Ionicons name="camera-outline" size={21} color={colors.text} />
+                 <Ionicons name="camera" size={22} color={colors.text} />
                </TouchableOpacity>
                <TouchableOpacity
                  onPress={() => setQuickMenuVisible(true)}
@@ -1949,7 +1947,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                  accessibilityLabel="More chat options"
                  testID="chat-more-menu"
                >
-                 <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
+                 <Ionicons name="ellipsis-vertical" size={22} color={colors.text} />
                </TouchableOpacity>
              </>
            )}
