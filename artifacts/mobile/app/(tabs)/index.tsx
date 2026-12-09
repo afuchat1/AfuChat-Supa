@@ -25,7 +25,7 @@ import { TextInput } from "@/components/ui/AfuTextInput";
 import type { TextInputInstance } from "react-native";
 import type PagerViewInstance from "react-native-pager-view";
 
-import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
 import Image from "@/components/ui/OptimizedImage";
 const SafeFlashList: any = Platform.OS === "web"
   ? FlatList
@@ -1690,7 +1690,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       // redirecting to Discover and breaking the desktop shell layout.
       return (
         <View style={[styles.root, { backgroundColor: colors.background, alignItems: "center", justifyContent: "center", padding: 24 }]}>
-          <AfuBrandLockup size={20} />
+          <AfuChatWordmark style={[styles.chatBrandNameSmall, { color: colors.text }]} />
           <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>Sign in to chat</Text>
         </View>
       );
@@ -1714,7 +1714,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       {panelMode ? (
         <View style={[styles.panelHeader, { backgroundColor: colors.background }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
-            <AfuBrandLockup size={34} />
+            <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
             <Text style={[styles.panelTitle, { color: colors.text }]}>Chats</Text>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1786,7 +1786,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
             <Text style={[selStyles.cancelText, { color: colors.accent }]}>Cancel</Text>
           </TouchableOpacity>
          ) : (
-           <AfuBrandLockup size={34} gap={6} />
+           <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
          )}
 
          {selectMode && (
@@ -2437,6 +2437,20 @@ const styles = StyleSheet.create({
     lineHeight: 12,
   },
   headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", fontWeight: "700" },
+  chatBrandName: {
+    fontSize: 34,
+    lineHeight: 40,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    letterSpacing: -0.5,
+  },
+  chatBrandNameSmall: {
+    fontSize: 20,
+    lineHeight: 24,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    letterSpacing: -0.3,
+  },
   headerSearchOverlay: {
     position: "absolute",
     left: 12,
