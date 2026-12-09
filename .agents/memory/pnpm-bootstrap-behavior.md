@@ -16,3 +16,9 @@ If a frozen install after a reset fails with `ERR_PNPM_LOCKFILE_MISSING_DEPENDEN
 **Why:** A reset from origin exposed a structurally incomplete lockfile; this was separate from stale `node_modules` and did not require changing Expo versions.
 
 **How to apply:** Repair the missing lock snapshot with the pinned pnpm, then verify reproducibility before diagnosing application code or upgrading packages.
+
+If Replit's package firewall rejects `cross-spawn@7.0.6`, check the latest compatible 7.x release; 7.1.2 installed successfully on Node 20, while 8.x requires Node 22.13+ and is ESM-only. Use a workspace override only when the consuming packages' API requirements remain compatible.
+
+**Why:** The app's dependency install was blocked on the older tarball, and the latest major release could not run in the project's Node runtime.
+
+**How to apply:** Check package metadata first, update the workspace lockfile with the latest compatible 7.x release, then run a frozen install.
