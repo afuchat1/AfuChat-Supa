@@ -434,26 +434,10 @@ export function injectMeta(html, content) {
     <meta property="og:title" content="${title}">
     <meta property="og:description" content="${description}">
   `;
-  const crawlerSection = `
-    <section id="afuchat-public-content" aria-label="${title}" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:normal;border:0">
-      ${content.html}
-    </section>
-  `;
-  const noScript = `
-    <noscript>
-      <main id="afuchat-nojs-content" aria-label="${title}">
-        ${content.html}
-      </main>
-    </noscript>
-  `;
-  const withMetadata = html
+  return html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`)
     .replace(/<meta\s+name=["']description["'][^>]*>/i, `<meta name="description" content="${description}">`)
     .replace("</head>", `${metadata}</head>`);
-  const withNoScript = withMetadata.includes('id="afuchat-nojs-content"')
-    ? withMetadata.replace(/<main id="afuchat-nojs-content"[^>]*>[\s\S]*?<\/main>/i, noScript.trim())
-    : withMetadata.replace("</body>", `${noScript}</body>`);
-  return withNoScript.replace("</body>", `${crawlerSection}</body>`);
 }
 
 export async function decoratePublicHtml(pathname, html) {

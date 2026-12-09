@@ -9,43 +9,26 @@ const routeCopy = {
   "/": {
     title: "AfuChat — Connect, share, and chat",
     description: "AfuChat is a social platform for messaging, communities, posts, stories, video, and AI-powered conversations.",
-    body: `
-      <h1>AfuChat</h1>
-      <p>Connect with people, share moments, join communities, and chat on AfuChat.</p>
-      <nav aria-label="AfuChat">
-        <a href="/welcome">Get started</a>
-        <a href="/discover">Discover public content</a>
-        <a href="/about">About AfuChat</a>
-        <a href="/help">Help and support</a>
-        <a href="/privacy">Privacy</a>
-        <a href="/terms">Terms</a>
-      </nav>
-    `,
   },
   "/about": {
     title: "About AfuChat",
     description: "Learn about AfuChat, a social platform for messaging, communities, and sharing moments.",
-    body: "<h1>About AfuChat</h1><p>AfuChat brings messaging, communities, stories, video, payments, and AI-powered conversations together in one social platform.</p>",
   },
   "/discover": {
     title: "Discover public content on AfuChat",
     description: "Explore public posts, creators, communities, and videos on AfuChat.",
-    body: "<h1>Discover AfuChat</h1><p>Explore public posts, creators, communities, stories, and videos shared on AfuChat.</p>",
   },
   "/privacy": {
     title: "Privacy Policy — AfuChat",
     description: "Read the AfuChat privacy policy.",
-    body: "<h1>Privacy Policy</h1><p>Read how AfuChat handles account, device, and public content data.</p>",
   },
   "/terms": {
     title: "Terms of Service — AfuChat",
     description: "Read the AfuChat terms of service.",
-    body: "<h1>Terms of Service</h1><p>Read the terms that apply when using AfuChat.</p>",
   },
   "/help": {
     title: "Help and Support — AfuChat",
     description: "Get help with your AfuChat account and app.",
-    body: "<h1>AfuChat Help and Support</h1><p>Find help with your account, privacy, messaging, and app features.</p>",
   },
 };
 
@@ -62,14 +45,6 @@ function escapeAttribute(value) {
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-}
-
-function fallbackFor(route) {
-  return routeCopy[route] || {
-    title: `${route === "/" ? "AfuChat" : "AfuChat — " + route.slice(1)} `,
-    description: "Use AfuChat to connect, share, message, and discover public content.",
-    body: `<h1>AfuChat</h1><p>Use AfuChat to connect, share, message, and discover public content.</p><p><a href="/">Return to AfuChat</a></p>`,
-  };
 }
 
 async function htmlFiles(directory) {
@@ -103,17 +78,10 @@ try {
     const title = content.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
     const description = content.description.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
     const canonicalUrl = `https://afuchat.com/@${encodeURIComponent(handle)}`;
-    // Start from Expo's real [handle] route document so normal browsers load
-    // the existing React Native profile screen and its original styles/scripts.
-    // The semantic profile markup is only an initial root fallback for crawlers
-    // and is replaced by the app when the Expo bundle hydrates.
-    const crawlerMarkup = `\n<main id="afuchat-static-content" aria-label="Public AfuChat profile">\n${content.html}\n<p><a href="/welcome">Open AfuChat</a></p>\n</main>\n`;
+    // Start from Expo's real [handle] route document so browsers load the
+    // existing React Native profile screen and its original styles/scripts.
     const profileMetadata = `\n<title>${title}</title>\n<meta name="description" content="${description}">\n<link rel="canonical" href="${canonicalUrl}">\n<meta property="og:type" content="profile">\n<meta property="og:site_name" content="AfuChat">\n<meta property="og:title" content="${title}">\n<meta property="og:description" content="${description}">\n<meta property="og:url" content="${canonicalUrl}">\n<meta name="robots" content="index,follow">\n`;
-    const rootPattern = /<div\b(?=[^>]*\bid=["']root["'])[^>]*>/i;
-    if (!rootPattern.test(template)) throw new Error("[static-web] Expo handle template has no root element");
-    const profilePage = template
-      .replace("</head>", `${profileMetadata}</head>`)
-      .replace(rootPattern, (openingTag) => `${openingTag}${crawlerMarkup}`);
+    const profilePage = template.replace("</head>", `${profileMetadata}</head>`);
     await writeFile(join(root, `@${handle}.html`), profilePage);
     // Keep the legacy /handle URL resolving to the same profile document.
     await writeFile(join(root, `${handle}.html`), profilePage);
@@ -127,43 +95,25 @@ try {
 let updated = 0;
 for (const filePath of files) {
   const html = await readFile(filePath, "utf8");
-  if (html.includes('id="afuchat-static-content"')) continue;
 
   const route = routeForFile(relative(root, filePath).replaceAll("\\", "/"));
-  // Only inject shared public landing routes. Keep authentication and app-only
-  // routes untouched because their Expo HTML structures are not crawler pages.
+  // Only update metadata on shared public routes. Keep rendered app content
+  // entirely in the Expo application rather than duplicating it in the HTML.
   if (!route || !Object.hasOwn(routeCopy, route)) continue;
-  const copy = fallbackFor(route);
+  const copy = routeCopy[route];
   const title = escapeAttribute(copy.title.trim());
   const description = escapeAttribute(copy.description);
-  const canonicalUrl = routeCopy[route] ? `https://afuchat.com${route === "/" ? "" : route}` : null;
-  const canonicalMetadata = canonicalUrl
-    ? `\n    <link rel="canonical" href="${escapeAttribute(canonicalUrl)}">\n    <meta property="og:url" content="${escapeAttribute(canonicalUrl)}">\n  `
-    : "";
-  // Put real, readable HTML inside the app root. Crawlers and scrapers can
-  // extract it from the initial response without running JavaScript. Expo's
-  // client renderer replaces the root contents when the interactive app boots.
-  const fallback = `
-    <main id="afuchat-static-content" aria-label="${title}">
-      ${copy.body}
-    </main>
-  `;
+  const canonicalUrl = `https://afuchat.com${route === "/" ? "" : route}`;
   const metadata = `
     <title>${title}</title>
     <meta name="description" content="${description}">
     <meta property="og:title" content="${title}">
     <meta property="og:description" content="${description}">
-    ${canonicalMetadata}
+    <link rel="canonical" href="${escapeAttribute(canonicalUrl)}">
+    <meta property="og:url" content="${escapeAttribute(canonicalUrl)}">
   `;
 
-  const enhancedHead = html.replace("</head>", `${metadata}</head>`);
-  // Match the root opening tag whether Expo emitted an empty root or
-  // pre-rendered children. Insert crawler copy at the start of the root.
-  const rootPattern = /<div\b(?=[^>]*\bid=["']root["'])[^>]*>/i;
-  if (!rootPattern.test(enhancedHead)) {
-    throw new Error(`[static-web] expected Expo root element on public route ${route}; refusing to emit a JS-only crawler page`);
-  }
-  const enhanced = enhancedHead.replace(rootPattern, (openingTag) => `${openingTag}${fallback}`);
+  const enhanced = html.replace("</head>", `${metadata}</head>`);
   await writeFile(filePath, enhanced);
   updated += 1;
 }
@@ -339,4 +289,4 @@ await writeFile(join(root, "robots.txt"), [
   "",
 ].join("\n"));
 
-console.log(`[static-web] embedded JavaScript-independent HTML in ${updated} HTML routes, prerendered ${generatedProfiles} public profiles and ${generatedFreeMusic} free music pages, and generated ${generatedPublicPosts} public post/article/video pages and ${generatedPublicChannels} public channel pages plus canonical metadata, sitemap.xml, and crawler-specific robots.txt`);
+console.log(`[static-web] updated metadata for ${updated} app routes, generated ${generatedProfiles} public profile routes, ${generatedFreeMusic} free music pages, ${generatedPublicPosts} public post/article/video pages, and ${generatedPublicChannels} public channel pages plus sitemap.xml and crawler-specific robots.txt`);
