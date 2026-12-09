@@ -3,11 +3,12 @@
  *
  * Captures unhandled JS errors, unhandled promise rejections, and React render
  * errors from the ErrorBoundary, then ships them to Supabase `crash_logs`.
+ * Recoverable transport failures are treated as offline state, not app crashes.
  *
  * Design principles:
  *  - Zero dependencies on React (safe to call before any component mounts).
  *  - Never throws — every path is wrapped in try/catch.
- *  - No-ops in Expo Go and web (where native stack traces don't exist).
+ *  - Crash uploads no-op in Expo Go and web; request-failure recovery stays active.
  *  - Deduplicates identical errors within a 10-second window.
  *  - Queues up to 10 reports in AsyncStorage if offline; flushes on next init.
  *  - Marks dev builds with `is_dev: true` so dashboards can filter them.
@@ -21,6 +22,10 @@
 
 import { Platform } from "react-native";
 import { getStorageDiagnostics } from "./storage/mmkv";
+import {
+  isRecoverableRequestFailure,
+  shouldMarkNetworkUnavailable,
+} from "./networkFailure";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -75,26 +80,42 @@ const MAX_QUEUE        = 10;
 
 // ─── Public API ────────────────────────────────────────────────────────────────
 
+function _recoverNetworkFailure(error: unknown): void {
+  if (!shouldMarkNetworkUnavailable(error)) return;
+  try {
+    const offlineStore = require("./offlineStore") as {
+      reportNetworkResponse?: (reachable: boolean) => void;
+    };
+    offlineStore.reportNetworkResponse?.(false);
+  } catch {
+    // Connectivity reporting must never become another startup failure.
+  }
+}
+
 /** Wire up global error handlers. Call once at app start (module-eval is fine). */
 export function initCrashReporter(): void {
   if (_initialized) return;
 
   _isStandalone = _checkIsStandalone();
-  if (!_isStandalone) return;        // No-op in Expo Go and web.
-
   _initialized = true;
 
   // ── Global JS error handler ───────────────────────────────────────────────
   const prevHandler = (global as any).ErrorUtils?.getGlobalHandler?.();
   (global as any).ErrorUtils?.setGlobalHandler?.((error: Error, isFatal: boolean) => {
-    _enqueue({
-      error_type: "js_error",
-      error_message: error?.message ?? String(error),
-      stack_trace: error?.stack,
-      extra: { is_fatal: isFatal },
-    });
-    // Always forward to the previous handler so the default RN red-box / crash
-    // dialog still appears during development.
+    if (isRecoverableRequestFailure(error)) {
+      _recoverNetworkFailure(error);
+      return;
+    }
+    if (_isStandalone) {
+      _enqueue({
+        error_type: "js_error",
+        error_message: error?.message ?? String(error),
+        stack_trace: error?.stack,
+        extra: { is_fatal: isFatal },
+      });
+    }
+    // Recoverable network failures above stay on the current screen. All other
+    // errors retain the platform's normal diagnostic/crash behavior.
     if (typeof prevHandler === "function") prevHandler(error, isFatal);
   });
 
@@ -102,11 +123,18 @@ export function initCrashReporter(): void {
   const prevRejection = (global as any).onunhandledrejection;
   (global as any).onunhandledrejection = (event: PromiseRejectionEvent) => {
     const err = event?.reason;
-    _enqueue({
-      error_type: "unhandled_rejection",
-      error_message: err instanceof Error ? err.message : String(err ?? "Unknown rejection"),
-      stack_trace: err instanceof Error ? err.stack : undefined,
-    });
+    if (isRecoverableRequestFailure(err)) {
+      _recoverNetworkFailure(err);
+      try { event?.preventDefault?.(); } catch {}
+      return;
+    }
+    if (_isStandalone) {
+      _enqueue({
+        error_type: "unhandled_rejection",
+        error_message: err instanceof Error ? err.message : String(err ?? "Unknown rejection"),
+        stack_trace: err instanceof Error ? err.stack : undefined,
+      });
+    }
     if (typeof prevRejection === "function") prevRejection(event);
   };
 

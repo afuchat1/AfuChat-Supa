@@ -19,7 +19,7 @@
 - [Android module compatibility](android-module-compatibility.md) — Support Android 14 and earlier; verify Expo autolinking before manually registering native ReactPackages.
 - [Android startup crash triage](android-afumusic-launch-triage.md) — Diagnose device launch failures from native traces; check WebRTC JNI/R8 rules and avoid eager startup loading.
 - [Android build toolchain](android-build-toolchain.md) — Keep AGP, Gradle, and Kotlin aligned across Expo-generated build files and version catalogs.
-- [Android startup safety](android-startup-safety.md) — Keep offline identity non-authoritative, startup reporting privacy-safe, and Android list safeguards scoped to affected screens.
+- [Android startup safety](android-startup-safety.md) — Keep network failures nonfatal, offline identity non-authoritative, and startup reporting privacy-safe.
 - [TypeScript check heap](typescript-check-heap.md) — Run full mobile typechecks with a 4 GB Node heap; the default heap can run out before diagnostics.
 - [App-wide input and floating surfaces](afuchat-input-surface.md) — Keep all input bars compact, single-shell glass surfaces; share the same architecture for floating controls.
 - [AfuChat media reuse](afu-media-reuse.md) — Use the profile’s exact avatar URL and reuse stored media paths instead of uploading duplicate files.
