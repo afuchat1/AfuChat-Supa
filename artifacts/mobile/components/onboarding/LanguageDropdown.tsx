@@ -1,0 +1,259 @@
+import React, { useState } from "react";
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLanguage } from "@/context/LanguageContext";
+import { useTheme } from "@/hooks/useTheme";
+
+export type LanguageOption = {
+  code: string;
+  name: string;
+  flag: string;
+};
+
+type LanguageDropdownProps = {
+  options: LanguageOption[];
+  value: string;
+  onChange: (code: string) => void;
+  /** Language matching the detected country, marked in the list. */
+  suggestedCode?: string | null;
+  /** Detected country name, shown as context inside the open list. */
+  detectedCountry?: string | null;
+};
+
+export default function LanguageDropdown({
+  options,
+  value,
+  onChange,
+  suggestedCode,
+  detectedCountry,
+}: LanguageDropdownProps) {
+  const { colors } = useTheme();
+  const { t } = useLanguage();
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+  const [open, setOpen] = useState(false);
+  const current = options.find((option) => option.code === value) ?? options[0];
+
+  function chooseLanguage(code: string) {
+    setOpen(false);
+    if (code !== value) onChange(code);
+  }
+
+  return (
+    <View style={styles.wrapper}>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={current?.name}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [
+          styles.trigger,
+          { backgroundColor: colors.surface },
+          pressed && styles.pressed,
+        ]}
+      >
+        <View style={[styles.flagBubble, { backgroundColor: colors.inputBg }]}>
+          <Text style={styles.flag}>{current?.flag}</Text>
+        </View>
+        <Text
+          style={[styles.triggerLabel, { color: colors.text }]}
+          numberOfLines={1}
+        >
+          {current?.name}
+        </Text>
+        <Ionicons name="chevron-down" size={20} color={colors.textSecondary} />
+      </Pressable>
+
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+        statusBarTranslucent
+      >
+        <View style={styles.modalRoot}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setOpen(false)}
+            accessibilityRole="button"
+            accessibilityLabel={t("Close")}
+          />
+
+          <View
+            style={[
+              styles.panel,
+              {
+                backgroundColor: colors.surface,
+                maxHeight: Math.round(screenHeight * 0.72),
+                paddingBottom: Math.max(insets.bottom, 14),
+              },
+            ]}
+          >
+            <View style={[styles.panelHeader, { borderBottomColor: colors.backgroundTertiary }]}>
+              <View style={styles.panelTitles}>
+                <Text style={[styles.panelTitle, { color: colors.text }]}>
+                  {t("Select language")}
+                </Text>
+                {detectedCountry ? (
+                  <Text style={[styles.panelSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                    {`${t("Detected in")} ${detectedCountry}`}
+                  </Text>
+                ) : null}
+              </View>
+              <Pressable
+                onPress={() => setOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel={t("Close")}
+                hitSlop={12}
+                style={styles.closeButton}
+              >
+                <Ionicons name="close" size={20} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.list}
+            >
+              {options.map((option) => {
+                const isSelected = option.code === value;
+                const isSuggested = !isSelected && option.code === suggestedCode;
+                return (
+                  <Pressable
+                    key={option.code}
+                    onPress={() => chooseLanguage(option.code)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected }}
+                    style={({ pressed }) => [
+                      styles.row,
+                      isSelected && { backgroundColor: colors.inputBg },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text style={styles.rowFlag}>{option.flag}</Text>
+                    <Text
+                      style={[
+                        styles.rowLabel,
+                        { color: isSelected ? colors.accent : colors.text },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {option.name}
+                    </Text>
+                    {isSuggested ? (
+                      <View style={[styles.suggestedChip, { backgroundColor: colors.backgroundTertiary }]}>
+                        <Text style={[styles.suggestedText, { color: colors.textSecondary }]}>
+                          {t("Suggested")}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {isSelected ? (
+                      <Ionicons name="checkmark-circle" size={20} color={colors.accent} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrapper: { width: "100%", maxWidth: 560, alignSelf: "center" },
+  trigger: {
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingLeft: 9,
+    paddingRight: 16,
+    borderRadius: 999,
+    ...Platform.select({
+      ios: { shadowColor: "#000000", shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+      android: { elevation: 4 },
+      web: { boxShadow: "0 6px 18px rgba(0,0,0,0.16)" } as any,
+    }),
+  },
+  pressed: { opacity: 0.82 },
+  flagBubble: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  flag: { fontSize: 23, lineHeight: 27 },
+  triggerLabel: {
+    flex: 1,
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+  },
+  modalRoot: {
+    flex: 1,
+    justifyContent: "flex-end",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  panel: {
+    width: "100%",
+    maxWidth: 560,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingTop: 8,
+    overflow: "hidden",
+  },
+  panelHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  panelTitles: { flex: 1, minWidth: 0 },
+  panelTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  panelSubtitle: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  closeButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  list: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
+  row: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+  },
+  rowFlag: { fontSize: 21, lineHeight: 25 },
+  rowLabel: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium" },
+  suggestedChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  suggestedText: {
+    fontSize: 10,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
+  },
+});

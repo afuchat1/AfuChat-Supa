@@ -1,9 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -27,6 +26,9 @@ import { useTheme } from "@/hooks/useTheme";
 import { LANG_LABELS, BUNDLED_UI_LANGUAGES } from "@/lib/i18n";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import OnboardingBackdrop, { ONBOARDING_THEME } from "@/components/onboarding/OnboardingBackdrop";
+import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
+import { detectGeo } from "@/lib/geoDetect";
+import { suggestLanguageForCountry } from "@/lib/languageSuggestion";
 
 const FLAGS: Record<string, string> = {
   en: "🇬🇧", zh: "🇨🇳", es: "🇪🇸", fr: "🇫🇷", ar: "🇸🇦", sw: "🇰🇪",
@@ -106,15 +108,36 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
-  const { setPreferredLang, t } = useLanguage();
-  const [selected, setSelected] = useState<string | null>(null);
+  const { setPreferredLang, t, preferredLang } = useLanguage();
+  // English is the default language; a stored preference wins on later visits.
+  const [selected, setSelected] = useState<string>(() =>
+    preferredLang && FLAGS[preferredLang] ? preferredLang : "en",
+  );
   const [saving, setSaving] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(278);
-  const continueLabel = selected ? t("Continue") : t("Choose a language");
+  const [suggested, setSuggested] = useState<string | null>(null);
+  const [detectedCountry, setDetectedCountry] = useState<string | null>(null);
+  const continueLabel = t("Continue");
   const isMobile = screenWidth < 600;
   const desktopWeb = Platform.OS === "web" && screenWidth >= 1024;
   const contentWidth = Math.max(0, Math.min(desktopWeb ? 920 : 560, screenWidth - (desktopWeb ? 80 : 32)));
   const headerWidth = isMobile ? screenWidth : contentWidth;
+
+  useEffect(() => {
+    // Detect the visitor's country once. It only marks a suggested language —
+    // the app stays on English until the person picks one from the dropdown.
+    let active = true;
+    detectGeo()
+      .then((geo) => {
+        if (!active || !geo?.countryCode) return;
+        setDetectedCountry(geo.countryName || geo.countryCode);
+        setSuggested(suggestLanguageForCountry(geo.countryCode));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function selectLanguage(code: string) {
     setSelected(code);
@@ -124,7 +147,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
   }
 
   async function continueSelection() {
-    if (!selected || saving) return;
+    if (saving) return;
     setSaving(true);
     try {
       await setPreferredLang(selected);
@@ -175,59 +198,31 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
               >
                 {t("Choose your language")}
               </Text>
-              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                {t("Select the language you understand best. We will use it to make your AfuChat experience easier to follow.")}
-              </Text>
             </View>
           </View>
         </View>
       </View>
 
-      <ScrollView
-        style={[styles.scroll, desktopWeb && styles.scrollDesktop]}
-        contentContainerStyle={[
-          styles.languageScrollContent,
-          desktopWeb && styles.languageScrollContentDesktop,
+      <View
+        style={[
+          styles.content,
+          desktopWeb && styles.contentDesktop,
           {
             paddingTop: desktopWeb ? 30 : headerHeight + 24,
             paddingBottom: 28,
           },
         ]}
-        showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.languageList, desktopWeb && styles.languageListDesktop, { width: contentWidth }]}>
-          {LANGUAGES.map((language) => {
-            const isSelected = selected === language.code;
-            return (
-              <Pressable
-                key={language.code}
-                onPress={() => selectLanguage(language.code)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: isSelected }}
-                style={({ pressed }) => [
-                  styles.languageRow,
-                  desktopWeb && styles.languageRowDesktop,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                  isSelected && styles.languageRowSelected,
-                  pressed && styles.languageRowPressed,
-                ]}
-              >
-                <View style={[styles.badgeBubble, { backgroundColor: colors.inputBg }, isSelected && styles.badgeBubbleSelected]}>
-                  <Text style={styles.flag}>{language.flag}</Text>
-                </View>
-                <View style={styles.languageInfo}>
-                  <Text style={[styles.languageName, { color: colors.text }, isSelected && styles.languageNameSelected]}>
-                    {language.name}
-                  </Text>
-                </View>
-                <View style={[styles.radio, isSelected && styles.radioSelected, styles.radioEdge]}>
-                  {isSelected && <View style={styles.radioDot} />}
-                </View>
-              </Pressable>
-            );
-          })}
+        <View style={{ width: contentWidth, maxWidth: 560, alignSelf: "center" }}>
+          <LanguageDropdown
+            options={LANGUAGES}
+            value={selected}
+            onChange={selectLanguage}
+            suggestedCode={suggested}
+            detectedCountry={detectedCountry}
+          />
         </View>
-      </ScrollView>
+      </View>
 
       <View
         style={[
@@ -241,48 +236,34 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
       >
         <Pressable
           onPress={continueSelection}
-          disabled={!selected || saving}
+          disabled={saving}
           style={({ pressed }) => [
             styles.continueButton,
             { backgroundColor: colors.accent },
-            !selected && [
-              styles.continueButtonDisabled,
-              { backgroundColor: colors.cardSurface },
-            ],
-            pressed && selected && styles.continueButtonPressed,
+            pressed && styles.continueButtonPressed,
           ]}
           accessibilityRole="button"
-          accessibilityState={{ disabled: !selected || saving }}
-          accessibilityLabel={selected ? continueLabel : t("Choose a language")}
+          accessibilityState={{ disabled: saving }}
+          accessibilityLabel={continueLabel}
         >
           {saving ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
             <>
               <Text
-                style={[
-                  styles.continueText,
-                  !selected && { color: colors.textSecondary },
-                ]}
+                style={styles.continueText}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.78}
               >
                 {continueLabel}
               </Text>
-              <Text
-                style={[
-                  styles.continueArrow,
-                  !selected && { color: colors.textSecondary },
-                ]}
-              >
-                →
-              </Text>
+              <Text style={styles.continueArrow}>→</Text>
             </>
           )}
         </Pressable>
         <Text style={[styles.requiredHint, { color: colors.textSecondary }]}>
-          {selected ? t("You can change this later in Settings.") : t("Select one option to continue.")}
+          {t("You can change this later in Settings.")}
         </Text>
       </View>
     </View>
@@ -291,15 +272,8 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: ONBOARDING_THEME.background, overflow: "hidden" },
-  scroll: { flex: 1 },
-  languageScrollContent: { paddingHorizontal: 22 },
-  languageScrollContentDesktop: {
-    paddingTop: 30,
-    paddingHorizontal: 40,
-    flexGrow: 1,
-    justifyContent: "center",
-  },
-  scrollDesktop: { flex: 1 },
+  content: { flex: 1, paddingHorizontal: 22 },
+  contentDesktop: { paddingHorizontal: 40, justifyContent: "center" },
   headerPositioner: {
     position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, elevation: 10,
     alignItems: "center",
@@ -390,54 +364,6 @@ const styles = StyleSheet.create({
       web: { whiteSpace: "nowrap" } as any,
     }),
   },
-  subtitle: { maxWidth: 440, color: "rgba(255,255,255,0.62)", fontSize: 14, lineHeight: 21, textAlign: "center", fontFamily: "Inter_400Regular", marginTop: 11 },
-  languageList: { width: "100%", maxWidth: 560, alignSelf: "center", gap: 6 },
-  languageListDesktop: {
-    maxWidth: 920,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    columnGap: 16,
-    rowGap: 12,
-  },
-  languageRow: {
-    minHeight: 50, flexDirection: "row", alignItems: "center", paddingLeft: 0, paddingRight: 6,
-    borderRadius: 999, backgroundColor: "rgba(255,255,255,0.085)",
-    borderWidth: 1, borderColor: "rgba(255,255,255,0.14)",
-    ...Platform.select({
-      ios: { shadowColor: "#000000", shadowOpacity: 0.20, shadowRadius: 10, shadowOffset: { width: 0, height: 5 } },
-      android: { elevation: 4 },
-      web: { boxShadow: "0 6px 16px rgba(0,0,0,0.20)" } as any,
-    }),
-  },
-  languageRowDesktop: {
-    width: "48%" as any,
-    maxWidth: 450,
-    minHeight: 58,
-    paddingHorizontal: 10,
-  },
-  languageRowSelected: {
-    backgroundColor: "rgba(30,126,255,0.22)", borderColor: "rgba(125,190,255,0.88)",
-    ...Platform.select({
-      ios: { shadowColor: "#167EFF", shadowOpacity: 0.28, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
-      android: { elevation: 7 },
-      web: { boxShadow: "0 7px 20px rgba(22,126,255,0.24)" } as any,
-    }),
-  },
-  languageRowPressed: { opacity: 0.76 },
-  badgeBubble: {
-    width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.11)",
-    alignItems: "center", justifyContent: "center",
-  },
-  badgeBubbleSelected: { backgroundColor: "rgba(113,183,255,0.23)" },
-  flag: { fontSize: 23, lineHeight: 26 },
-  languageInfo: { flex: 1, marginLeft: 10 },
-  languageName: { color: "rgba(255,255,255,0.88)", fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  languageNameSelected: { color: "#FFFFFF" },
-  radio: { width: 21, height: 21, borderRadius: 11, borderWidth: 1.5, borderColor: "rgba(255,255,255,0.34)", alignItems: "center", justifyContent: "center" },
-  radioEdge: { marginRight: 0 },
-  radioSelected: { borderColor: "#72B5FF", backgroundColor: "rgba(114,181,255,0.13)" },
-  radioDot: { width: 11, height: 11, borderRadius: 6, backgroundColor: "#72B5FF" },
   continueButton: {
     width: "100%", maxWidth: 560, minHeight: 50, alignSelf: "center", borderRadius: 999,
     backgroundColor: "#167EFF", flexDirection: "row", alignItems: "center", justifyContent: "center",
@@ -446,13 +372,6 @@ const styles = StyleSheet.create({
       ios: { shadowColor: "#167EFF", shadowOpacity: 0.42, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
       android: { elevation: 7 },
       web: { boxShadow: "0 6px 22px rgba(22,126,255,0.35)" } as any,
-    }),
-  },
-  continueButtonDisabled: {
-    ...Platform.select({
-      ios: { shadowOpacity: 0 },
-      android: { elevation: 0 },
-      web: { boxShadow: "none" } as any,
     }),
   },
   continueButtonPressed: { opacity: 0.84 },
