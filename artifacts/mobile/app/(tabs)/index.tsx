@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 // PagerView gives true native 1:1 finger-tracking on Android/iOS.
 const _PagerView: any = (() => { try { return require("react-native-pager-view").default; } catch { return null; } })();
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { BlurView } from "expo-blur";
 import {
   ActivityIndicator,
   Animated,
@@ -50,6 +51,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import { Separator } from "@/components/ui/Separator";
 import Colors from "@/constants/colors";
+import { GLASS, glassTokens } from "@/constants/glass";
 import { ChatRowSkeleton } from "@/components/ui/Skeleton";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import OfflineBanner from "@/components/ui/OfflineBanner";
@@ -565,6 +567,7 @@ function waitForRequest<T>(
  */
 export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boolean; onOpenChat?: (item: ChatItem, chatId: string) => void } = {}) {
   const { colors, isDark, setThemeMode } = useTheme();
+  const searchGlass = glassTokens(isDark);
   const { user, session, isPremium, signOut, loading: authLoading } = useAuth();
   // AuthContext may expose a cached "synthetic" user during Android startup so
   // the shell can render immediately. That identity is not authorized for
@@ -1814,8 +1817,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
              style={[
                styles.headerSearchOverlay,
                {
-                 backgroundColor: colors.backgroundSecondary,
-                 borderColor: colors.border,
+                  backgroundColor: "transparent",
+                  borderColor: `${colors.textMuted}33`,
                  opacity: searchAnim,
                   pointerEvents: searchOpen ? "auto" : "none",
                  transform: [
@@ -1825,6 +1828,20 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                },
              ]}
            >
+              <BlurView
+                intensity={GLASS.blur.medium}
+                tint={isDark ? "dark" : "light"}
+                style={[StyleSheet.absoluteFill, styles.headerSearchBlur]}
+                pointerEvents="none"
+              />
+              <View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  styles.headerSearchGlassFill,
+                  { backgroundColor: searchGlass.fill },
+                ]}
+              />
              <Ionicons name="search" size={18} color={colors.textMuted} />
              <TextInput
                ref={searchInputRef}
@@ -2677,6 +2694,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 13,
     gap: 8,
+    overflow: "hidden",
+  },
+  headerSearchBlur: {
+    borderRadius: 21,
+  },
+  headerSearchGlassFill: {
+    borderRadius: 21,
   },
   headerSearchInput: {
     flex: 1,
