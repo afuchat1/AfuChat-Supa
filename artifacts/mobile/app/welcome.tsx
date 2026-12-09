@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import Image from "@/components/ui/OptimizedImage";
-import AfuLogo from "@/components/ui/AfuLogo";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 
 const IL_MESSAGING  = require("@/assets/illustrations/messaging.webp");
 const IL_COMMUNITY  = require("@/assets/illustrations/community.webp");
@@ -139,10 +139,7 @@ function OnboardingPage({
       </View>
 
       <View style={[s.topBar, desktopWeb && s.topBarDesktop, { paddingTop: topInset + 12 }]}>
-        <View style={s.logoRow}>
-          <AfuLogo size={22} forceTheme={isDark ? "dark" : "light"} />
-          <Text style={[s.logoText, { color: colors.text }]}>AfuChat</Text>
-        </View>
+        <AfuBrandLockup size={20} />
         <TouchableOpacity onPress={onSkip} hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}>
             <View style={[s.skipPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text
@@ -397,12 +394,6 @@ const s = StyleSheet.create({
     zIndex: 10,
   },
   topBarDesktop: { maxWidth: 1100, paddingHorizontal: 0 },
-  logoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    flexShrink: 0,
-  },
   logoImg: {
     width: 26,
     height: 26,

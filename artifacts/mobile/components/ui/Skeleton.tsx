@@ -51,13 +51,13 @@ export function ChatRowSkeleton() {
   const { colors } = useTheme();
   return (
     <View style={[sk.row, { borderBottomColor: colors.border }]}>
-      <Skeleton width={50} height={50} borderRadius={25} />
+      <Skeleton width={56} height={56} borderRadius={28} />
       <View style={sk.rowContent}>
         <View style={sk.rowTop}>
-          <Skeleton width={140} height={14} />
-          <Skeleton width={40} height={12} />
+          <Skeleton width={160} height={18} />
+          <Skeleton width={44} height={13} />
         </View>
-        <Skeleton width={200} height={12} style={{ marginTop: 8 }} />
+        <Skeleton width={220} height={16} style={{ marginTop: 8 }} />
       </View>
     </View>
   );
@@ -669,7 +669,7 @@ const sk = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     padding: 14,
-    gap: 12,
+    gap: 14,
   },
   rowContent: {
     flex: 1,

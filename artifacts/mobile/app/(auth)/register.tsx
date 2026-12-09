@@ -32,7 +32,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
-import AfuLogo from "@/components/ui/AfuLogo";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import { GitHubLogo, GoogleLogo } from "@/components/ui/OAuthLogos";
 import Colors from "@/constants/colors";
 import {
@@ -523,10 +523,7 @@ export default function SignUpScreen() {
 
           {/* Logo + tagline */}
           <View style={{ alignItems: "center", marginBottom: 48 }}>
-            <View style={sc.logoRing}>
-              <AfuLogo size={56} visualScale={1.12} forceTheme={isDark ? "dark" : "light"} />
-            </View>
-            <Text style={[sc.logoWordmark, { color: colors.text }]}>AfuChat</Text>
+            <AfuBrandLockup size={20} style={{ marginBottom: 14 }} />
             <View style={sc.freeBadge}>
               <Text style={[sc.freeBadgeText, { color: colors.text }]}>Free forever</Text>
             </View>
@@ -720,19 +717,6 @@ const sc = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
 
-  logoRing: {
-    width: 100,
-    height: 100,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-  },
-  logoWordmark: {
-    fontSize: 22,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.4,
-    marginBottom: 8,
-  },
   freeBadge: {
     backgroundColor: "rgba(175,82,222,0.20)",
     borderWidth: 1,

@@ -18,8 +18,7 @@ import { showAlert } from "@/lib/alert";
 import { GlassHeader } from "@/components/ui/GlassHeader";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
-import { AfuLogo } from "@/components/ui/AfuLogo";
-import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import Colors from "@/constants/colors";
 import { openAppReview } from "@/lib/appReview";
 import {
@@ -428,13 +427,7 @@ export default function SettingsScreen() {
 
         {/* ── Brand footer ──────────────────────────────────────────────── */}
         <View style={s.footer}>
-          <View style={s.footerBrand}>
-            <AfuLogo size={24} />
-            <AfuChatWordmark
-              style={[s.footerAfu, { color: colors.textMuted }]}
-              accentColor={BRAND}
-            />
-          </View>
+          <AfuBrandLockup size={20} wordmarkColor={colors.textMuted} />
           <Text style={[s.footerTagline, { color: colors.textMuted }]}>
             {t("settings.footer_tagline")}
           </Text>
@@ -516,7 +509,5 @@ const s = StyleSheet.create({
 
   // Footer
   footer: { alignItems: "center", paddingTop: 16, paddingBottom: 8, gap: 4 },
-  footerBrand: { flexDirection: "row", alignItems: "center", gap: 4 },
-  footerAfu:  { fontSize: 18, fontFamily: "Inter_700Bold", letterSpacing: -0.4 },
   footerTagline: { fontSize: 11, fontFamily: "Inter_400Regular", letterSpacing: 0.3 },
 });

@@ -13,7 +13,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
-import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 
 type LegalPageKind = "terms" | "privacy" | "account-deletion" | "child-safety";
 
@@ -366,10 +366,7 @@ export default function LegalPage({ kind }: { kind: LegalPageKind }) {
             </Pressable>
           )}
           <Pressable onPress={() => navigateTo("/")} accessibilityRole="link">
-            <AfuChatWordmark
-              style={[styles.logo, { color: colors.text }]}
-              accentColor={BRAND}
-            />
+            <AfuBrandLockup size={20} />
           </Pressable>
           {!compact && (
             <View style={styles.navLinks}>
@@ -415,10 +412,7 @@ export default function LegalPage({ kind }: { kind: LegalPageKind }) {
       </View>
 
       <View style={[styles.footer, { backgroundColor: colors.background }]}>
-        <AfuChatWordmark
-          style={[styles.footerLogo, { color: colors.text }]}
-          accentColor={BRAND}
-        />
+        <AfuBrandLockup size={20} />
         <Text style={[styles.footerText, { color: colors.textMuted }]}>Connect · Discover · Create</Text>
         <View style={styles.footerLinks}>
           <Pressable onPress={() => navigateTo("/terms")} accessibilityRole="link">
@@ -471,7 +465,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  logo: { color: "#fff", fontSize: 22, fontFamily: "Inter_700Bold", letterSpacing: -0.8 },
   navLinks: { flexDirection: "row", alignItems: "center", gap: 26 },
   navLink: { color: "rgba(255,255,255,0.68)", fontSize: 13, fontFamily: "Inter_500Medium" },
   hero: { paddingHorizontal: 28, paddingBottom: 58 },
@@ -598,7 +591,6 @@ const styles = StyleSheet.create({
     paddingVertical: 36,
     gap: 10,
   },
-  footerLogo: { color: "#fff", fontSize: 20, fontFamily: "Inter_700Bold" },
   footerText: { color: "rgba(255,255,255,0.42)", fontSize: 12, fontFamily: "Inter_400Regular" },
   footerLinks: { flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 20, marginTop: 10 },
   footerLink: { color: "#77bfff", fontSize: 12, fontFamily: "Inter_500Medium" },

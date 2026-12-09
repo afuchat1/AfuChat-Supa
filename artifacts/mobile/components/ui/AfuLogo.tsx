@@ -10,11 +10,13 @@ export function AfuLogo({
   size = 72,
   style,
   forceTheme,
+  color,
   visualScale = 1,
 }: {
   size?: number;
   style?: StyleProp<ViewStyle>;
   forceTheme?: "dark" | "light";
+  color?: string;
   /**
    * Enlarges the artwork inside its allocated box. The SVG viewBox includes
    * breathing room, so this preserves surrounding layout dimensions.
@@ -27,7 +29,7 @@ export function AfuLogo({
   return (
     <AfuBrandSymbol
       size={size}
-      color={resolved === "dark" ? "#FFFFFF" : "#000000"}
+      color={color ?? (resolved === "dark" ? "#FFFFFF" : "#000000")}
       visualScale={visualScale}
       style={style}
     />

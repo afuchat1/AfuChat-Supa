@@ -15,7 +15,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { safeRouter } from "@/lib/navUtils";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
-import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import { ChatsListPanel } from "@/app/(tabs)/index";
 
 const DESKTOP_BREAKPOINT = 980;
@@ -96,35 +96,37 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
         ]}
       >
         <View style={[styles.brandRow, !isNavExpanded && styles.brandRowCollapsed]}>
-          <View style={styles.brandIdentity}>
-            <View style={[styles.brandMark, { backgroundColor: colors.accent }]}>
-              <Ionicons name="chatbubble-ellipses" size={22} color="#fff" />
-            </View>
-            {isNavExpanded && (
-              <AfuChatWordmark
-                style={[styles.brandName, { color: colors.text }]}
-                accentColor={colors.accent}
-              />
-            )}
-          </View>
-          <Pressable
-            onPress={() => setIsNavExpanded((expanded) => !expanded)}
-            accessibilityRole="button"
-            accessibilityLabel={isNavExpanded ? t("Collapse navigation") : t("Expand navigation")}
-            accessibilityState={{ expanded: isNavExpanded }}
-            style={({ hovered, pressed }) => [
-              styles.collapseButton,
-              { backgroundColor: colors.backgroundSecondary },
-              hovered && { backgroundColor: colors.accent + "18" },
-              pressed && { opacity: 0.72 },
-            ]}
-          >
-            <Ionicons
-              name={isNavExpanded ? "chevron-back-outline" : "chevron-forward-outline"}
-              size={17}
-              color={colors.textSecondary}
-            />
-          </Pressable>
+          {isNavExpanded ? (
+            <>
+              <View style={styles.brandIdentity}>
+                <AfuBrandLockup size={20} />
+              </View>
+              <Pressable
+                onPress={() => setIsNavExpanded(false)}
+                accessibilityRole="button"
+                accessibilityLabel={t("Collapse navigation")}
+                accessibilityState={{ expanded: true }}
+                style={({ hovered, pressed }) => [
+                  styles.collapseButton,
+                  { backgroundColor: colors.backgroundSecondary },
+                  hovered && { backgroundColor: colors.accent + "18" },
+                  pressed && { opacity: 0.72 },
+                ]}
+              >
+                <Ionicons name="chevron-back-outline" size={17} color={colors.textSecondary} />
+              </Pressable>
+            </>
+          ) : (
+            <Pressable
+              onPress={() => setIsNavExpanded(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t("Expand navigation")}
+              accessibilityState={{ expanded: false }}
+              style={({ pressed }) => [styles.brandIdentity, pressed && { opacity: 0.72 }]}
+            >
+              <AfuBrandLockup size={9} gap={1} />
+            </Pressable>
+          )}
         </View>
 
         <ScrollView
@@ -318,14 +320,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flex: 1,
   },
-  brandMark: {
-    width: 29,
-    height: 29,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  brandName: { fontSize: 16, lineHeight: 20, fontFamily: "Inter_700Bold", letterSpacing: -0.35 },
   collapseButton: {
     width: 23,
     height: 23,

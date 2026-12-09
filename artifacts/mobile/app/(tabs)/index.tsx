@@ -25,8 +25,7 @@ import { TextInput } from "@/components/ui/AfuTextInput";
 import type { TextInputInstance } from "react-native";
 import type PagerViewInstance from "react-native-pager-view";
 
-import AfuLogo from "@/components/ui/AfuLogo";
-import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import Image from "@/components/ui/OptimizedImage";
 const SafeFlashList: any = Platform.OS === "web"
   ? FlatList
@@ -328,12 +327,12 @@ function ChatRow({
             colors={["#7B61FF", "#00C2CB"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={{ width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" }}
+            style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" }}
           >
             <Ionicons name="bookmark" size={24} color="#fff" />
           </LinearGradient>
         ) : (
-          <Avatar uri={avatar} name={displayName || "Chat"} size={50} square={!!(item.is_organization_verified)} userId={!item.is_group && !item.is_channel ? item.other_id : undefined} />
+          <Avatar uri={avatar} name={displayName || "Chat"} size={56} square={!!(item.is_organization_verified)} userId={!item.is_group && !item.is_channel ? item.other_id : undefined} />
         )}
         {isOnlineDot && (
           <View style={[styles.onlineDot, { borderColor: colors.surface }]} />
@@ -558,7 +557,7 @@ function waitForRequest<T>(
  */
 export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boolean; onOpenChat?: (item: ChatItem, chatId: string) => void } = {}) {
   const { colors, isDark } = useTheme();
-  const { user, session, profile, signOut, loading: authLoading } = useAuth();
+  const { user, session, signOut, loading: authLoading } = useAuth();
   // AuthContext may expose a cached "synthetic" user during Android startup so
   // the shell can render immediately. That identity is not authorized for
   // Supabase requests until the real session has been restored.
@@ -1691,7 +1690,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       // redirecting to Discover and breaking the desktop shell layout.
       return (
         <View style={[styles.root, { backgroundColor: colors.background, alignItems: "center", justifyContent: "center", padding: 24 }]}>
-          <AfuLogo size={88} />
+          <AfuBrandLockup size={20} />
           <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>Sign in to chat</Text>
         </View>
       );
@@ -1714,7 +1713,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     >
       {panelMode ? (
         <View style={[styles.panelHeader, { backgroundColor: colors.background }]}>
-          <Text style={[styles.panelTitle, { color: colors.text }]}>Chats</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+            <AfuBrandLockup size={34} />
+            <Text style={[styles.panelTitle, { color: colors.text }]}>Chats</Text>
+          </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <TouchableOpacity
               onPress={() => safeRouter.push("/chat/new" as any)}
@@ -1775,7 +1777,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
              </TouchableOpacity>
            </Animated.View>
          )}
-        {/* Left side: Cancel in select mode, else user profile avatar */}
+         {/* Keep the main chat list branding in the leading corner. */}
         {selectMode ? (
           <TouchableOpacity
             onPress={exitSelectMode}
@@ -1783,45 +1785,19 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
           >
             <Text style={[selStyles.cancelText, { color: colors.accent }]}>Cancel</Text>
           </TouchableOpacity>
-        ) : user ? (
-          <TouchableOpacity
-            onPress={() => safeRouter.push("/(tabs)/me" as any)}
-            activeOpacity={0.8}
-            hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
-          >
-            {profile?.avatar_url ? (
-              <Image
-                source={{ uri: profile.avatar_url }}
-                style={{ width: 34, height: 34, borderRadius: 17 }}
-              />
-            ) : (
-              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_700Bold" }}>
-                  {(profile?.display_name?.[0] ?? profile?.handle?.[0] ?? "A").toUpperCase()}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-           ) : null}
+         ) : (
+           <AfuBrandLockup size={34} gap={6} />
+         )}
 
-        {/* Title — absolutely centered so it stays in the middle
-            regardless of how wide the left/right elements are */}
-        <View
-          style={{ position: "absolute", left: 0, right: 0, bottom: 12, alignItems: "center", pointerEvents: "none" }}
-        >
-          {selectMode ? (
+         {selectMode && (
+           <View
+             style={{ position: "absolute", left: 0, right: 0, bottom: 12, alignItems: "center", pointerEvents: "none" }}
+           >
             <Text style={[styles.headerTitle, { color: colors.text }]}>
               {selectedIds.size > 0 ? `${selectedIds.size} selected` : "Select chats"}
             </Text>
-          ) : (
-            <View style={{ flexDirection: "row", alignItems: "baseline" }}>
-              <AfuChatWordmark
-                style={[styles.headerTitle, { color: colors.text }]}
-                accentColor={colors.accent}
-              />
-            </View>
-          )}
-        </View>
+           </View>
+         )}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           {selectMode ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
@@ -1949,7 +1925,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                       <View style={{ padding: 8 }}>{[1,2,3,4,5,6].map(i => <ChatRowSkeleton key={i} />)}</View>
                     ) : pageChats.length === 0 ? (
                       <View style={styles.center}>
-                        <AfuLogo size={80} />
                         <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
                           {isAll ? "No chats yet" : `No ${"filter" in page ? page.name : ""} chats`}
                         </Text>
@@ -1961,7 +1936,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                       <SafeFlashList
                         data={pageChats}
                         keyExtractor={(item: ChatItem) => item.id}
-                        estimatedItemSize={74}
+                        estimatedItemSize={84}
                         renderItem={({ item }: { item: ChatItem }) => (
                           <ChatRow
                             item={item}
@@ -1975,7 +1950,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                           onAction={handleChatAction}
                           />
                         )}
-                        ItemSeparatorComponent={() => <Separator indent={74} />}
+                        ItemSeparatorComponent={() => <Separator indent={102} />}
                         ListHeaderComponent={(
                           isAll && !search && user ? (
                             <>
@@ -2027,7 +2002,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                       <View style={{ padding: 8 }}>{[1,2,3,4,5,6].map(i => <ChatRowSkeleton key={i} />)}</View>
                     ) : pageChats.length === 0 ? (
                       <View style={styles.center}>
-                        <AfuLogo size={80} />
                         <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
                           {isAll ? "No chats yet" : `No ${"filter" in page ? page.name : ""} chats`}
                         </Text>
@@ -2039,7 +2013,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                       <SafeFlashList
                         data={pageChats}
                         keyExtractor={(item: ChatItem) => item.id}
-                        estimatedItemSize={74}
+                        estimatedItemSize={84}
                         renderItem={({ item }: { item: ChatItem }) => (
                           <ChatRow
                             item={item}
@@ -2053,7 +2027,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                           onAction={handleChatAction}
                           />
                         )}
-                        ItemSeparatorComponent={() => <Separator indent={74} />}
+                        ItemSeparatorComponent={() => <Separator indent={102} />}
                         ListHeaderComponent={(
                           isAll && !search && user ? (
                             <>
@@ -2087,7 +2061,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
               <View style={{ padding: 8 }}>{[1,2,3,4,5,6].map(i => <ChatRowSkeleton key={i} />)}</View>
                     ) : filtered.length === 0 ? (
               <View style={styles.center}>
-                <AfuLogo size={80} />
                 <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
                   {tabFilter === "all" ? "No chats yet" : `No ${TABS.find(t => t.key === tabFilter)?.label.toLowerCase()}`}
                 </Text>
@@ -2099,7 +2072,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
               <SafeFlashList
                 data={filtered}
                 keyExtractor={(item: ChatItem) => item.id}
-                estimatedItemSize={74}
+                estimatedItemSize={84}
                 renderItem={({ item }: { item: ChatItem }) => (
                   <ChatRow
                     item={item}
@@ -2113,7 +2086,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                     onAction={handleChatAction}
                   />
                 )}
-                ItemSeparatorComponent={() => <Separator indent={74} />}
+                ItemSeparatorComponent={() => <Separator indent={102} />}
                 ListHeaderComponent={(
                   user && tabFilter === "all" && !search ? (
                     <>
@@ -2349,7 +2322,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingBottom: 12,
@@ -2576,21 +2549,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginHorizontal: 16,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 12,
+    paddingVertical: 14,
+    gap: 14,
   },
   rowContent: { flex: 1, minWidth: 0 },
   rowTop: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 3,
+    marginBottom: 4,
   },
   nameRow: { flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 },
-  name: { fontSize: 16, fontFamily: "Inter_700Bold", flexShrink: 1 },
+  name: { fontSize: 20, lineHeight: 24, fontFamily: "Inter_700Bold", fontWeight: "700", flexShrink: 1 },
   rowTopRight: { flexDirection: "row", alignItems: "center", gap: 2 },
-  time: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  time: { fontSize: 13, fontFamily: "Inter_400Regular" },
   rowBottom: { flexDirection: "row", alignItems: "center", gap: 6 },
-  preview: { fontSize: 14, fontFamily: "Inter_400Regular" },
+  preview: { fontSize: 16, lineHeight: 20, fontFamily: "Inter_400Regular" },
   unreadBadge: {
     minWidth: 20,
     height: 20,

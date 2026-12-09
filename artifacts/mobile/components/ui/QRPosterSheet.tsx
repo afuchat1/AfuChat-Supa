@@ -21,7 +21,7 @@ import { showToast } from "@/lib/toast";
 import QRCode from "@/components/ui/QRCode";
 import UserName from "@/components/ui/UserName";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
-import AfuLogo from "@/components/ui/AfuLogo";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import { useTheme } from "@/hooks/useTheme";
 import { SmartSheet } from "@/components/ui/SmartSheet";
 import Colors from "@/constants/colors";
@@ -131,8 +131,10 @@ export default function QRPosterSheet({
           >
             <View style={[s.posterBg, { backgroundColor: cardBg }]}>
               <View style={[s.brandStrip, { backgroundColor: cardTop }]}>
-                <AfuLogo size={26} forceTheme="dark" style={{ marginRight: 2 }} />
-                <Text style={s.brandName}>AfuChat</Text>
+                <AfuBrandLockup
+                  size={20}
+                  wordmarkColor="#FFFFFF"
+                />
               </View>
 
               <View style={s.avatarWrap}>
@@ -234,7 +236,6 @@ const s = StyleSheet.create({
     borderBottomColor: "rgba(31,149,255,0.12)",
     marginBottom: 20,
   },
-  brandName: { color: "#fff", fontSize: 15, fontWeight: "700", letterSpacing: 0.5 },
 
   avatarWrap: { position: "relative", marginBottom: 12 },
   avatar:     { width: 80, height: 80, borderRadius: 40, borderWidth: 2.5, borderColor: BRAND + "60" },

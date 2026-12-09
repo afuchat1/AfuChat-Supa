@@ -12,7 +12,6 @@
 import React, { useEffect, useRef } from "react";
 import {
   Animated,
-  Dimensions,
   Platform,
   StyleSheet,
   Text,
@@ -22,11 +21,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Colors from "@/constants/colors";
 import { THEME_MODE_KEY } from "@/context/ThemeContext";
-import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
-import AfuBrandSymbol from "@/components/ui/AfuBrandSymbol";
-
-const { width } = Dimensions.get("window");
-const LOGO_SIZE = Math.min(width * 0.32, 130);
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 
 interface Props {
   ready: boolean;
@@ -76,7 +71,6 @@ export function SplashScreenView({ ready, onDone }: Props) {
 
   const palette       = isDark ? Colors.dark : Colors.light;
   const bg            = palette.background;
-  const wordmarkColor = palette.text;
   const taglineColor  = palette.textSecondary;
 
   return (
@@ -84,19 +78,8 @@ export function SplashScreenView({ ready, onDone }: Props) {
       style={[styles.container, { opacity, backgroundColor: bg }, { pointerEvents: "none" }] as any}
     >
       <Animated.View style={[styles.logoWrap, { transform: [{ scale }] }]}>
-        <AfuBrandSymbol
-          size={LOGO_SIZE}
-          color={isDark ? "#FFFFFF" : "#000000"}
-          style={styles.logo}
-        />
+        <AfuBrandLockup size={20} />
       </Animated.View>
-
-      <View style={styles.wordmarkRow}>
-        <AfuChatWordmark
-          style={[styles.wordmark, { color: wordmarkColor }]}
-          accentColor={palette.accent}
-        />
-      </View>
 
       <View style={styles.taglineWrap}>
         <Text style={[styles.tagline, { color: taglineColor }]}>
@@ -116,29 +99,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     zIndex: 9999,
   },
-  logoWrap: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  logo: {
-    width: LOGO_SIZE,
-    height: LOGO_SIZE,
-  },
-  wordmarkRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  wordmark: {
-    fontSize: 28,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-    fontFamily: Platform.select({
-      ios: "System",
-      android: "sans-serif-medium",
-      default: "System",
-    }),
-  },
+  logoWrap: { alignItems: "center", justifyContent: "center", marginBottom: 20 },
   taglineWrap: {
     marginTop: 10,
   },

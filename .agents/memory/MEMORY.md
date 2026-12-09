@@ -7,6 +7,7 @@
 - [Expo Media Library legacy API](expo-media-library-legacy-api.md) — Use `/legacy` for `getAssetsAsync`, `MediaType`, and `SortBy`; the package root targets the newer API.
 - [AfuChat brand colors](afuchat-brand-colors.md) — Use #258FE5 by default; app color and theme-mode changes are Premium-only.
 - [AfuChat brand name](afuchat-brand-name.md) — Keep the exact product name unchanged in every UI, Google, and AI translation path.
+- [AfuChat logo placement](afuchat-logo-placement.md) — Keep a one-color left-mark/right-name lockup; feature it in the chat list, not inside conversation headers.
 - [Mention display policy](mention-rendering-policy.md) — Show mentions as avatar plus `@handle`, aligned on one centered line.
 - [React Native text indentation](react-native-text-indentation.md) — Raw multiline JSX text can preserve source indentation; use explicit string expressions where copy must align with row content.
 - [Chat sender identity](chat-message-identity.md) — Preserve received sender names and avatars across realtime merges, SQLite cache, and reloads.

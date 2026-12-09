@@ -13,8 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { GlassHeader } from "@/components/ui/GlassHeader";
-import { AfuLogo } from "@/components/ui/AfuLogo";
-import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import { DonateSheet } from "@/components/DonateSheet";
 import Colors from "@/constants/colors";
 import Constants from "expo-constants";
@@ -126,14 +125,7 @@ export default function AboutScreen() {
             style={StyleSheet.absoluteFill}
           />
 
-          <AfuLogo size={88} />
-
-          <View style={s.wordmark}>
-            <AfuChatWordmark
-              style={[s.wordAfu, { color: colors.text }]}
-              accentColor={ACCENT}
-            />
-          </View>
+          <AfuBrandLockup size={20} style={{ marginVertical: 8 }} />
 
           <View style={[s.versionBadge, { backgroundColor: ACCENT + "18", borderColor: ACCENT + "40" }]}>
             <Text style={[s.versionText, { color: ACCENT }]}>
@@ -261,13 +253,7 @@ export default function AboutScreen() {
 
         {/* ── Footer ────────────────────────────────────────────────────── */}
         <View style={s.footer}>
-          <View style={s.footerLogo}>
-            <AfuLogo size={20} />
-            <AfuChatWordmark
-              style={[s.wordAfu, { color: colors.textMuted, fontSize: 14 }]}
-              accentColor={ACCENT}
-            />
-          </View>
+          <AfuBrandLockup size={20} wordmarkColor={colors.textMuted} />
           <Text style={[s.copyright, { color: colors.textMuted }]}>
             © {new Date().getFullYear()} AfuChat Technologies Limited
           </Text>
@@ -291,8 +277,6 @@ const s = StyleSheet.create({
     borderRadius: 24, alignItems: "center", padding: 28, gap: 8,
     marginBottom: 8, overflow: "hidden",
   },
-  wordmark: { flexDirection: "row", alignItems: "baseline" },
-  wordAfu:  { fontSize: 30, fontFamily: "Inter_700Bold", letterSpacing: -0.5 },
   versionBadge: { borderRadius: 20, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 4 },
   versionText:  { fontSize: 12, fontFamily: "Inter_600SemiBold", letterSpacing: 0.2 },
   tagline:     { fontSize: 14, fontFamily: "Inter_400Regular", letterSpacing: 1 },

@@ -37,7 +37,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
-import AfuLogo from "@/components/ui/AfuLogo";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import { GitHubLogo, GoogleLogo } from "@/components/ui/OAuthLogos";
 import Colors from "@/constants/colors";
 import {
@@ -703,10 +703,7 @@ export default function SignInScreen() {
 
           {/* Logo + wordmark */}
           <View style={{ alignItems: "center", marginBottom: showBioBtn ? 32 : 48 }}>
-            <View style={sc.logoRing}>
-              <AfuLogo size={56} visualScale={1.12} forceTheme={isDark ? "dark" : "light"} />
-            </View>
-            <Text style={[sc.logoWordmark, { color: colors.text }]}>AfuChat</Text>
+            <AfuBrandLockup size={20} />
           </View>
 
           {/* Biometric quick-sign-in */}
@@ -894,19 +891,6 @@ const sc = StyleSheet.create({
     padding: 36,
     borderRadius: 30,
     borderWidth: StyleSheet.hairlineWidth,
-  },
-
-  logoRing: {
-    width: 100,
-    height: 100,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-  },
-  logoWordmark: {
-    fontSize: 22,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.4,
   },
 
   heading: {

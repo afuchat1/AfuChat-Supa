@@ -25,7 +25,7 @@ import { useAuth } from "@/context/AuthContext";
 import Colors from "@/constants/colors";
 import { useTheme } from "@/hooks/useTheme";
 import { supabase } from "@/lib/supabase";
-import AfuLogo from "@/components/ui/AfuLogo";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import UserName from "@/components/ui/UserName";
 
 let ViewShot: any = ({ children, style, ...rest }: any) => <View style={style} {...rest}>{children}</View>;
@@ -392,9 +392,12 @@ function CardFront({ cardWidth: cw, cardHeight: ch, theme, profile, roleConf, me
 
       {/* HEADER */}
       <View style={s.frontHdr}>
-        <AfuLogo size={28} style={{ marginRight: 8 }} />
+        <AfuBrandLockup
+          size={20}
+          wordmarkColor={colors.text}
+          style={{ flexShrink: 1, marginRight: 8 }}
+        />
         <View style={{ flex: 1, minWidth: 0, marginLeft: 0 }}>
-          <Text style={s.frontBrand}>AFUCHAT</Text>
           <Text style={[s.frontSub, { color: colors.textMuted }]}>UNIVERSE · DIGITAL IDENTITY CARD</Text>
         </View>
           <View style={[s.idBadge, { borderColor: colors.border }]}>
@@ -463,9 +466,11 @@ function CardBack({ cardWidth: cw, cardHeight: ch, theme, profile, memberNumber,
 
       {/* HEADER */}
       <View style={s.backHdr}>
-        <AfuLogo size={18} style={{ marginRight: 6 }} />
-        <Text style={s.backBrand}>AFUCHAT</Text>
-          <Text style={[s.backBrand, { color: colors.textMuted, fontWeight: "400" }]}> · DIGITAL</Text>
+        <AfuBrandLockup
+          size={20}
+          wordmarkColor={colors.text}
+        />
+        <Text style={[s.backBrand, { color: colors.textMuted, fontWeight: "400", marginLeft: 5 }]}> · DIGITAL</Text>
         <View style={{ flex: 1 }} />
         <View style={s.secureBadge}>
           <Ionicons name="lock-closed" size={9} color={colors.text} />

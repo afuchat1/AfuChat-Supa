@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 import { LANG_LABELS, BUNDLED_UI_LANGUAGES } from "@/lib/i18n";
-import AfuLogo from "@/components/ui/AfuLogo";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import OnboardingBackdrop, { ONBOARDING_THEME } from "@/components/onboarding/OnboardingBackdrop";
 
 const FLAGS: Record<string, string> = {
@@ -161,14 +161,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
           }}
         >
           <View style={styles.headerInner}>
-            <View style={styles.brandLockup}>
-              <View style={styles.brandIconFrame}>
-                <AfuLogo size={24} forceTheme={isDark ? "dark" : "light"} />
-              </View>
-              <View>
-                <Text style={[styles.brandText, { color: colors.text }]}>AfuChat</Text>
-              </View>
-            </View>
+            <AfuBrandLockup size={20} />
 
             <View style={[styles.hero, isMobile && styles.heroMobile]}>
               <View style={styles.globeBadge}>
