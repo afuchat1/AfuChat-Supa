@@ -11,6 +11,8 @@ type AfuBrandLockupProps = {
   gap?: number;
 };
 
+const SYMBOL_BOX_SCALE = 1.3;
+
 /** Horizontal, theme-aware AfuChat brand lockup. */
 export default function AfuBrandLockup({
   size = 20,
@@ -28,7 +30,7 @@ export default function AfuBrandLockup({
       accessibilityLabel="AfuChat"
       style={[styles.row, { gap }, style]}
     >
-      <AfuLogo size={size} color={brandColor} />
+      <AfuLogo size={size * SYMBOL_BOX_SCALE} color={brandColor} />
       <AfuChatWordmark
         style={[
           styles.wordmark,
