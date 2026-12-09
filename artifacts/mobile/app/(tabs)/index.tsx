@@ -67,6 +67,7 @@ import {
 } from "@/lib/storage/localConversations";
 import {
   getLocalNotesConversation,
+  createLocalNotesConversation,
   isLocalNotesId,
   removeLocalNotesConversation,
   updateLocalNotesFlags,
@@ -509,6 +510,13 @@ const uploadBannerStyles = StyleSheet.create({
 
 
 type ChatTabKey = "all" | "unread" | "personal" | "groups" | "channels";
+type QuickMenuAction = {
+  key: string;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+  locked?: boolean;
+};
 
 const LOCAL_CHAT_HYDRATION_TIMEOUT_MS = 1500;
 const CHAT_REQUEST_TIMEOUT_MS = 15000;
@@ -556,8 +564,8 @@ function waitForRequest<T>(
  * full route width as usual.
  */
 export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boolean; onOpenChat?: (item: ChatItem, chatId: string) => void } = {}) {
-  const { colors, isDark } = useTheme();
-  const { user, session, signOut, loading: authLoading } = useAuth();
+  const { colors, isDark, setThemeMode } = useTheme();
+  const { user, session, isPremium, signOut, loading: authLoading } = useAuth();
   // AuthContext may expose a cached "synthetic" user during Android startup so
   // the shell can render immediately. That identity is not authorized for
   // Supabase requests until the real session has been restored.
@@ -584,6 +592,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [showArchivedOnly, setShowArchivedOnly] = useState(false);
+  const [quickMenuVisible, setQuickMenuVisible] = useState(false);
   const searchAnim = useRef(new Animated.Value(0)).current;
   const searchInputRef = useRef<TextInputInstance>(null);
   const [tabFilter, setTabFilter] = useState<ChatTabKey>("all");
@@ -604,7 +614,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const lastChatNavRef = useRef<number>(0);
   const { prefs: chatPrefs } = useChatPreferences();
   const { features: advancedFeatures } = useAdvancedFeatures();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const updateChatActivity = useCallback((chatId: string, senderId: string, activity: ChatActivity | null) => {
     const timerKey = `${chatId}:${senderId}`;
@@ -1568,6 +1578,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   }, [user, chatPrefs.typing_indicators, updateChatActivity]);
 
   const tabFiltered = chats.filter((c) => {
+    if (showArchivedOnly) return c.is_archived;
     if (tabFilter === "unread") return c.unread_count > 0;
     if (tabFilter === "personal") return !c.is_group && !c.is_channel;
     if (tabFilter === "groups") return c.is_group && !c.is_channel;
@@ -1593,6 +1604,69 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     { key: "personal", label: "Personal", icon: "person", count: personalCount },
     { key: "groups", label: "Groups", icon: "people", count: groupsCount },
     { key: "channels", label: "Channels", icon: "megaphone", count: channelsCount },
+  ];
+
+  async function openSavedMessages() {
+    setQuickMenuVisible(false);
+    if (!user) return;
+    try {
+      const notesId = await createLocalNotesConversation(user.id);
+      safeRouter.push({
+        pathname: "/chat/[id]",
+        params: {
+          id: notesId,
+          otherName: LOCAL_NOTES_NAME,
+          otherId: user.id,
+          isGroup: "false",
+          isChannel: "false",
+        },
+      } as any);
+    } catch (error) {
+      showAlert(
+        "Saved Messages",
+        error instanceof Error ? error.message : "Could not open Saved Messages.",
+      );
+    }
+  }
+
+  function openChatMenuRoute(route: string) {
+    setQuickMenuVisible(false);
+    safeRouter.push(route as any);
+  }
+
+  const quickMenuActions: QuickMenuAction[] = [
+    {
+      key: "theme",
+      label: isDark ? "Day Mode" : "Night Mode",
+      icon: isDark ? "sunny-outline" : "moon-outline",
+      locked: !isPremium,
+      onPress: () => {
+        setQuickMenuVisible(false);
+        if (!isPremium) {
+          safeRouter.push("/premium" as any);
+          return;
+        }
+        setThemeMode(isDark ? "light" : "dark");
+      },
+    },
+    {
+      key: "archive",
+      label: showArchivedOnly ? "All Chats" : "Archived Chats",
+      icon: showArchivedOnly ? "chatbubbles-outline" : "archive-outline",
+      onPress: () => {
+        setQuickMenuVisible(false);
+        setShowArchivedOnly((current) => !current);
+        setTabFilter("all");
+        setPageIdx(0);
+        setSearch("");
+      },
+    },
+    { key: "contacts", label: "Contacts", icon: "people-outline", onPress: () => openChatMenuRoute("/contacts") },
+    { key: "calls", label: "Calls", icon: "call-outline", onPress: () => openChatMenuRoute("/phone-contacts") },
+    { key: "group", label: "New Group", icon: "people", onPress: () => openChatMenuRoute("/group/create") },
+    { key: "saved", label: "Saved Messages", icon: "bookmark-outline", onPress: openSavedMessages },
+    { key: "money", label: "Money", icon: "wallet-outline", onPress: () => openChatMenuRoute("/app/afupay") },
+    { key: "settings", label: "Settings", icon: "settings-outline", onPress: () => openChatMenuRoute("/settings") },
   ];
 
   // ── Folder system ─────────────────────────────────────────────────────────
@@ -1635,7 +1709,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
   // Show the folder tab bar on mobile only when the feature is enabled or
   // the user already has folders (so their data is never hidden).
-  const showFolderUI = !panelMode && (advancedFeatures.chat_folders || folders.length > 0);
+  const showFolderUI = !panelMode && !showArchivedOnly && (advancedFeatures.chat_folders || folders.length > 0);
   const hasFolders   = folders.length > 0;
 
   type AllPage = { key: "all" };
@@ -1643,8 +1717,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
   const getPageChats = useCallback(
     (page: AllPage | ChatFolder): ChatItem[] => {
-      let result = chats;
-      if ("filter" in page) {
+      let result = showArchivedOnly ? chats.filter((chat) => chat.is_archived) : chats;
+      if (!showArchivedOnly && "filter" in page) {
         if (page.filter === "unread")   result = chats.filter((c) => c.unread_count > 0);
         else if (page.filter === "personal") result = chats.filter((c) => !c.is_group && !c.is_channel);
         else if (page.filter === "groups")   result = chats.filter((c) => c.is_group && !c.is_channel);
@@ -1658,7 +1732,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       }
       return result;
     },
-    [chats, search],
+    [chats, search, showArchivedOnly],
   );
 
   useEffect(() => {
@@ -1777,17 +1851,49 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
              </TouchableOpacity>
            </Animated.View>
          )}
-         {/* Keep the main chat list branding in the leading corner. */}
-        {selectMode ? (
-          <TouchableOpacity
-            onPress={exitSelectMode}
-            hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-          >
-            <Text style={[selStyles.cancelText, { color: colors.accent }]}>Cancel</Text>
-          </TouchableOpacity>
-         ) : (
-           <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
-         )}
+         <View style={styles.headerLeading}>
+           {selectMode ? (
+             <TouchableOpacity
+               onPress={exitSelectMode}
+               hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+             >
+               <Text style={[selStyles.cancelText, { color: colors.accent }]}>Cancel</Text>
+             </TouchableOpacity>
+           ) : showArchivedOnly ? (
+             <View style={styles.archiveHeaderLabel}>
+               <TouchableOpacity
+                 onPress={() => {
+                   setShowArchivedOnly(false);
+                   setPageIdx(0);
+                 }}
+                 accessibilityRole="button"
+                 accessibilityLabel="Back to all chats"
+                 testID="back-to-all-chats"
+                 hitSlop={8}
+               >
+                 <Ionicons name="arrow-back" size={21} color={colors.text} />
+               </TouchableOpacity>
+               <Text style={[styles.archiveTitle, { color: colors.text }]} numberOfLines={1}>
+                 Archived Chats
+               </Text>
+             </View>
+           ) : (
+             <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
+           )}
+           {!selectMode && (
+             <TouchableOpacity
+               onPress={openChatSearch}
+               hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+               style={styles.headerAction}
+               activeOpacity={0.7}
+               accessibilityRole="button"
+               accessibilityLabel="Search chats"
+               testID="chat-search"
+             >
+               <Ionicons name="search" size={20} color={colors.text} />
+             </TouchableOpacity>
+           )}
+         </View>
 
          {selectMode && (
            <View
@@ -1798,7 +1904,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
             </Text>
            </View>
          )}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+         <View style={styles.headerActions}>
           {selectMode ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
               <TouchableOpacity
@@ -1822,16 +1928,30 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
               </TouchableOpacity>
             </View>
            ) : (
-             <TouchableOpacity
-               onPress={openChatSearch}
-               hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-               style={styles.headerSearchButton}
-               activeOpacity={0.7}
-               accessibilityRole="button"
-               accessibilityLabel="Search chats"
-             >
-               <Ionicons name="search" size={20} color={colors.text} />
-             </TouchableOpacity>
+             <>
+               <TouchableOpacity
+                 onPress={() => safeRouter.push("/stories/camera" as any)}
+                 hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                 style={styles.headerAction}
+                 activeOpacity={0.7}
+                 accessibilityRole="button"
+                 accessibilityLabel="Create a story"
+                 testID="chat-create-story"
+               >
+                 <Ionicons name="camera-outline" size={21} color={colors.text} />
+               </TouchableOpacity>
+               <TouchableOpacity
+                 onPress={() => setQuickMenuVisible(true)}
+                 hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                 style={styles.headerAction}
+                 activeOpacity={0.7}
+                 accessibilityRole="button"
+                 accessibilityLabel="More chat options"
+                 testID="chat-more-menu"
+               >
+                 <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
+               </TouchableOpacity>
+             </>
            )}
         </View>
       </View>
@@ -2062,10 +2182,18 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                     ) : filtered.length === 0 ? (
               <View style={styles.center}>
                 <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
-                  {tabFilter === "all" ? "No chats yet" : `No ${TABS.find(t => t.key === tabFilter)?.label.toLowerCase()}`}
+                  {showArchivedOnly
+                    ? "No archived chats"
+                    : tabFilter === "all"
+                      ? "No chats yet"
+                      : `No ${TABS.find(t => t.key === tabFilter)?.label.toLowerCase()}`}
                 </Text>
                 <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-                  {tabFilter === "all" ? "Start a conversation from Contacts" : "Try another filter"}
+                  {showArchivedOnly
+                    ? "Archived conversations will appear here"
+                    : tabFilter === "all"
+                      ? "Start a conversation from Contacts"
+                      : "Try another filter"}
                 </Text>
               </View>
             ) : (
@@ -2146,6 +2274,65 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
           setEditingFolder(null);
         } : undefined}
       />
+
+      <Modal
+        visible={quickMenuVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setQuickMenuVisible(false)}
+      >
+        <View style={styles.quickMenuRoot}>
+          <Pressable
+            style={[styles.quickMenuScrim, StyleSheet.absoluteFill]}
+            onPress={() => setQuickMenuVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close chat menu"
+          />
+          <View
+            style={[
+              styles.quickMenuCard,
+              {
+                top: insets.top + 52,
+                maxHeight: Math.max(260, windowHeight - insets.top - 76),
+                backgroundColor: colors.cardSurface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <ScrollView
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.quickMenuContent}
+            >
+              {quickMenuActions.map((action) => (
+                <TouchableOpacity
+                  key={action.key}
+                  onPress={action.onPress}
+                  style={styles.quickMenuRow}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={action.locked ? `${action.label}, Premium` : action.label}
+                  testID={`chat-menu-${action.key}`}
+                >
+                  <View style={styles.quickMenuIcon}>
+                    <Ionicons
+                      name={action.icon}
+                      size={20}
+                      color={action.locked ? colors.accent : colors.textSecondary}
+                    />
+                  </View>
+                  <Text style={[styles.quickMenuLabel, { color: colors.text }]} numberOfLines={1}>
+                    {action.label}
+                  </Text>
+                  {action.locked && (
+                    <Ionicons name="lock-closed" size={14} color={colors.textMuted} />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* ── Hidden selection actions ──────────────────────────────────────────
           Actions stay out of the way while selecting. They appear only after
@@ -2327,6 +2514,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 12,
   },
+  headerLeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  archiveHeaderLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+  },
+  archiveTitle: {
+    fontSize: 20,
+    lineHeight: 24,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    flexShrink: 1,
+  },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 4 },
+  headerAction: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   body: { flex: 1 },
   bodyRow: { flexDirection: "row" },
 
@@ -2491,6 +2706,38 @@ const styles = StyleSheet.create({
     height: 28,
     alignItems: "center",
     justifyContent: "center",
+  },
+  quickMenuRoot: { flex: 1 },
+  quickMenuScrim: {
+    backgroundColor: "rgba(0,0,0,0.14)",
+  },
+  quickMenuCard: {
+    position: "absolute",
+    right: 12,
+    width: 244,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 6,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 16,
+  },
+  quickMenuContent: { paddingVertical: 2 },
+  quickMenuRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 44,
+    paddingHorizontal: 14,
+    gap: 12,
+  },
+  quickMenuIcon: { width: 24, alignItems: "center" },
+  quickMenuLabel: {
+    flex: 1,
+    fontSize: 15,
+    fontFamily: "Inter_500Medium",
   },
   panelHeader: {
     flexDirection: "row",
