@@ -67,6 +67,7 @@ import NativeShareShortcutSync from "@/components/NativeShareShortcutSync";
 import { safeRouter } from "@/lib/navUtils";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { getNativeShareChatId } from "@/lib/nativeShareShortcuts";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 
 // NOTE: react-native-mmkv has been downgraded to v3 (stable JSI bridge) and
 // react-native-nitro-modules has been removed.  v4/Nitro caused an unrecoverable
@@ -523,47 +524,49 @@ function DesktopAccessBlocked() {
   };
 
   return (
-    <View style={{ flex: 1, minHeight: "100vh" as any, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: "#F7F9FC" }}>
-      <View style={{ width: "100%", maxWidth: 420, alignItems: "center" }}>
-        <Text style={{ color: "#1F95FF", fontSize: 15, fontWeight: "800", letterSpacing: 1.2 }}>AFUCHAT</Text>
-        <Text style={{ marginTop: 24, color: "#101828", fontSize: 25, lineHeight: 32, fontWeight: "800", textAlign: "center" }}>
-          Download AfuChat
+    <View style={{ flex: 1, minHeight: "100vh" as any, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingVertical: 40, backgroundColor: "#E8E1D5" }}>
+      <View style={{ width: "100%", maxWidth: 560, alignItems: "center" }}>
+        <AfuBrandLockup size={34} wordmarkColor="#202226" gap={8} />
+        <View style={{ width: 88, height: 5, borderRadius: 5, backgroundColor: "#258FE5", marginTop: 28, marginBottom: 28 }} />
+        <Text style={{ color: "#202226", fontSize: 36, lineHeight: 43, fontWeight: "800", textAlign: "center", letterSpacing: -0.8 }}>
+          AfuChat is made for mobile
         </Text>
-        <Text style={{ marginTop: 12, color: "#667085", fontSize: 15, lineHeight: 23, textAlign: "center" }}>
-          AfuChat is currently available on mobile devices. Download the app from Google Play to continue. Desktop support is planned for a future update.
+        <Text style={{ marginTop: 18, color: "#35383D", fontSize: 19, lineHeight: 29, fontWeight: "600", textAlign: "center", maxWidth: 480 }}>
+          To use AfuChat, open it on your phone or tablet app. The desktop experience is not available yet.
         </Text>
         <Pressable
           accessibilityRole="link"
           accessibilityLabel="Download AfuChat on Google Play"
           onPress={openGooglePlay}
           style={({ pressed }) => ({
-            marginTop: 26,
+            marginTop: 34,
             width: "100%",
-            maxWidth: 340,
-            minHeight: 88,
+            maxWidth: 420,
+            minHeight: 100,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
-            gap: 16,
-            paddingHorizontal: 20,
-            paddingVertical: 14,
-            borderRadius: 14,
-            backgroundColor: "#FFFFFF",
-            borderWidth: 1,
-            borderColor: "#D0D5DD",
-            opacity: pressed ? 0.78 : 1,
-            transform: [{ scale: pressed ? 0.98 : 1 }],
+            gap: 18,
+            paddingHorizontal: 24,
+            paddingVertical: 18,
+            borderRadius: 20,
+            backgroundColor: "#258FE5",
+            opacity: pressed ? 0.84 : 1,
+            transform: [{ scale: pressed ? 0.985 : 1 }],
           })}
         >
-          <Image source={GOOGLE_PLAY_LOGO} resizeMode="contain" style={{ width: 56, height: 56 }} />
+          <Image source={GOOGLE_PLAY_LOGO} resizeMode="contain" style={{ width: 62, height: 62 }} />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: "#667085", fontSize: 11, fontWeight: "700", letterSpacing: 0.7 }}>DOWNLOAD AFUCHAT</Text>
-            <Text style={{ marginTop: 3, color: "#101828", fontSize: 18, fontWeight: "800" }}>Google Play</Text>
+            <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "800", letterSpacing: 0.9 }}>GET THE MOBILE APP</Text>
+            <Text style={{ marginTop: 4, color: "#FFFFFF", fontSize: 23, fontWeight: "800" }}>Google Play</Text>
           </View>
-          <Ionicons name="open-outline" size={18} color="#667085" />
+          <Ionicons name="arrow-forward-circle" size={30} color="#FFFFFF" />
         </Pressable>
-        <Text style={{ marginTop: 16, color: "#667085", fontSize: 13, lineHeight: 19, textAlign: "center" }}>
-          Open AfuChat on your Android phone for the full mobile experience.
+        <Text style={{ marginTop: 26, color: "#35383D", fontSize: 17, lineHeight: 26, fontWeight: "600", textAlign: "center" }}>
+          Desktop support is planned for a future update.
+        </Text>
+        <Text style={{ marginTop: 10, color: "#62666D", fontSize: 14, lineHeight: 21, textAlign: "center" }}>
+          Thanks for being part of AfuChat.
         </Text>
       </View>
     </View>
