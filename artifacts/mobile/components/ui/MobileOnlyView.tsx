@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 
 const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.afuchat.mobile";
 const GOOGLE_PLAY_LOGO = require("@/assets/images/Google_Play_logo.png");
@@ -31,8 +32,9 @@ export function MobileOnlyView({ title, description }: Props) {
       </View>
 
       <View style={styles.body}>
-        <View style={[styles.iconWrap, { backgroundColor: colors.accent + "15" }]}>
-          <Ionicons name="phone-portrait" size={52} color={colors.accent} />
+        <AfuBrandLockup size={30} wordmarkColor={colors.text} gap={7} />
+        <View style={[styles.iconWrap, { backgroundColor: "#258FE5" + "18" }]}>
+          <Ionicons name="phone-portrait" size={56} color="#258FE5" />
         </View>
         <Text style={[styles.headline, { color: colors.text }]}>
           Get AfuChat on your phone
@@ -48,14 +50,14 @@ export function MobileOnlyView({ title, description }: Props) {
           onPress={openGooglePlay}
           style={({ pressed }) => [
             styles.downloadButton,
-            { backgroundColor: colors.cardSurface, borderColor: colors.border },
+            { backgroundColor: "#258FE5", borderColor: "#258FE5" },
             pressed && styles.downloadButtonPressed,
           ]}
         >
           <Image source={GOOGLE_PLAY_LOGO} style={styles.googlePlayLogo} resizeMode="contain" />
           <View style={styles.downloadCopy}>
-            <Text style={[styles.storeLabel, { color: colors.textMuted }]}>DOWNLOAD AFUCHAT</Text>
-            <Text style={[styles.storeName, { color: colors.text }]}>Google Play</Text>
+            <Text style={[styles.storeLabel, { color: "#FFFFFF" }]}>DOWNLOAD AFUCHAT</Text>
+            <Text style={[styles.storeName, { color: "#FFFFFF" }]}>Google Play</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={colors.textSecondary} />
         </Pressable>
