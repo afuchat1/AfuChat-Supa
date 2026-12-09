@@ -11,7 +11,7 @@ markStartupPhase("primary");
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { AppState, BackHandler, I18nManager, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, BackHandler, I18nManager, Image, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
@@ -514,22 +514,57 @@ function DeepLinkGate({ navigationReady }: { navigationReady: boolean }) {
 }
 
 
+const GOOGLE_PLAY_LOGO = require("@/assets/images/Google_Play_logo.png");
+const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.afuchat.mobile";
+
 function DesktopAccessBlocked() {
+  const openGooglePlay = () => {
+    Linking.openURL(GOOGLE_PLAY_URL).catch(() => {});
+  };
+
   return (
     <View style={{ flex: 1, minHeight: "100vh" as any, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: "#F7F9FC" }}>
       <View style={{ width: "100%", maxWidth: 420, alignItems: "center" }}>
         <Text style={{ color: "#1F95FF", fontSize: 15, fontWeight: "800", letterSpacing: 1.2 }}>AFUCHAT</Text>
         <Text style={{ marginTop: 24, color: "#101828", fontSize: 25, lineHeight: 32, fontWeight: "800", textAlign: "center" }}>
-          Please use AfuChat on mobile
+          Download AfuChat
         </Text>
         <Text style={{ marginTop: 12, color: "#667085", fontSize: 15, lineHeight: 23, textAlign: "center" }}>
-          AfuChat is currently available on mobile devices. Desktop support is planned for a future update.
+          AfuChat is currently available on mobile devices. Download the app from Google Play to continue. Desktop support is planned for a future update.
         </Text>
-        <View style={{ marginTop: 24, borderRadius: 14, backgroundColor: "#EAF4FF", paddingHorizontal: 18, paddingVertical: 13 }}>
-          <Text style={{ color: "#1769AA", fontSize: 14, fontWeight: "700", textAlign: "center" }}>
-            Open AfuChat on your phone to continue.
-          </Text>
-        </View>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Download AfuChat on Google Play"
+          onPress={openGooglePlay}
+          style={({ pressed }) => ({
+            marginTop: 26,
+            width: "100%",
+            maxWidth: 340,
+            minHeight: 88,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 16,
+            paddingHorizontal: 20,
+            paddingVertical: 14,
+            borderRadius: 14,
+            backgroundColor: "#FFFFFF",
+            borderWidth: 1,
+            borderColor: "#D0D5DD",
+            opacity: pressed ? 0.78 : 1,
+            transform: [{ scale: pressed ? 0.98 : 1 }],
+          })}
+        >
+          <Image source={GOOGLE_PLAY_LOGO} resizeMode="contain" style={{ width: 56, height: 56 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: "#667085", fontSize: 11, fontWeight: "700", letterSpacing: 0.7 }}>DOWNLOAD AFUCHAT</Text>
+            <Text style={{ marginTop: 3, color: "#101828", fontSize: 18, fontWeight: "800" }}>Google Play</Text>
+          </View>
+          <Ionicons name="open-outline" size={18} color="#667085" />
+        </Pressable>
+        <Text style={{ marginTop: 16, color: "#667085", fontSize: 13, lineHeight: 19, textAlign: "center" }}>
+          Open AfuChat on your Android phone for the full mobile experience.
+        </Text>
       </View>
     </View>
   );
