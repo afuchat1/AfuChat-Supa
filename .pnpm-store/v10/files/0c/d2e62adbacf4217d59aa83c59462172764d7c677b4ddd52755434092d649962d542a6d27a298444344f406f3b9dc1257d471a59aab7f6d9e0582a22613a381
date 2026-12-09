@@ -1,0 +1,45 @@
+import type { ExpoInAppUpdatesEvents } from "./ExpoInAppUpdates.types";
+/**
+ * In-app update types on Android. The values match Play Core's
+ * [`AppUpdateType`](https://developer.android.com/reference/com/google/android/play/core/install/model/AppUpdateType).
+ *
+ * @platform android
+ */
+export declare const AppUpdateType: {
+    readonly FLEXIBLE: 0;
+    readonly IMMEDIATE: 1;
+};
+/**
+ * Checks if an app update is available.
+ *
+ * @return A promise that resolves `updateAvailable` and `storeVersion` on Android and iOS, plus `flexibleAllowed`, `immediateAllowed` and the server priority on Android.
+ */
+export declare function checkForUpdate(): Promise<import("./ExpoInAppUpdates.types").UpdateInfo>;
+/**
+ * Starts an in-app update.
+ *
+ * On iOS this opens the App Store page of the app in a sheet over the current screen, falling back to the App Store app.
+ *
+ * @param isImmediate - Android only. Whether to start an [immediate update](https://developer.android.com/guide/playcore/in-app-updates/kotlin-java#immediate) (`true`) or a [flexible update](https://developer.android.com/guide/playcore/in-app-updates/kotlin-java#flexible) (`false`). When omitted, the type is picked from the update priority set in the Play Console.
+ *
+ * @return Whether the update flow was started.
+ */
+export declare function startUpdate(isImmediate?: boolean): Promise<boolean>;
+/**
+ * Checks if an app update is available and starts the update flow if there is one.
+ *
+ * @param isImmediate - Android only. Whether to start an immediate update when it's allowed. Otherwise the type is picked from the update priority.
+ *
+ * @return Whether an update flow was started.
+ */
+export declare function checkAndStartUpdate(isImmediate?: boolean): Promise<boolean>;
+/**
+ * Adds a listener for an update event.
+ *
+ * @param eventName - Name of the event to listen for.
+ * @param listener - Callback invoked with the event payload.
+ * @return A function that removes the listener.
+ */
+export declare function addUpdateListener<K extends keyof ExpoInAppUpdatesEvents>(eventName: K, listener: ExpoInAppUpdatesEvents[K]): () => void;
+export type { ExpoInAppUpdatesEvents, UpdateCancelledEvent, UpdateCompletedEvent, UpdateDownloadedEvent, UpdateInfo, UpdateStartEvent, } from "./ExpoInAppUpdates.types";
+//# sourceMappingURL=index.d.ts.map

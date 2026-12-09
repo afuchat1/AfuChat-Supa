@@ -1,0 +1,31 @@
+import type { HttpClient } from "../http.js";
+import type { ChatCreateParams, ChatResponse, ChatStreamEvent } from "../types.js";
+export declare class Chat {
+    private readonly http;
+    constructor(http: HttpClient);
+    /**
+     * Send a chat message and receive the full response once generation is complete.
+     *
+     * @example
+     * ```ts
+     * const reply = await client.chat.create({
+     *   messages: [{ role: "user", content: "Explain quantum entanglement" }],
+     * });
+     * console.log(reply.content);
+     * ```
+     */
+    create(params: ChatCreateParams): Promise<ChatResponse>;
+    /**
+     * Stream a chat response token-by-token using an async iterator.
+     *
+     * @example
+     * ```ts
+     * for await (const event of client.chat.stream({ messages: [...] })) {
+     *   if (event.type === "text") process.stdout.write(event.text);
+     *   if (event.type === "done") console.log("\nSources:", event.sources);
+     * }
+     * ```
+     */
+    stream(params: ChatCreateParams): AsyncGenerator<ChatStreamEvent>;
+}
+//# sourceMappingURL=chat.d.ts.map

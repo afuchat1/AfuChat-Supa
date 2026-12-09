@@ -1,0 +1,52 @@
+{
+  "name": "create-launch",
+  "version": "0.4.1",
+  "description": "Launch your app to app stores.",
+  "keywords": [
+    "android",
+    "app-store",
+    "cli",
+    "expo",
+    "flutter",
+    "google-play",
+    "ios",
+    "mobile",
+    "react-native",
+    "testflight"
+  ],
+  "homepage": "https://launch.dev",
+  "author": {
+    "name": "Cedric van Putten",
+    "email": "npm@cedric.dev",
+    "url": "https://cedric.dev"
+  },
+  "bin": {
+    "create-launch": "build/index.js"
+  },
+  "files": [
+    "build",
+    "!*.tsbuildinfo"
+  ],
+  "type": "module",
+  "imports": {
+    "#commands/*": "./src/commands/*.ts",
+    "#services/*": "./src/services/*.ts",
+    "#utils/*": "./src/utils/*.ts"
+  },
+  "scripts": {
+    "build": "bun ./scripts/make-build.ts",
+    "format": "oxfmt",
+    "lint": "oxlint",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "prepack": "bun run build --clear"
+  },
+  "devDependencies": {
+    "@types/debug": "^4.1.12",
+    "@types/prompts": "^2.4.9",
+    "debug": "^4.4.1",
+    "multitars": "^1.0.0",
+    "ora": "^9.4.1",
+    "prompts": "^2.4.2"
+  }
+}

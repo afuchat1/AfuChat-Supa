@@ -1,0 +1,9 @@
+import { NativeModule } from "expo";
+import type { ExpoInAppUpdatesEvents, UpdateInfo } from "./ExpoInAppUpdates.types";
+declare class ExpoInAppUpdatesModule extends NativeModule<ExpoInAppUpdatesEvents> {
+    checkForUpdate(): Promise<UpdateInfo>;
+    startUpdate(): Promise<boolean>;
+}
+declare const _default: ExpoInAppUpdatesModule;
+export default _default;
+//# sourceMappingURL=ExpoInAppUpdatesModule.web.d.ts.map

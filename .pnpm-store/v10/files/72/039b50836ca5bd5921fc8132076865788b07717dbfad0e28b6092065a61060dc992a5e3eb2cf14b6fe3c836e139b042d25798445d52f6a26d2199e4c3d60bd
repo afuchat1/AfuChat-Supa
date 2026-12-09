@@ -1,0 +1,101 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "host.exp.exponent",
+    "module": "expo.modules.videothumbnails",
+    "version": "58.0.3",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.4.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "expo.modules.videothumbnails-58.0.3.aar",
+          "url": "expo.modules.videothumbnails-58.0.3.aar",
+          "size": 29560,
+          "sha512": "8e0c18f76886a7082db03ee178d581ef7f54b69c2d7146a3dc338db7b80383fe6ed64953666364d86e99ff06119ae6a4c080313bc9746d61ccad557130e3267f",
+          "sha256": "6db9aa79e3a0428c4b351a631f71ecd9b8b7968bddeb9191cd4b27452e4a3c13",
+          "sha1": "ee3d981aec60e730b46e6b4e43d67a1d6459d1cf",
+          "md5": "c9a3a533f20f519c02920d34dcff7590"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib-jdk7",
+          "version": {
+            "requires": "2.2.10"
+          }
+        },
+        {
+          "group": "org.jetbrains",
+          "module": "annotations",
+          "version": {
+            "requires": "23.0.0"
+          }
+        },
+        {
+          "group": "io.github.expo.pika",
+          "module": "pika-api",
+          "version": {
+            "requires": "1.1.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "expo.modules.videothumbnails-58.0.3.aar",
+          "url": "expo.modules.videothumbnails-58.0.3.aar",
+          "size": 29560,
+          "sha512": "8e0c18f76886a7082db03ee178d581ef7f54b69c2d7146a3dc338db7b80383fe6ed64953666364d86e99ff06119ae6a4c080313bc9746d61ccad557130e3267f",
+          "sha256": "6db9aa79e3a0428c4b351a631f71ecd9b8b7968bddeb9191cd4b27452e4a3c13",
+          "sha1": "ee3d981aec60e730b46e6b4e43d67a1d6459d1cf",
+          "md5": "c9a3a533f20f519c02920d34dcff7590"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "expo.modules.videothumbnails-58.0.3-sources.jar",
+          "url": "expo.modules.videothumbnails-58.0.3-sources.jar",
+          "size": 3021,
+          "sha512": "1d11746df572938c0399bb54dac5f744dbd2e13af92d2e321290dac2f066d15c61cabf7540b805c99046e588d235658914e0a9049278807b154bb19b7c7d189d",
+          "sha256": "ef97548f1fd3261f7e75ce8ba50207b9bda8df666efe7015387831c9a89d8f04",
+          "sha1": "e9b144aa44b8eb9b4003b42a18061d5ecd9e5bd2",
+          "md5": "958a0765ff55ddcba93bffddeddbdae4"
+        }
+      ]
+    }
+  ]
+}

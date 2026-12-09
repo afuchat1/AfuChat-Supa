@@ -1,0 +1,18 @@
+export declare class EngageraError extends Error {
+    readonly status?: number;
+    readonly code?: string;
+    constructor(message: string, options?: {
+        status?: number;
+        code?: string;
+    });
+}
+export declare class EngageraAuthError extends EngageraError {
+    constructor(message?: string);
+}
+export declare class EngageraRateLimitError extends EngageraError {
+    constructor(message?: string);
+}
+export declare class EngageraStreamError extends EngageraError {
+    constructor(message: string);
+}
+//# sourceMappingURL=error.d.ts.map

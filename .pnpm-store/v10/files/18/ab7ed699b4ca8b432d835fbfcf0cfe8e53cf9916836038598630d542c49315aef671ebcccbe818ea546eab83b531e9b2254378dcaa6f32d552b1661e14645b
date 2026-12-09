@@ -1,0 +1,12 @@
+import { NativeModule, registerWebModule } from "expo";
+// There is no store on the web, so updates are never available.
+class ExpoInAppUpdatesModule extends NativeModule {
+    async checkForUpdate() {
+        return { updateAvailable: false };
+    }
+    async startUpdate() {
+        return false;
+    }
+}
+export default registerWebModule(ExpoInAppUpdatesModule, "ExpoInAppUpdatesModule");
+//# sourceMappingURL=ExpoInAppUpdatesModule.web.js.map

@@ -1,0 +1,21 @@
+"use strict";
+// @afuchat/sdk — CJS compatibility shim
+// The real implementation is ESM; this wrapper re-exports it for require() users.
+// For best results use: import Engagera from "@afuchat/sdk"
+
+let _mod;
+function _load() {
+  if (!_mod) _mod = import("./index.js");
+  return _mod;
+}
+
+module.exports = new Proxy(
+  {},
+  {
+    get(_, key) {
+      if (key === "__esModule") return true;
+      if (key === "then") return undefined; // not a Promise
+      return (...args) => _load().then((m) => m[key](...args));
+    },
+  },
+);

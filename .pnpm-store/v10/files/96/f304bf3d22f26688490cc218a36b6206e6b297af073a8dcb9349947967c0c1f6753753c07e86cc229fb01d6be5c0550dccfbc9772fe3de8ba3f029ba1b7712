@@ -1,0 +1,1 @@
+{"version":3,"file":"ExpoInAppUpdatesModule.web.d.ts","sourceRoot":"","sources":["../src/ExpoInAppUpdatesModule.web.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,YAAY,EAAqB,MAAM,MAAM,CAAC;AAEvD,OAAO,KAAK,EACV,sBAAsB,EACtB,UAAU,EACX,MAAM,0BAA0B,CAAC;AAGlC,cAAM,sBAAuB,SAAQ,YAAY,CAAC,sBAAsB,CAAC;IACjE,cAAc,IAAI,OAAO,CAAC,UAAU,CAAC;IAIrC,WAAW,IAAI,OAAO,CAAC,OAAO,CAAC;CAGtC;;AAED,wBAGE"}

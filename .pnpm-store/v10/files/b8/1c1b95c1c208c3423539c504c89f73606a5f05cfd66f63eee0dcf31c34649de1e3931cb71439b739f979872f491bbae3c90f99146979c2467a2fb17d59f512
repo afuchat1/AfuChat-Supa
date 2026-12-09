@@ -1,0 +1,10 @@
+// ---------------------------------------------------------------------------
+// @engagera/sdk — Public API
+// ---------------------------------------------------------------------------
+export { Engagera } from "./client.js";
+export { Engagera as default } from "./client.js";
+// Resources
+export { AfuBot } from "./resources/afubot.js";
+export { Chat } from "./resources/chat.js";
+// Errors
+export { EngageraError, EngageraAuthError, EngageraRateLimitError, EngageraStreamError, } from "./error.js";
