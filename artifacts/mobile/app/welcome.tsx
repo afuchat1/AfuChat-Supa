@@ -123,13 +123,14 @@ function OnboardingPage({
   const isLast = pageIndex === totalPages - 1;
   const { t } = useLanguage();
   const { colors, isDark } = useTheme();
+  const desktopWeb = Platform.OS === "web" && width >= 1024;
 
   return (
-    <View style={[s.page, { width, height, backgroundColor: colors.background }]}>
+    <View style={[s.page, desktopWeb && s.pageDesktop, { width, height, backgroundColor: colors.background }]}>
       {/* Every page owns its illustration, background orbs, header, and CTA.
           The parent track moves this complete surface as one unit. */}
       <OnboardingBackdrop />
-      <View style={[s.illustrationBg, { pointerEvents: "none" }]}>
+      <View style={[s.illustrationBg, desktopWeb && s.illustrationBgDesktop, { pointerEvents: "none" }]}>
         <Image
           source={IL_SOURCES[slideIndex].src}
           style={s.illustrationBgImage}
@@ -137,7 +138,7 @@ function OnboardingPage({
         />
       </View>
 
-      <View style={[s.topBar, { paddingTop: topInset + 12 }]}>
+      <View style={[s.topBar, desktopWeb && s.topBarDesktop, { paddingTop: topInset + 12 }]}>
         <View style={s.logoRow}>
           <AfuLogo size={22} forceTheme={isDark ? "dark" : "light"} />
           <Text style={[s.logoText, { color: colors.text }]}>AfuChat</Text>
@@ -156,7 +157,11 @@ function OnboardingPage({
         </TouchableOpacity>
       </View>
 
-      <View style={[s.card, { paddingBottom: Math.max(bottomInset, 20) + 8 }]}>
+      <View style={[
+        s.card,
+        desktopWeb && [s.cardDesktop, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
+        { paddingBottom: desktopWeb ? 36 : Math.max(bottomInset, 20) + 8 },
+      ]}>
         <LinearGradient
           colors={[slide.accent + "55", slide.accentAlt + "30", "transparent"]}
           start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
@@ -349,7 +354,7 @@ export default function WelcomeScreen() {
             totalPages={totalPages}
             width={SW}
             height={SH}
-            topInset={insets.top}
+            topInset={Platform.OS === "web" && SW >= 1024 ? Math.max(insets.top, 67) : insets.top}
             bottomInset={insets.bottom}
             activeIndex={activeIndex}
             onNext={goNext}
@@ -372,6 +377,12 @@ const s = StyleSheet.create({
     flexShrink: 0,
     overflow: "hidden",
   },
+  pageDesktop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: "8%" as any,
+  },
 
   topBar: {
     position: "absolute",
@@ -385,6 +396,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 24,
     zIndex: 10,
   },
+  topBarDesktop: { maxWidth: 1100, paddingHorizontal: 0 },
   logoRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -439,6 +451,15 @@ const s = StyleSheet.create({
     justifyContent: "flex-end",
     paddingBottom: 8,
   },
+  illustrationBgDesktop: {
+    left: "4%" as any,
+    right: "auto",
+    top: "18%" as any,
+    width: "47%" as any,
+    height: "64%" as any,
+    justifyContent: "center",
+    paddingBottom: 0,
+  },
   illustrationBgImage: {
     width: "92%" as any,
     height: "100%" as any,
@@ -467,6 +488,18 @@ const s = StyleSheet.create({
     justifyContent: "flex-end",
     paddingHorizontal: 26,
     paddingTop: 24,
+  },
+  cardDesktop: {
+    flex: 0,
+    width: "44%" as any,
+    alignSelf: "flex-end",
+    maxWidth: 560,
+    minHeight: "58%" as any,
+    justifyContent: "center",
+    paddingHorizontal: 34,
+    paddingTop: 32,
+    borderRadius: 30,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   cardTopBorder: {
     position: "absolute",

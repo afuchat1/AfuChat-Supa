@@ -8,6 +8,7 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
 import { KeyboardAvoidingViewCompat as KeyboardAvoidingView } from "@/components/KeyboardAvoidingViewCompat";
 import { router } from "expo-router";
@@ -29,6 +30,8 @@ export default function ResetPasswordNative() {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const desktopWeb = Platform.OS === "web" && width >= 1024;
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -91,15 +94,23 @@ export default function ResetPasswordNative() {
       <ScrollView
         contentContainerStyle={[
           s.root,
+          desktopWeb && s.rootDesktop,
           {
             backgroundColor: colors.background,
-            paddingTop: Math.max(56, insets.top + 24),
+            paddingTop: desktopWeb
+              ? Math.max(67, insets.top + 24)
+              : Math.max(56, insets.top + 24),
           },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <AuthContent style={{ flexGrow: 1 }}>
+        <AuthContent
+          style={[
+            { flexGrow: 1 },
+            desktopWeb && [s.authCardDesktop, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
+          ]}
+        >
         {/* Back */}
         <GlassBackButton
           style={s.back}
@@ -237,6 +248,15 @@ export default function ResetPasswordNative() {
 
 const s = StyleSheet.create({
   root: { flexGrow: 1, padding: 28, paddingTop: 56 },
+  rootDesktop: { justifyContent: "center", paddingTop: 48, paddingBottom: 48 },
+  authCardDesktop: {
+    flexGrow: 0,
+    width: "100%",
+    maxWidth: 560,
+    padding: 36,
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   back: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 32, alignSelf: "flex-start" },
   backTxt: { fontSize: 16, fontFamily: "Inter_500Medium" },
   title: { fontSize: 26, fontFamily: "Inter_700Bold", marginBottom: 8 },

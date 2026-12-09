@@ -255,6 +255,8 @@ export default function SignUpScreen() {
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
   const panelWidth = SW || 2048;
+  const desktopWeb = Platform.OS === "web" && SW >= 1024;
+  const webTopInset = desktopWeb ? Math.max(insets.top, 67) : insets.top;
   // Only redirect already-logged-in users when this screen first mounts.
   // Do NOT react to `user` becoming set during the sign-up flow itself —
   // the sign-up handlers navigate explicitly. Reacting to [user] caused a
@@ -514,7 +516,10 @@ export default function SignUpScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-        <AuthContent style={{ flexGrow: 1, paddingHorizontal: 28, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 32 }}>
+        <AuthContent style={[
+          { flexGrow: 1, paddingHorizontal: 28, paddingTop: webTopInset + 40, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 32 },
+          desktopWeb && [sc.desktopLandingCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
+        ]}>
 
           {/* Logo + tagline */}
           <View style={{ alignItems: "center", marginBottom: 48 }}>
@@ -587,12 +592,18 @@ export default function SignUpScreen() {
           <ScrollView
             ref={formScrollRef}
             style={{ flex: 1 }}
-            contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 40 }}
+            contentContainerStyle={[
+              { flexGrow: 1, paddingTop: webTopInset + 16, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 40 },
+              desktopWeb && sc.desktopFormScroll,
+            ]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             showsVerticalScrollIndicator={false}
           >
-            <AuthContent style={{ flexGrow: 1, paddingHorizontal: 28 }}>
+            <AuthContent style={[
+              { flexGrow: 1, paddingHorizontal: 28 },
+              desktopWeb && [sc.desktopFormCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
+            ]}>
             <GlassBackButton onPress={goToLanding} style={sc.backBtn} />
 
             <View style={{ marginTop: 24, marginBottom: 32 }}>
@@ -691,6 +702,23 @@ export default function SignUpScreen() {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const sc = StyleSheet.create({
   panel: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
+  desktopLandingCard: {
+    flex: 0,
+    flexGrow: 0,
+    marginVertical: "auto" as any,
+    paddingHorizontal: 40,
+    paddingVertical: 34,
+    borderRadius: 30,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  desktopFormScroll: { justifyContent: "center", paddingHorizontal: 24 },
+  desktopFormCard: {
+    flexGrow: 0,
+    width: "100%",
+    padding: 36,
+    borderRadius: 30,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
 
   logoRing: {
     width: 100,

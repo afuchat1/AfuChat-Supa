@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import Colors from "@/constants/colors";
 import { useTheme } from "@/hooks/useTheme";
 
@@ -29,13 +29,15 @@ function SoftOrb({ cx, cy, size, color }: { cx: number; cy: number; size: number
 export default function OnboardingBackdrop() {
   const { width, height } = useWindowDimensions();
   const { colors } = useTheme();
+  const desktopWeb = Platform.OS === "web" && width >= 1024;
+  const orbScale = desktopWeb ? 1.22 : 1;
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
-      <SoftOrb cx={width * 0.85} cy={height * 0.08} size={280} color={colors.accent} />
-      <SoftOrb cx={width * 0.10} cy={height * 0.55} size={220} color={colors.accent} />
-      <SoftOrb cx={width * 0.55} cy={height * 0.85} size={180} color={colors.accent} />
+      <SoftOrb cx={width * (desktopWeb ? 0.84 : 0.85)} cy={height * (desktopWeb ? 0.14 : 0.08)} size={280 * orbScale} color={colors.accent} />
+      <SoftOrb cx={width * (desktopWeb ? 0.12 : 0.10)} cy={height * 0.55} size={220 * orbScale} color={colors.accent} />
+      <SoftOrb cx={width * (desktopWeb ? 0.68 : 0.55)} cy={height * 0.85} size={180 * orbScale} color={colors.accent} />
     </View>
   );
 }

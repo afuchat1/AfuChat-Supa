@@ -112,7 +112,8 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
   const [headerHeight, setHeaderHeight] = useState(278);
   const continueLabel = selected ? t("Continue") : t("Choose a language");
   const isMobile = screenWidth < 600;
-  const contentWidth = Math.max(0, Math.min(560, screenWidth - 32));
+  const desktopWeb = Platform.OS === "web" && screenWidth >= 1024;
+  const contentWidth = Math.max(0, Math.min(desktopWeb ? 920 : 560, screenWidth - (desktopWeb ? 80 : 32)));
   const headerWidth = isMobile ? screenWidth : contentWidth;
 
   function selectLanguage(code: string) {
@@ -140,14 +141,15 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
       <StatusBar style={isDark ? "light" : "dark"} />
       <OnboardingBackdrop />
 
-      <View style={styles.headerPositioner}>
+      <View style={[styles.headerPositioner, desktopWeb && styles.headerPositionerDesktop]}>
         <View
           style={[
             styles.header,
             isMobile && styles.headerMobile,
+            desktopWeb && styles.headerDesktop,
             {
               width: headerWidth,
-              paddingTop: insets.top + (isMobile ? 16 : 24),
+              paddingTop: desktopWeb ? 24 : insets.top + (isMobile ? 16 : 24),
               backgroundColor: colors.background,
             },
           ]}
@@ -189,17 +191,18 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
       </View>
 
       <ScrollView
-        style={styles.scroll}
+        style={[styles.scroll, desktopWeb && styles.scrollDesktop]}
         contentContainerStyle={[
           styles.languageScrollContent,
+          desktopWeb && styles.languageScrollContentDesktop,
           {
-            paddingTop: headerHeight + 24,
+            paddingTop: desktopWeb ? 30 : headerHeight + 24,
             paddingBottom: 28,
           },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.languageList, { width: contentWidth }]}>
+        <View style={[styles.languageList, desktopWeb && styles.languageListDesktop, { width: contentWidth }]}>
           {LANGUAGES.map((language) => {
             const isSelected = selected === language.code;
             return (
@@ -210,6 +213,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
                 accessibilityState={{ checked: isSelected }}
                 style={({ pressed }) => [
                   styles.languageRow,
+                  desktopWeb && styles.languageRowDesktop,
                   { backgroundColor: colors.surface, borderColor: colors.border },
                   isSelected && styles.languageRowSelected,
                   pressed && styles.languageRowPressed,
@@ -235,9 +239,10 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
       <View
         style={[
           styles.bottomFooter,
+          desktopWeb && styles.bottomFooterDesktop,
           {
             backgroundColor: colors.background,
-            paddingBottom: Math.max(insets.bottom, 8),
+            paddingBottom: desktopWeb ? Math.max(insets.bottom, 34) : Math.max(insets.bottom, 8),
           },
         ]}
       >
@@ -295,9 +300,23 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: ONBOARDING_THEME.background, overflow: "hidden" },
   scroll: { flex: 1 },
   languageScrollContent: { paddingHorizontal: 22 },
+  languageScrollContentDesktop: {
+    paddingTop: 30,
+    paddingHorizontal: 40,
+    flexGrow: 1,
+    justifyContent: "center",
+  },
+  scrollDesktop: { flex: 1 },
   headerPositioner: {
     position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, elevation: 10,
     alignItems: "center",
+  },
+  headerPositionerDesktop: {
+    position: "relative",
+    top: undefined,
+    left: undefined,
+    right: undefined,
+    paddingTop: 67,
   },
   header: {
     paddingHorizontal: 22,
@@ -317,6 +336,13 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
   },
+  headerDesktop: {
+    borderRadius: 28,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    paddingTop: 22,
+    paddingBottom: 14,
+  },
   headerInner: { width: "100%", maxWidth: 560, alignSelf: "center" },
   bottomFooter: {
     position: "relative",
@@ -330,6 +356,17 @@ const styles = StyleSheet.create({
       android: { elevation: 12 },
       web: { boxShadow: "0 -10px 28px rgba(0,0,0,0.24)" } as any,
     }),
+  },
+  bottomFooterDesktop: {
+    position: "relative",
+    width: "100%",
+    maxWidth: 920,
+    alignSelf: "center",
+    borderRadius: 24,
+    marginTop: 16,
+    marginBottom: 24,
+    paddingTop: 18,
+    paddingBottom: 18,
   },
   brandLockup: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "center", flexShrink: 0 },
   brandIconFrame: {
@@ -362,6 +399,14 @@ const styles = StyleSheet.create({
   },
   subtitle: { maxWidth: 440, color: "rgba(255,255,255,0.62)", fontSize: 14, lineHeight: 21, textAlign: "center", fontFamily: "Inter_400Regular", marginTop: 11 },
   languageList: { width: "100%", maxWidth: 560, alignSelf: "center", gap: 6 },
+  languageListDesktop: {
+    maxWidth: 920,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    columnGap: 16,
+    rowGap: 12,
+  },
   languageRow: {
     minHeight: 50, flexDirection: "row", alignItems: "center", paddingLeft: 0, paddingRight: 6,
     borderRadius: 999, backgroundColor: "rgba(255,255,255,0.085)",
@@ -371,6 +416,12 @@ const styles = StyleSheet.create({
       android: { elevation: 4 },
       web: { boxShadow: "0 6px 16px rgba(0,0,0,0.20)" } as any,
     }),
+  },
+  languageRowDesktop: {
+    width: "48%" as any,
+    maxWidth: 450,
+    minHeight: 58,
+    paddingHorizontal: 10,
   },
   languageRowSelected: {
     backgroundColor: "rgba(30,126,255,0.22)", borderColor: "rgba(125,190,255,0.88)",

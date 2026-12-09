@@ -337,6 +337,8 @@ export default function SignInScreen() {
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
   const panelWidth = SW || 2048;
+  const desktopWeb = Platform.OS === "web" && SW >= 1024;
+  const webTopInset = desktopWeb ? Math.max(insets.top, 67) : insets.top;
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
@@ -694,7 +696,10 @@ export default function SignInScreen() {
 
       {/* ── LANDING PANEL ── */}
       <Animated.View style={[sc.panel, { transform: [{ translateX: landingX }], pointerEvents: step === "landing" ? "auto" : "none" } as any]}>
-        <AuthContent style={{ flex: 1, paddingHorizontal: 28, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 32 }}>
+        <AuthContent style={[
+          { flex: 1, paddingHorizontal: 28, paddingTop: webTopInset + 40, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 32 },
+          desktopWeb && [sc.desktopLandingCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
+        ]}>
 
           {/* Logo + wordmark */}
           <View style={{ alignItems: "center", marginBottom: showBioBtn ? 32 : 48 }}>
@@ -785,11 +790,17 @@ export default function SignInScreen() {
       <Animated.View style={[sc.panel, { transform: [{ translateX: formX }], pointerEvents: step === "email" ? "auto" : "none" } as any]}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <ScrollView
-            contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 40 }}
+            contentContainerStyle={[
+              { flexGrow: 1, paddingTop: webTopInset + 16, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 40 },
+              desktopWeb && sc.desktopFormScroll,
+            ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <AuthContent style={{ flexGrow: 1, paddingHorizontal: 28 }}>
+            <AuthContent style={[
+              { flexGrow: 1, paddingHorizontal: 28 },
+              desktopWeb && [sc.desktopFormCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
+            ]}>
             {/* Back */}
             <GlassBackButton onPress={goToLanding} style={sc.backBtn} />
 
@@ -867,6 +878,23 @@ export default function SignInScreen() {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const sc = StyleSheet.create({
   panel: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
+  desktopLandingCard: {
+    flex: 0,
+    flexGrow: 0,
+    marginVertical: "auto" as any,
+    paddingHorizontal: 40,
+    paddingVertical: 34,
+    borderRadius: 30,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  desktopFormScroll: { justifyContent: "center", paddingHorizontal: 24 },
+  desktopFormCard: {
+    flexGrow: 0,
+    width: "100%",
+    padding: 36,
+    borderRadius: 30,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
 
   logoRing: {
     width: 100,

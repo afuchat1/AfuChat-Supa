@@ -13,6 +13,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import {
   KeyboardAwareScrollView,
@@ -109,6 +110,9 @@ export default function OnboardingScreen() {
   const { colors } = useTheme();
   const { user, profile, refreshProfile } = useAuth();
   const { safeAreaInsets: insets } = useDeviceAdaptation();
+  const { width } = useWindowDimensions();
+  const desktopWeb = Platform.OS === "web" && width >= 1024;
+  const webTopInset = desktopWeb ? Math.max(insets.top, 67) : insets.top;
   const params = useLocalSearchParams<{ userId?: string }>();
 
   // ── Form state (identical to original) ──────────────────────────────────────
@@ -1038,7 +1042,7 @@ export default function OnboardingScreen() {
     <OnboardingBackdrop />
     <View style={st.root}>
       {/* ── Top bar ── */}
-      <View style={[st.topBar, { paddingTop: insets.top + 8 }]}>
+      <View style={[st.topBar, desktopWeb && st.topBarDesktop, { paddingTop: webTopInset + 8 }]}>
         {step > 1 ? (
           <GlassBackButton onPress={goBack} icon="chevron-back" />
         ) : (
@@ -1049,7 +1053,7 @@ export default function OnboardingScreen() {
       </View>
 
       {/* ── Page dot indicator ── */}
-      <View style={st.dotsRow}>
+      <View style={[st.dotsRow, desktopWeb && st.dotsRowDesktop]}>
         {stepRenderers.map((_, i) => (
           <DotIndicator key={i} index={i} step={step} accent={colors.accent} />
         ))}
@@ -1060,8 +1064,12 @@ export default function OnboardingScreen() {
       <KeyboardAwareScrollView
         ref={scrollRef}
         bottomOffset={KEYBOARD_ACTION_CLEARANCE}
-        style={st.pagerOuter}
-        contentContainerStyle={[st.scrollContent, { paddingBottom: insets.bottom + 140 }]}
+        style={[st.pagerOuter, desktopWeb && st.pagerOuterDesktop]}
+        contentContainerStyle={[
+          st.scrollContent,
+          desktopWeb && [st.scrollContentDesktop, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
+          { paddingBottom: desktopWeb ? 40 : insets.bottom + 140 },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         showsVerticalScrollIndicator={false}
@@ -1071,7 +1079,11 @@ export default function OnboardingScreen() {
 
       {/* Keep the primary action above the live keyboard frame without guessing its height. */}
       <KeyboardStickyView
-        style={[st.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}
+        style={[
+          st.bottomBar,
+          desktopWeb && st.bottomBarDesktop,
+          { paddingBottom: desktopWeb ? 34 : Math.max(insets.bottom, 16) },
+        ]}
       >
         <Pressable
           style={[
@@ -1117,6 +1129,11 @@ const st = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom:  12,
   },
+  topBarDesktop: {
+    maxWidth: 840,
+    paddingHorizontal: 24,
+    paddingBottom: 16,
+  },
   stepIndicator: { fontSize: 14, fontFamily: "Inter_500Medium", flexShrink: 1, minWidth: 0, textAlign: "center" },
 
   // Page dots
@@ -1128,12 +1145,14 @@ const st = StyleSheet.create({
     paddingBottom: 14,
     paddingTop:  2,
   },
+  dotsRowDesktop: { paddingBottom: 20 },
   dot: {
     height: 7,
     // width animated per DotIndicator
   },
 
   pagerOuter: { flex: 1, minHeight: 0 },
+  pagerOuterDesktop: { width: "100%" },
 
   // Per-step scroll
   scrollContent: {
@@ -1144,6 +1163,17 @@ const st = StyleSheet.create({
     paddingTop: 24,
     flexGrow: 1,
     minWidth: 0,
+  },
+  scrollContentDesktop: {
+    maxWidth: 840,
+    paddingHorizontal: 40,
+    paddingTop: 36,
+    paddingBottom: 40,
+    flexGrow: 0,
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 8,
+    marginBottom: 120,
   },
 
   // Step content layout
@@ -1221,6 +1251,15 @@ const st = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: BOTTOM_BAR_TOP_PADDING,
     alignItems: "center",
+  },
+  bottomBarDesktop: {
+    maxWidth: 840,
+    left: 0,
+    right: 0,
+    alignSelf: "center",
+    backgroundColor: "transparent",
+    paddingHorizontal: 40,
+    paddingTop: 16,
   },
   nextBtn:     { width: "100%", maxWidth: 560, height: NEXT_BUTTON_HEIGHT, borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 1 },
   nextBtnText: { color: "#fff", fontSize: 17, fontFamily: "Inter_600SemiBold" },
