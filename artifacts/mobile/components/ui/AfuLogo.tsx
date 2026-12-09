@@ -1,16 +1,10 @@
 import React from "react";
-import { Image as RNImage, StyleProp, ViewStyle } from "react-native";
-import { LOGO_BLACK_B64 } from "@/lib/logoAssets";
+import { StyleProp, ViewStyle } from "react-native";
 import { useThemeContext } from "@/context/ThemeContext";
-
-const LOGO_DARK = require("@/assets/images/white-logo-bold.png");
-const LOGO_LIGHT = { uri: LOGO_BLACK_B64 };
+import AfuBrandSymbol from "@/components/ui/AfuBrandSymbol";
 
 /**
- * AfuChat brand logo — theme-aware.
- * • Dark theme  → notification icon (light marks on dark bg)
- * • Light theme → black logo (dark marks on light bg)
- * • forceTheme  → override app theme ("dark" = notification icon, "light" = black logo)
+ * AfuChat brand symbol — theme-aware.
  */
 export function AfuLogo({
   size = 72,
@@ -22,26 +16,20 @@ export function AfuLogo({
   style?: StyleProp<ViewStyle>;
   forceTheme?: "dark" | "light";
   /**
-   * Enlarges the artwork inside its allocated box. The source PNG includes
-   * transparent breathing room, so this increases the visible mark without
-   * changing surrounding layout dimensions.
+   * Enlarges the artwork inside its allocated box. The SVG viewBox includes
+   * breathing room, so this preserves surrounding layout dimensions.
    */
   visualScale?: number;
 }) {
   const { isDark } = useThemeContext();
   const resolved = forceTheme ?? (isDark ? "dark" : "light");
-  const source = resolved === "dark" ? LOGO_DARK : LOGO_LIGHT;
 
   return (
-    <RNImage
-      source={source}
-      style={[
-        { width: size, height: size },
-        visualScale !== 1 && { transform: [{ scale: visualScale }] },
-        style as any,
-      ]}
-      resizeMode="contain"
-      accessibilityLabel="AfuChat logo"
+    <AfuBrandSymbol
+      size={size}
+      color={resolved === "dark" ? "#FFFFFF" : "#000000"}
+      visualScale={visualScale}
+      style={style}
     />
   );
 }

@@ -13,7 +13,6 @@ import React, { useEffect, useRef } from "react";
 import {
   Animated,
   Dimensions,
-  Image,
   Platform,
   StyleSheet,
   Text,
@@ -21,14 +20,13 @@ import {
   useColorScheme,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { LOGO_BLACK_B64 } from "@/lib/logoAssets";
 import Colors from "@/constants/colors";
 import { THEME_MODE_KEY } from "@/context/ThemeContext";
 import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
+import AfuBrandSymbol from "@/components/ui/AfuBrandSymbol";
 
 const { width } = Dimensions.get("window");
 const LOGO_SIZE = Math.min(width * 0.32, 130);
-const LOGO_WHITE = require("../../assets/images/notification-icon.png");
 
 interface Props {
   ready: boolean;
@@ -80,18 +78,16 @@ export function SplashScreenView({ ready, onDone }: Props) {
   const bg            = palette.background;
   const wordmarkColor = palette.text;
   const taglineColor  = palette.textSecondary;
-  const logoSource    = isDark ? LOGO_WHITE : { uri: LOGO_BLACK_B64 };
 
   return (
     <Animated.View
       style={[styles.container, { opacity, backgroundColor: bg }, { pointerEvents: "none" }] as any}
     >
       <Animated.View style={[styles.logoWrap, { transform: [{ scale }] }]}>
-        <Image
-          source={logoSource}
+        <AfuBrandSymbol
+          size={LOGO_SIZE}
+          color={isDark ? "#FFFFFF" : "#000000"}
           style={styles.logo}
-          resizeMode="contain"
-          accessibilityLabel="AfuChat logo"
         />
       </Animated.View>
 
