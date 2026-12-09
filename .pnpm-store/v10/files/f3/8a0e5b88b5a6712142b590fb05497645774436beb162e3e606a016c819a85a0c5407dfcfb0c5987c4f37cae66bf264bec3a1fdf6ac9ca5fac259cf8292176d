@@ -1,0 +1,106 @@
+{
+  "name": "expo-in-app-updates",
+  "version": "0.13.0",
+  "description": "Native in-app updates for Android and iOS",
+  "keywords": [
+    "app-store",
+    "expo",
+    "expo-in-app-updates",
+    "in-app-updates",
+    "play-store",
+    "react-native"
+  ],
+  "homepage": "https://github.com/SohelIslamImran/expo-in-app-updates#readme",
+  "bugs": {
+    "url": "https://github.com/SohelIslamImran/expo-in-app-updates/issues"
+  },
+  "license": "MIT",
+  "author": "SohelIslamImran <sohelislamimran@gmail.com> (https://github.com/SohelIslamImran)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SohelIslamImran/expo-in-app-updates.git"
+  },
+  "main": "build/index.js",
+  "types": "build/index.d.ts",
+  "scripts": {
+    "build": "bunx expo-module-scripts build",
+    "clean": "bunx expo-module-scripts clean",
+    "lint": "oxlint src example && oxfmt --check",
+    "lint:fix": "oxlint --fix src example",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "release": "release-it",
+    "prepare": "bunx expo-module-scripts prepare",
+    "prepublishOnly": "bunx expo-module-scripts prepublishOnly",
+    "open:ios": "xed example/ios",
+    "open:android": "open -a \"Android Studio\" example/android"
+  },
+  "devDependencies": {
+    "@release-it/conventional-changelog": "^12.0.2",
+    "@types/react": "~19.3.0",
+    "expo": "~58.0.16",
+    "expo-module-scripts": "^56.0.3",
+    "oxfmt": "^0.74.0",
+    "oxlint": "^1.89.0",
+    "release-it": "^21.1.1"
+  },
+  "peerDependencies": {
+    "expo": "*",
+    "react": "*",
+    "react-native": "*"
+  },
+  "release-it": {
+    "git": {
+      "commitMessage": "chore: release v${version}",
+      "tagName": "v${version}",
+      "push": true
+    },
+    "npm": {
+      "publish": true
+    },
+    "plugins": {
+      "@release-it/conventional-changelog": {
+        "infile": "CHANGELOG.md",
+        "preset": {
+          "name": "conventionalcommits",
+          "types": [
+            {
+              "type": "feat",
+              "section": "✨ Features"
+            },
+            {
+              "type": "fix",
+              "section": "🐛 Bug Fixes"
+            },
+            {
+              "type": "docs",
+              "section": "📚 Documentation"
+            },
+            {
+              "type": "style",
+              "section": "🎨 Styles"
+            },
+            {
+              "type": "refactor",
+              "section": "🔨 Code Refactoring"
+            },
+            {
+              "type": "perf",
+              "section": "💨 Performance Improvements"
+            },
+            {
+              "type": "chore",
+              "section": "🛠️ Changes in Build Process & Tools"
+            }
+          ]
+        }
+      }
+    },
+    "hooks": {
+      "before:init": [
+        "bun lint",
+        "bun run build"
+      ]
+    }
+  }
+}

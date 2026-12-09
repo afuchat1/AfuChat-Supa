@@ -1,0 +1,11 @@
+export interface RawSSEEvent {
+    type: string;
+    data: Record<string, any>;
+}
+/**
+ * Converts a fetch `Response` with `Content-Type: text/event-stream` into an
+ * async iterator of parsed SSE events. Each event is `{ type, data }` where
+ * `data` is the parsed JSON payload from the `data:` line.
+ */
+export declare function parseSSEStream(response: Response): AsyncGenerator<RawSSEEvent>;
+//# sourceMappingURL=streaming.d.ts.map

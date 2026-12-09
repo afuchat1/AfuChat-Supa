@@ -1,0 +1,55 @@
+// ---------------------------------------------------------------------------
+// Engagera SDK — HTTP layer
+// ---------------------------------------------------------------------------
+import { EngageraAuthError, EngageraError, EngageraRateLimitError } from "./error.js";
+export const DEFAULT_BASE_URL = "https://rhnsjqqtdzlkvqazfcbg.supabase.co/functions/v1";
+export class HttpClient {
+    baseUrl;
+    apiKey;
+    timeout;
+    defaultModel;
+    constructor(opts) {
+        if (!opts.apiKey)
+            throw new EngageraAuthError("apiKey is required");
+        this.apiKey = opts.apiKey;
+        this.baseUrl = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
+        this.timeout = opts.timeout ?? 120_000;
+        this.defaultModel = opts.defaultModel ?? "engagera-pro";
+    }
+    buildHeaders(extra) {
+        return {
+            "Content-Type": "application/json",
+            "x-engagera-api-key": this.apiKey,
+            ...extra,
+        };
+    }
+    async post(path, body, stream) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), this.timeout);
+        let response;
+        try {
+            response = await fetch(`${this.baseUrl}${path}`, {
+                method: "POST",
+                headers: this.buildHeaders(),
+                body: JSON.stringify(body),
+                signal: controller.signal,
+            });
+        }
+        finally {
+            clearTimeout(timer);
+        }
+        if (!response.ok) {
+            if (response.status === 401 || response.status === 403) {
+                throw new EngageraAuthError();
+            }
+            if (response.status === 429) {
+                throw new EngageraRateLimitError();
+            }
+            const text = await response.text().catch(() => "Unknown error");
+            throw new EngageraError(text, { status: response.status });
+        }
+        if (stream)
+            return response;
+        return response.json();
+    }
+}

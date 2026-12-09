@@ -1,0 +1,13 @@
+import type { EngageraClientOptions } from "./types.js";
+export declare const DEFAULT_BASE_URL = "https://rhnsjqqtdzlkvqazfcbg.supabase.co/functions/v1";
+export declare class HttpClient {
+    readonly baseUrl: string;
+    readonly apiKey: string;
+    readonly timeout: number;
+    readonly defaultModel: string;
+    constructor(opts: EngageraClientOptions);
+    buildHeaders(extra?: Record<string, string>): Record<string, string>;
+    post(path: string, body: unknown, stream: false): Promise<unknown>;
+    post(path: string, body: unknown, stream: true): Promise<Response>;
+}
+//# sourceMappingURL=http.d.ts.map

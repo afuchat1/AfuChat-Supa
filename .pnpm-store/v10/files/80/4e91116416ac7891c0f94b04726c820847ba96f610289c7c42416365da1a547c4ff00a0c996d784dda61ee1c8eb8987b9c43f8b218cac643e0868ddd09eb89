@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ExpoInAppUpdatesModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.inappupdates.ExpoInAppUpdatesModule"]
+  }
+}

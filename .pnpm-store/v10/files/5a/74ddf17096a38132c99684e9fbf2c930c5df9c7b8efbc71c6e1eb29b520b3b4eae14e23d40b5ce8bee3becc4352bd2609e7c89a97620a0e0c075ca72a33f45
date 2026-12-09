@@ -1,0 +1,29 @@
+import type { HttpClient } from "../http.js";
+import type { AfuBotSearchParams, AfuBotSearchResult } from "../types.js";
+export declare class AfuBot {
+    private readonly http;
+    constructor(http: HttpClient);
+    /**
+     * Crawl the web for a query and return cited sources with a synthesised answer.
+     *
+     * AfuBot spiders relevant pages, extracts structured content (titles,
+     * og:images, snippets), and returns everything in one response.
+     * This call blocks until crawling and synthesis are complete.
+     *
+     * For streaming the AI answer token-by-token while results load,
+     * use `client.chat.stream()` instead.
+     *
+     * @example
+     * ```ts
+     * const result = await client.afubot.search("latest SpaceX launch");
+     *
+     * console.log(result.answer);      // synthesised answer
+     * console.log(result.searchQuery); // query AfuBot issued internally
+     * result.sources.forEach(s => {
+     *   console.log(s.title, s.url, s.image);
+     * });
+     * ```
+     */
+    search(query: string | AfuBotSearchParams): Promise<AfuBotSearchResult>;
+}
+//# sourceMappingURL=afubot.d.ts.map
