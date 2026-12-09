@@ -5,7 +5,6 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
-import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 
 const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.afuchat.mobile";
 const GOOGLE_PLAY_LOGO = require("@/assets/images/Google_Play_logo.png");
@@ -32,10 +31,6 @@ export function MobileOnlyView({ title, description }: Props) {
       </View>
 
       <View style={styles.body}>
-        <AfuBrandLockup size={30} wordmarkColor={colors.text} gap={7} />
-        <View style={[styles.iconWrap, { backgroundColor: "#258FE5" + "18" }]}>
-          <Ionicons name="phone-portrait" size={56} color="#258FE5" />
-        </View>
         <Text style={[styles.headline, { color: colors.text }]}>
           Get AfuChat on your phone
         </Text>
@@ -49,17 +44,11 @@ export function MobileOnlyView({ title, description }: Props) {
           accessibilityLabel="Download AfuChat on Google Play"
           onPress={openGooglePlay}
           style={({ pressed }) => [
-            styles.downloadButton,
-            { backgroundColor: "#258FE5", borderColor: "#258FE5" },
+            styles.logoPressable,
             pressed && styles.downloadButtonPressed,
           ]}
         >
           <Image source={GOOGLE_PLAY_LOGO} style={styles.googlePlayLogo} resizeMode="contain" />
-          <View style={styles.downloadCopy}>
-            <Text style={[styles.storeLabel, { color: "#FFFFFF" }]}>DOWNLOAD AFUCHAT</Text>
-            <Text style={[styles.storeName, { color: "#FFFFFF" }]}>Google Play</Text>
-          </View>
-          <Ionicons name="open-outline" size={20} color="#FFFFFF" />
         </Pressable>
         <Text style={[styles.availabilityNote, { color: colors.textMuted }]}>
           Desktop support is planned for a future update.
@@ -112,38 +101,19 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
   },
-  downloadButton: {
-    flexDirection: "row",
+  logoPressable: {
     alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    width: "100%",
-    maxWidth: 320,
-    minHeight: 76,
+    justifyContent: "center",
+    padding: 0,
+    backgroundColor: "transparent",
   },
   downloadButtonPressed: {
     opacity: 0.78,
     transform: [{ scale: 0.98 }],
   },
   googlePlayLogo: {
-    width: 52,
-    height: 52,
-  },
-  downloadCopy: {
-    flex: 1,
-    gap: 3,
-  },
-  storeLabel: {
-    fontSize: 10,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: 0.7,
-  },
-  storeName: {
-    fontSize: 17,
-    fontFamily: "Inter_700Bold",
+    width: 132,
+    height: 132,
   },
   availabilityNote: {
     fontSize: 13,
