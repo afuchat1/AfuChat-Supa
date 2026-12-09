@@ -1,5 +1,4 @@
 import React, { useRef, useState, useEffect } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Animated,
   Image as RNImage,
@@ -24,7 +23,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "@/components/ui/SafeGradient";
 import { useAuth } from "@/context/AuthContext";
-import { LANGUAGE_PREFERENCE_KEY } from "@/context/LanguageContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 import { storage, KEYS } from "@/lib/storage/mmkv";
@@ -242,13 +240,14 @@ export default function WelcomeScreen() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
-  const [languageStep, setLanguageStep] = useState<boolean | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const activeIndexRef = useRef(0);
   const isBusyRef = useRef(false);
   const pageX = useRef(new Animated.Value(0)).current;
-  const showLanguagePage = languageStep === true;
-  const totalPages = SLIDES.length + (showLanguagePage ? 1 : 0);
+  // The language step is the required first page of this route. It is always
+  // rendered first, so a reload or a stored preference can never drop a
+  // visitor past it.
+  const totalPages = SLIDES.length + 1;
   const totalPagesRef = useRef(totalPages);
   totalPagesRef.current = totalPages;
   const panResponder = useRef(
@@ -257,6 +256,9 @@ export default function WelcomeScreen() {
       onMoveShouldSetPanResponder: (_, g) =>
         Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy),
       onPanResponderRelease: (_, g) => {
+        // The language step cannot be swiped away from: only its Continue
+        // button moves the flow forward.
+        if (activeIndexRef.current === 0) return;
         if (g.dx < -SWIPE_THRESHOLD) goTo(activeIndexRef.current + 1);
         else if (g.dx > SWIPE_THRESHOLD) goTo(activeIndexRef.current - 1);
       },
@@ -266,34 +268,6 @@ export default function WelcomeScreen() {
   useEffect(() => {
     if (user) router.replace("/(tabs)/discover");
   }, [user]);
-
-  useEffect(() => {
-    let mounted = true;
-    // Browser storage can be unavailable or leave a promise pending in an
-    // embedded preview. Onboarding must never remain on its background-only
-    // loading state; fall back to the language picker after a short timeout.
-    Promise.race([
-      AsyncStorage.getItem(LANGUAGE_PREFERENCE_KEY),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200)),
-    ])
-      .then((stored) => {
-        if (mounted) setLanguageStep(!stored || stored === "none");
-      })
-      .catch(() => {
-        if (mounted) setLanguageStep(true);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  if (languageStep === null) {
-    return (
-      <View style={[s.root, { backgroundColor: colors.background }]}>
-        <OnboardingBackdrop />
-      </View>
-    );
-  }
 
   function goTo(nextIdx: number) {
     const current = activeIndexRef.current;
@@ -337,16 +311,14 @@ export default function WelcomeScreen() {
           { width: SW * totalPages, height: SH, transform: [{ translateX: pageX }] },
         ]}
       >
-        {showLanguagePage && (
-          <View style={{ width: SW, height: SH }}>
-            <LanguageSelectionStep onComplete={() => goNext(0)} />
-          </View>
-        )}
+        <View style={{ width: SW, height: SH }}>
+          <LanguageSelectionStep onComplete={() => goNext(0)} />
+        </View>
         {SLIDES.map((slide, index) => (
           <OnboardingPage
             key={index}
             slide={slide}
-            pageIndex={index + (showLanguagePage ? 1 : 0)}
+            pageIndex={index + 1}
             slideIndex={index}
             totalPages={totalPages}
             width={SW}
