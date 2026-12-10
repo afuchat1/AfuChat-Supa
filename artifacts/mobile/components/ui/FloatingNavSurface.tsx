@@ -101,6 +101,9 @@ type Props = {
   height?: number;
   bottomOffset?: number;
   sideInset?: number;
+  /** Overrides the default capsule radius (e.g. when the bar stacks rows). */
+  cornerRadius?: number;
+  contentStyle?: StyleProp<ViewStyle>;
   onLayout?: (event: LayoutChangeEvent) => void;
 };
 
@@ -109,6 +112,8 @@ export function FloatingNavSurface({
   height = 56,
   bottomOffset,
   sideInset = 20,
+  cornerRadius,
+  contentStyle,
   onLayout,
 }: Props) {
   const insets = useSafeAreaInsets();
@@ -121,8 +126,9 @@ export function FloatingNavSurface({
     >
       <FloatingGlassSurface
         style={{ height, width: "100%" }}
+        cornerRadius={cornerRadius}
         onLayout={onLayout}
-        contentStyle={styles.content}
+        contentStyle={[styles.content, contentStyle]}
       >
         {children}
       </FloatingGlassSurface>
@@ -176,6 +182,26 @@ export function FloatingNavIndicator({
 }
 
 export const floatingNavigationStyles = StyleSheet.create({
+  /**
+   * Column layout for a bar that stacks extra rows (the music player) above the
+   * tab row, so both live inside one glass card instead of two floating pills.
+   */
+  navStack: {
+    flex: 1,
+    width: "100%",
+    flexDirection: "column",
+    alignItems: "stretch",
+    paddingHorizontal: 0,
+    position: "relative",
+  },
+  navRow: {
+    flex: 1,
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 6,
+    position: "relative",
+  },
   activeHighlight: {
     position: "absolute",
     left: 6,

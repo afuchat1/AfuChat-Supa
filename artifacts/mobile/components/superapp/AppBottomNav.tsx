@@ -10,6 +10,7 @@ import {
   FloatingNavSurface,
   floatingNavigationStyles,
 } from "@/components/ui/FloatingNavSurface";
+import { MUSIC_BAR_ROW_HEIGHT, MusicBarRow, useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import type { FullAppId } from "@/lib/superapp/appRouteIds";
 
 export type AppNavItem = {
@@ -38,9 +39,19 @@ export default function AppBottomNav({ appId, items, activeKey }: Props) {
   );
   const selectedIndex = Math.max(0, activeIndex);
   const [barWidth, setBarWidth] = useState(0);
+  // The music player is a row of this same card, not a second floating pill.
+  const { activeMusic } = useGlobalMusicPlayer();
+  const musicRowH = activeMusic ? MUSIC_BAR_ROW_HEIGHT : 0;
 
   return (
-    <FloatingNavSurface onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}>
+    <FloatingNavSurface
+      height={56 + musicRowH}
+      cornerRadius={musicRowH > 0 ? 26 : undefined}
+      contentStyle={floatingNavigationStyles.navStack}
+      onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
+    >
+      <MusicBarRow />
+      <View style={floatingNavigationStyles.navRow}>
       <FloatingNavIndicator
         itemCount={items.length}
         selectedIndex={selectedIndex}
@@ -89,6 +100,7 @@ export default function AppBottomNav({ appId, items, activeKey }: Props) {
           </Pressable>
         );
       })}
+      </View>
     </FloatingNavSurface>
   );
 }

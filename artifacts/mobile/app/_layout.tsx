@@ -303,12 +303,11 @@ function GlobalBottomNav() {
 }
 
 // ─── Global music bar ─────────────────────────────────────────────────────────
-// The player docks at the bottom of the shell, flush against whatever bottom
-// chrome the page owns: stacked onto the floating tab pill on bottom-nav
-// routes, otherwise resting on the bottom safe area. Chat screens mount the
-// same bar above their composer, and AfuSearch mounts it under its search
-// field, so the shell never overlays those surfaces.
-const TAB_PILL_HEIGHT = 56;
+// The player is part of the bottom chrome, never a second floating card: the
+// floating tab pill and the mini-app nav render its row inside their own glass
+// card. Chat screens mount the same row above their composer, and AfuSearch
+// mounts it under its search field, so the shell never overlays those surfaces.
+// Only routes with no bottom bar at all get the standalone card.
 
 function GlobalMusicDock() {
   const { session, user } = useAuth();
@@ -318,11 +317,15 @@ function GlobalMusicDock() {
   const isDesktop = Platform.OS === "web" && width >= 980;
   const appId = /^\/app\/([^/?#]+)/.exec(pathname)?.[1];
   const appNavItems = appId ? getAppNav(appId as never) : null;
-  // Mini apps that define destinations render the same floating pill.
-  const appNavVisible = Array.isArray(appNavItems) && appNavItems.length > 1;
+  // Mini apps that define destinations render the same floating pill. AfuPay
+  // hides its pill, so the player falls back to the standalone card there.
+  const appNavVisible =
+    Array.isArray(appNavItems) && appNavItems.length > 1 && appId !== "afupay";
   const navVisible =
     Boolean(session || user) && !isDesktop &&
-    (BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname)) || appNavVisible);
+    (BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname)) ||
+      appNavVisible ||
+      pathname.startsWith("/file-manager"));
 
   // The chat composer renders the bar inside its own input container, AfuSearch
   // renders it under its search field, and full-screen surfaces (video feed,
@@ -333,13 +336,11 @@ function GlobalMusicDock() {
     pathname.startsWith("/app/afusearch");
   if (ownsMusicBar) return null;
 
-  // Flush against the pill when it is on screen, otherwise flush against the
-  // bottom safe area, so the bar reads as part of the page's bottom chrome.
-  const bottomOffset = navVisible
-    ? Math.max(insets.bottom, 8) + 6 + TAB_PILL_HEIGHT
-    : Math.max(insets.bottom, 8);
+  // The floating pill owns the player row on routes that show it, so the shell
+  // only docks a standalone card where the page has no bottom bar.
+  if (navVisible) return null;
 
-  return <GlobalMusicBar bottomOffset={bottomOffset} />;
+  return <GlobalMusicBar bottomOffset={Math.max(insets.bottom, 8)} />;
 }
 
 function ThemedStatusBar() {

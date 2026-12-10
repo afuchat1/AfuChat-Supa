@@ -403,32 +403,38 @@ function LoadedMusicEngine({
   return null;
 }
 
+/** Height of the player row when it is stacked into a host bar. */
+export const MUSIC_BAR_ROW_HEIGHT = 52;
+
 /**
- * Compact music bar drawn as a floating glass card, so it can dock above the
- * app's bottom navigation, above a screen's own input bar, or at the bottom
- * edge of a screen that has neither.
+ * The player row on its own, without a surface: the host bar (the floating tab
+ * pill, a mini-app nav or the standalone card) owns the glass, so the player
+ * reads as part of that bar instead of a second floating card above it.
+ * Its progress line doubles as the divider between the player and the bar.
  */
-function MusicBarCard({ music, style }: { music: ActiveMusic; style?: StyleProp<ViewStyle> }) {
+export function MusicBarRow({ style }: { style?: StyleProp<ViewStyle> }) {
+  const { activeMusic, expandPlayer, stopMusic } = useGlobalMusicPlayer();
   const { colors, accent } = useTheme();
   const { playback, togglePlayback } = useMusicPlayback();
-  const { expandPlayer, stopMusic } = useGlobalMusicPlayer();
+
+  if (!activeMusic) return null;
   const progress = playback.duration > 0 ? Math.min(1, playback.position / playback.duration) : 0;
 
   return (
-    <FloatingGlassSurface cornerRadius={16} style={[styles.musicBar, style]} contentStyle={styles.musicBarContent}>
+    <View style={[styles.musicBarRow, style]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Open music player for ${music.track.title}`}
+        accessibilityLabel={`Open music player for ${activeMusic.track.title}`}
         onPress={expandPlayer}
         style={({ pressed }) => [styles.musicBarMain, pressed && styles.musicBarPressed]}
       >
-        <MusicCover track={music.track} size={32} radius={8} />
+        <MusicCover track={activeMusic.track} size={32} radius={8} />
         <View style={styles.musicBarLabels}>
           <Text numberOfLines={1} style={[styles.musicBarTitle, { color: colors.text }]}>
-            {music.track.title}
+            {activeMusic.track.title}
           </Text>
           <Text numberOfLines={1} style={[styles.musicBarArtist, { color: colors.textMuted }]}>
-            {music.track.artist}
+            {activeMusic.track.artist}
           </Text>
         </View>
       </Pressable>
@@ -457,10 +463,27 @@ function MusicBarCard({ music, style }: { music: ActiveMusic; style?: StyleProp<
       >
         <Ionicons name="close" size={17} color={colors.textMuted} />
       </Pressable>
-      {/* Real playback progress, drawn on the card's own bottom edge. */}
+      {/* Real playback progress, drawn on the row's own bottom edge. */}
       <View pointerEvents="none" style={[styles.musicBarProgressTrack, { backgroundColor: colors.border }]}>
         <View style={[styles.musicBarProgressFill, { width: `${progress * 100}%`, backgroundColor: accent }]} />
       </View>
+    </View>
+  );
+}
+
+/**
+ * Standalone glass card around the player row, for screens whose bottom chrome
+ * the row cannot be stacked into (chat composer, search field) and for routes
+ * that have no bottom bar at all.
+ */
+function MusicBarCard({ style }: { style?: StyleProp<ViewStyle> }) {
+  const { activeMusic } = useGlobalMusicPlayer();
+
+  if (!activeMusic) return null;
+
+  return (
+    <FloatingGlassSurface cornerRadius={18} style={[styles.musicBar, style]} contentStyle={styles.musicBarContent}>
+      <MusicBarRow />
     </FloatingGlassSurface>
   );
 }
@@ -470,11 +493,7 @@ function MusicBarCard({ music, style }: { music: ActiveMusic; style?: StyleProp<
  * composer). Mount it inside that bar's container so it rides above the input.
  */
 export function MusicMiniBar({ style }: { style?: StyleProp<ViewStyle> }) {
-  const { activeMusic } = useGlobalMusicPlayer();
-
-  if (!activeMusic) return null;
-
-  return <MusicBarCard music={activeMusic} style={style} />;
+  return <MusicBarCard style={style} />;
 }
 
 /**
@@ -483,13 +502,9 @@ export function MusicMiniBar({ style }: { style?: StyleProp<ViewStyle> }) {
  * otherwise just above the bottom safe-area inset.
  */
 export function GlobalMusicBar({ bottomOffset }: { bottomOffset: number }) {
-  const { activeMusic } = useGlobalMusicPlayer();
-
-  if (!activeMusic) return null;
-
   return (
     <View pointerEvents="box-none" style={[styles.musicDock, { bottom: bottomOffset }]}>
-      <MusicBarCard music={activeMusic} />
+      <MusicBarCard />
     </View>
   );
 }
@@ -779,14 +794,16 @@ const styles = StyleSheet.create({
     right: 20,
     zIndex: 105,
   },
-  musicBar: { width: "100%", height: 54 },
-  musicBarContent: {
-    flex: 1,
+  musicBar: { width: "100%", height: MUSIC_BAR_ROW_HEIGHT },
+  musicBarContent: { flex: 1, width: "100%" },
+  musicBarRow: {
     width: "100%",
+    height: MUSIC_BAR_ROW_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
+    position: "relative",
   },
   musicBarPressed: { opacity: 0.7 },
   musicBarMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 9 },

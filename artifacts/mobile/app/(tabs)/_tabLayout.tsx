@@ -30,6 +30,7 @@ import {
   FloatingNavSurface,
   floatingNavigationStyles,
 } from "@/components/ui/FloatingNavSurface";
+import { MUSIC_BAR_ROW_HEIGHT, MusicBarRow, useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 
 // Visible bottom bar tabs — Chat · Feed · Shorts · Apps · Me
 const BOTTOM_TABS = [
@@ -197,6 +198,10 @@ export function CompactTabBar({
   const ACTIVE_ICON    = colors.navigationActive;
   const PILL_BOTTOM    = Math.max(insets.bottom, 8) + 6;
   const PILL_H         = 56;
+  // The music player is a row of this same card, not a second floating pill.
+  const { activeMusic } = useGlobalMusicPlayer();
+  const musicRowH      = activeMusic ? MUSIC_BAR_ROW_HEIGHT : 0;
+  const BAR_TOP        = PILL_BOTTOM + PILL_H + musicRowH;
 
   function handleTabPress(route: string) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -214,8 +219,13 @@ export function CompactTabBar({
       {/* ── Pill bar ──────────────────────────────────────────────────── */}
       <FloatingNavSurface
         bottomOffset={PILL_BOTTOM}
+        height={PILL_H + musicRowH}
+        cornerRadius={musicRowH > 0 ? 26 : undefined}
+        contentStyle={floatingNavigationStyles.navStack}
         onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
       >
+        <MusicBarRow />
+        <View style={floatingNavigationStyles.navRow}>
         <FloatingNavIndicator
           itemCount={BOTTOM_TABS.length}
           selectedIndex={activeIndex}
@@ -269,6 +279,7 @@ export function CompactTabBar({
             </TouchableOpacity>
           );
         })}
+        </View>
       </FloatingNavSurface>
 
       {/* Create FAB and its expanded action FABs */}
@@ -281,7 +292,7 @@ export function CompactTabBar({
               style={[
                 pill.actionFab,
                 {
-                  bottom: PILL_BOTTOM + PILL_H + 72 + (CREATE_OPTIONS.length - index - 1) * 58,
+                  bottom: BAR_TOP + 72 + (CREATE_OPTIONS.length - index - 1) * 58,
                   right: 28,
                 },
               ]}
@@ -318,7 +329,7 @@ export function CompactTabBar({
             style={[
               pill.fab,
               {
-                bottom: PILL_BOTTOM + PILL_H + 12,
+                bottom: BAR_TOP + 12,
                 right: 24,
                   backgroundColor: accentColor,
                 transform: [{ scale: createFabScale }],
@@ -346,7 +357,7 @@ export function CompactTabBar({
           style={[
             pill.fab,
             {
-              bottom: PILL_BOTTOM + PILL_H + 12,
+              bottom: BAR_TOP + 12,
               right: 24,
               backgroundColor: accentColor,
               transform: [{ scale: composeFabScale }],
