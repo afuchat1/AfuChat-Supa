@@ -67,7 +67,7 @@ import { getPersonalizedTags } from "@/lib/personalization";
 import Colors from "@/constants/colors";
 import { searchMusicTracksByIds, getMusicPlaybackUri, listMusicTracks } from "@/lib/afuMusic";
 import type { AfuMusicTrack } from "@/modules/afumusic";
-import { useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
+import { MusicMiniBar, useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import { getFootballData } from "@/lib/afuFootball";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -2971,6 +2971,9 @@ export function SearchScreen({
               </TouchableOpacity>
             </View>
 
+            {/* No bottom nav here, so the player attaches to the search field. */}
+            <MusicMiniBar style={{ marginTop: 10 }} />
+
             <View style={{ flexDirection: "row", gap: 8, paddingTop: 12, paddingBottom: 8 }}>
               {([
                 { id: "all", label: "All", icon: "apps-outline" },
@@ -3450,6 +3453,8 @@ export function SearchScreen({
             </TouchableOpacity>
           </AfuInputSurface>
         )}
+        {/* AfuSearch has no bottom nav: the player rides under its search bar. */}
+        {isAfuSearch && <MusicMiniBar style={{ marginTop: 10 }} />}
         {!!lensError && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 4, paddingTop: 6 }}>
             <Ionicons name="alert-circle-outline" size={15} color={RED} />

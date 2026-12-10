@@ -303,9 +303,11 @@ function GlobalBottomNav() {
 }
 
 // ─── Global music bar ─────────────────────────────────────────────────────────
-// The player docks at the bottom of the shell: directly above the floating tab
-// pill on bottom-nav routes, otherwise just above the bottom safe area. Chat
-// screens mount the same bar above their own composer instead.
+// The player docks at the bottom of the shell, flush against whatever bottom
+// chrome the page owns: stacked onto the floating tab pill on bottom-nav
+// routes, otherwise resting on the bottom safe area. Chat screens mount the
+// same bar above their composer, and AfuSearch mounts it under its search
+// field, so the shell never overlays those surfaces.
 const TAB_PILL_HEIGHT = 56;
 
 function GlobalMusicDock() {
@@ -322,16 +324,20 @@ function GlobalMusicDock() {
     Boolean(session || user) && !isDesktop &&
     (BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname)) || appNavVisible);
 
-  // The chat composer renders the bar inside its own input container, and
-  // full-screen surfaces (video feed, story viewer/camera, calls) own the
-  // whole screen, so the shell never overlays them.
-  if (["/chat/", "/video/", "/stories/", "/call/"].some((prefix) => pathname.startsWith(prefix))) {
-    return null;
-  }
+  // The chat composer renders the bar inside its own input container, AfuSearch
+  // renders it under its search field, and full-screen surfaces (video feed,
+  // story viewer/camera, calls) own the whole screen, so the shell never
+  // overlays them.
+  const ownsMusicBar =
+    ["/chat/", "/video/", "/stories/", "/call/"].some((prefix) => pathname.startsWith(prefix)) ||
+    pathname.startsWith("/app/afusearch");
+  if (ownsMusicBar) return null;
 
+  // Flush against the pill when it is on screen, otherwise flush against the
+  // bottom safe area, so the bar reads as part of the page's bottom chrome.
   const bottomOffset = navVisible
-    ? Math.max(insets.bottom, 8) + 6 + TAB_PILL_HEIGHT + 8
-    : Math.max(insets.bottom, 8) + 8;
+    ? Math.max(insets.bottom, 8) + 6 + TAB_PILL_HEIGHT
+    : Math.max(insets.bottom, 8);
 
   return <GlobalMusicBar bottomOffset={bottomOffset} />;
 }
