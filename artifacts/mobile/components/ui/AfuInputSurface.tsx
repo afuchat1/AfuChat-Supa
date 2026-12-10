@@ -1,16 +1,23 @@
 import React from "react";
 import {
   StyleSheet,
+  View,
   type StyleProp,
   type ViewProps,
   type ViewStyle,
 } from "react-native";
 import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
+import { MusicBarRow, useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 
 type AfuInputSurfaceProps = ViewProps & {
   variant?: "navigation" | "input";
   cornerRadius?: number;
   contentStyle?: StyleProp<ViewStyle>;
+  /**
+   * Stack the global music player row inside this same card, under the input
+   * row, so the input and the player read as one bar instead of two.
+   */
+  attachMusic?: boolean;
 };
 
 const OUTER_STYLE_KEYS = new Set([
@@ -73,25 +80,48 @@ export function AfuInputSurface({
   variant = "input",
   cornerRadius,
   contentStyle,
+  attachMusic = false,
   ...viewProps
 }: AfuInputSurfaceProps) {
   const { outer, content } = splitSurfaceStyle(style);
+  const { activeMusic } = useGlobalMusicPlayer();
+  // Stacked only while a track is playing, so the bar keeps its normal shape
+  // when there is no player to show.
+  const stacked = attachMusic && !!activeMusic;
+  // A stacked row grows the card, so a fixed height becomes a minimum.
+  const sizedOuter: ViewStyle =
+    stacked && outer.height !== undefined
+      ? { ...outer, height: undefined, minHeight: Math.max(44, Number(outer.height) || 44) }
+      : outer;
   const minHeight =
-    typeof outer.minHeight === "number"
-      ? Math.max(44, outer.minHeight)
-      : outer.minHeight ?? 44;
+    typeof sizedOuter.minHeight === "number"
+      ? Math.max(44, sizedOuter.minHeight)
+      : sizedOuter.minHeight ?? 44;
+  // Capsule radii only make sense for a single row.
+  const resolvedRadius = stacked
+    ? cornerRadius !== undefined && cornerRadius <= 32
+      ? cornerRadius
+      : 26
+    : cornerRadius;
 
   return (
     <FloatingGlassSurface
       {...viewProps}
-      fill={outer.height !== undefined}
+      fill={sizedOuter.height !== undefined}
       variant={variant}
-      cornerRadius={cornerRadius}
-      style={[styles.surface, outer, { minHeight }]}
-      contentStyle={[styles.content, content, contentStyle]}
+      cornerRadius={resolvedRadius}
+      style={[styles.surface, sizedOuter, { minHeight }]}
+      contentStyle={stacked ? styles.stack : [styles.content, content, contentStyle]}
       onLayout={onLayout}
     >
-      {children}
+      {stacked ? (
+        <>
+          <View style={[styles.content, content, contentStyle]}>{children}</View>
+          <MusicBarRow />
+        </>
+      ) : (
+        children
+      )}
     </FloatingGlassSurface>
   );
 }
@@ -109,5 +139,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 2,
     gap: 8,
+  },
+  /** Column layout for a card that stacks the input row and the player row. */
+  stack: {
+    width: "100%",
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: 0,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
   },
 });

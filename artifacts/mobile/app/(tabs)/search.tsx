@@ -67,7 +67,7 @@ import { getPersonalizedTags } from "@/lib/personalization";
 import Colors from "@/constants/colors";
 import { searchMusicTracksByIds, getMusicPlaybackUri, listMusicTracks } from "@/lib/afuMusic";
 import type { AfuMusicTrack } from "@/modules/afumusic";
-import { MusicMiniBar, useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
+import { MusicBarRow, useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import { getFootballData } from "@/lib/afuFootball";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -457,7 +457,7 @@ export function SearchScreen({
   initialTab?: SearchTab;
   hasAppBottomNav?: boolean;
 } = {}) {
-  const { playMusic } = useGlobalMusicPlayer();
+  const { playMusic, activeMusic } = useGlobalMusicPlayer();
   const { user } = useAuth();
   const { colors: themeColors, isDark: themeIsDark } = useTheme();
   // Shadow the module-level BRAND constant so every reference inside this
@@ -2948,31 +2948,32 @@ export function SearchScreen({
               <Text style={{ color: colors.text, fontSize: 32, fontFamily: "Inter_700Bold", letterSpacing: -1.2 }}>AfuSearch</Text>
             </View>
 
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-              <TouchableOpacity
-                testID="afusearch-home-search"
-                onPress={openSearchOverlay}
-                activeOpacity={0.78}
-                accessibilityRole="button"
-                accessibilityLabel="Open AfuSearch"
-                style={[ss.searchBar, { flex: 1, height: 54, marginBottom: 0, paddingHorizontal: 17, backgroundColor: colors.inputBg, borderColor: colors.border, borderWidth: 0 }]}
-              >
-                <Ionicons name="search" size={20} color={colors.textMuted} />
-                <Text style={{ flex: 1, color: colors.textMuted, fontSize: 16, fontFamily: "Inter_400Regular" }}>Search AfuChat</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={openLens}
-                activeOpacity={0.75}
-                accessibilityRole="button"
-                accessibilityLabel="Search with an image"
-                style={{ width: 50, height: 50, alignItems: "center", justifyContent: "center", borderRadius: 25, backgroundColor: colors.surface }}
-              >
-                {lensLoading ? <ActivityIndicator size="small" color={BRAND} /> : <Ionicons name="scan" size={22} color={BRAND} />}
-              </TouchableOpacity>
+            {/* One bar: the search field and the player row share this card. */}
+            <View style={[ss.searchBarStack, { backgroundColor: colors.inputBg, borderWidth: 0, borderRadius: activeMusic ? 26 : 999 }]}>
+              <View style={[ss.searchBarRow, { height: 54 }]}>
+                <TouchableOpacity
+                  testID="afusearch-home-search"
+                  onPress={openSearchOverlay}
+                  activeOpacity={0.78}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open AfuSearch"
+                  style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 9 }}
+                >
+                  <Ionicons name="search" size={20} color={colors.textMuted} />
+                  <Text style={{ flex: 1, color: colors.textMuted, fontSize: 16, fontFamily: "Inter_400Regular" }}>Search AfuChat</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={openLens}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Search with an image"
+                  style={{ width: 50, height: 50, alignItems: "center", justifyContent: "center", borderRadius: 25, backgroundColor: colors.surface }}
+                >
+                  {lensLoading ? <ActivityIndicator size="small" color={BRAND} /> : <Ionicons name="scan" size={22} color={BRAND} />}
+                </TouchableOpacity>
+              </View>
+              <MusicBarRow />
             </View>
-
-            {/* No bottom nav here, so the player attaches to the search field. */}
-            <MusicMiniBar style={{ marginTop: 10 }} />
 
             <View style={{ flexDirection: "row", gap: 8, paddingTop: 12, paddingBottom: 8 }}>
               {([
@@ -3390,32 +3391,36 @@ export function SearchScreen({
 
         {/* Search bar */}
         {isAfuSearch ? (
-          <View style={[ss.searchBar, { backgroundColor: colors.inputBg, borderColor: query.length > 0 ? BRAND + "66" : colors.border, borderWidth: 0 }]}>
-            <TouchableOpacity
-              onPress={openSearchOverlay}
-              style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 9 }}
-              accessibilityRole="button"
-              accessibilityLabel="Edit AfuSearch query"
-            >
-              <Ionicons name="search" size={17} color={query.length > 0 ? BRAND : colors.textMuted} />
-              <Text style={{ flex: 1, color: query ? colors.text : colors.textMuted, fontSize: 15 }} numberOfLines={1}>
-                {query || "Search AfuChat"}
-              </Text>
-            </TouchableOpacity>
-            {query.length > 0 && <TouchableOpacity onPress={clearSearch} hitSlop={8}><Ionicons name="close-circle" size={17} color={colors.textMuted} /></TouchableOpacity>}
-            <TouchableOpacity
-              onPress={openLens}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Search AfuChat with an image"
-              hitSlop={8}
-              style={[ss.lensInlineButton, { backgroundColor: colors.text + "18" }]}
-            >
-              {lensLoading ? <ActivityIndicator size="small" color={colors.text} /> : <Ionicons name="scan" size={22} color={colors.text} />}
-            </TouchableOpacity>
+          <View style={[ss.searchBarStack, { backgroundColor: colors.inputBg, borderColor: query.length > 0 ? BRAND + "66" : colors.border, borderWidth: 0, borderRadius: activeMusic ? 26 : 999 }]}>
+            <View style={ss.searchBarRow}>
+              <TouchableOpacity
+                onPress={openSearchOverlay}
+                style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 9 }}
+                accessibilityRole="button"
+                accessibilityLabel="Edit AfuSearch query"
+              >
+                <Ionicons name="search" size={17} color={query.length > 0 ? BRAND : colors.textMuted} />
+                <Text style={{ flex: 1, color: query ? colors.text : colors.textMuted, fontSize: 15 }} numberOfLines={1}>
+                  {query || "Search AfuChat"}
+                </Text>
+              </TouchableOpacity>
+              {query.length > 0 && <TouchableOpacity onPress={clearSearch} hitSlop={8}><Ionicons name="close-circle" size={17} color={colors.textMuted} /></TouchableOpacity>}
+              <TouchableOpacity
+                onPress={openLens}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Search AfuChat with an image"
+                hitSlop={8}
+                style={[ss.lensInlineButton, { backgroundColor: colors.text + "18" }]}
+              >
+                {lensLoading ? <ActivityIndicator size="small" color={colors.text} /> : <Ionicons name="scan" size={22} color={colors.text} />}
+              </TouchableOpacity>
+            </View>
+            {/* One bar: the player row rides inside this same search card. */}
+            <MusicBarRow />
           </View>
         ) : (
-          <AfuInputSurface style={ss.searchBar}>
+          <AfuInputSurface style={ss.searchBar} attachMusic>
             <TouchableOpacity
               onPress={onSubmit}
               accessibilityRole="button"
@@ -3453,8 +3458,6 @@ export function SearchScreen({
             </TouchableOpacity>
           </AfuInputSurface>
         )}
-        {/* AfuSearch has no bottom nav: the player rides under its search bar. */}
-        {isAfuSearch && <MusicMiniBar style={{ marginTop: 10 }} />}
         {!!lensError && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 4, paddingTop: 6 }}>
             <Ionicons name="alert-circle-outline" size={15} color={RED} />
@@ -3614,6 +3617,22 @@ const ss = StyleSheet.create({
       web: { boxShadow: "0 4px 20px rgba(0,0,0,0.13)" } as any,
       default: { shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.13, shadowRadius: 12, elevation: 8 },
     }),
+  },
+  /** Search card that also holds the player row, so both read as one bar. */
+  searchBarStack: {
+    overflow: "hidden",
+    marginBottom: 2,
+    ...Platform.select({
+      web: { boxShadow: "0 4px 20px rgba(0,0,0,0.13)" } as any,
+      default: { shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.13, shadowRadius: 12, elevation: 8 },
+    }),
+  },
+  searchBarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 13,
+    height: 44,
+    gap: 9,
   },
   searchInput: {
     flex: 1,

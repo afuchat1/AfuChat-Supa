@@ -489,14 +489,6 @@ function MusicBarCard({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 /**
- * Inline music bar for screens that own a fixed bottom input bar (the chat
- * composer). Mount it inside that bar's container so it rides above the input.
- */
-export function MusicMiniBar({ style }: { style?: StyleProp<ViewStyle> }) {
-  return <MusicBarCard style={style} />;
-}
-
-/**
  * Music bar docked at the bottom of the app shell. `bottomOffset` comes from the
  * layout: just above the floating tab pill when that nav is on screen,
  * otherwise just above the bottom safe-area inset.
