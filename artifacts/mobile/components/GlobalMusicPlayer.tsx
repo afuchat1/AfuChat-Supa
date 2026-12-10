@@ -34,6 +34,9 @@ const AFUMUSIC_LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
   showSeekForward: true,
 } as const;
+// Source id for this player's own audio-focus claims, so its subscription can
+// ignore them while every other audio surface stops.
+const MUSIC_FOCUS_SOURCE = "afumusic";
 
 type ActiveMusic = {
   track: AfuMusicTrack;
@@ -262,6 +265,7 @@ function LoadedMusicEngine({
             durationRef.current = Number.isFinite(webAudio.duration) ? webAudio.duration * 1000 : 0;
             patch({ ready: true, duration: durationRef.current });
             if (focusBlockedRef.current) return;
+            audioFocus.claim(MUSIC_FOCUS_SOURCE);
             void webAudio.play().catch(() => patch({ playing: false }));
           };
           webAudio.ontimeupdate = () => {
@@ -307,6 +311,7 @@ function LoadedMusicEngine({
           patch({ playing: false });
           return;
         }
+        audioFocus.claim(MUSIC_FOCUS_SOURCE);
         audioPlayer.play();
         audioPlayer.setActiveForLockScreen(
           true,
@@ -332,7 +337,9 @@ function LoadedMusicEngine({
         });
 
     void load();
-    const unsubscribeFocus = audioFocus.subscribe(() => {
+    const unsubscribeFocus = audioFocus.subscribe((source) => {
+      // Ignore the claim this player itself made when it started or resumed.
+      if (source === MUSIC_FOCUS_SOURCE) return;
       focusBlockedRef.current = true;
       webAudioRef.current?.pause();
       if (Platform.OS !== "web") audioPlayer.pause();
@@ -378,6 +385,7 @@ function LoadedMusicEngine({
         if (audio.ended || (audio.duration > 0 && audio.currentTime >= audio.duration)) audio.currentTime = 0;
         if (audio.paused) {
           focusBlockedRef.current = false;
+          audioFocus.claim(MUSIC_FOCUS_SOURCE);
           await audio.play();
         } else audio.pause();
         return;
@@ -389,6 +397,7 @@ function LoadedMusicEngine({
       if (playingRef.current) audioPlayer.pause();
       else {
         focusBlockedRef.current = false;
+        audioFocus.claim(MUSIC_FOCUS_SOURCE);
         audioPlayer.play();
       }
     } catch {

@@ -55,6 +55,10 @@ begin
     raise exception 'track_not_available';
   end if;
 
+  -- Serialize the dedup check per listener and track: without the lock two
+  -- concurrent calls could both miss the window and count the same listen twice.
+  perform pg_advisory_xact_lock(hashtextextended(p_track_id::text || ':' || v_user::text, 0));
+
   -- A counted play needs one minute of distance from the same listener's last
   -- play of the same track. Seeking or re-opening the player cannot inflate
   -- the counter, while a genuine repeat listen still counts.
