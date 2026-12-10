@@ -26,6 +26,7 @@ import { handleIncomingUrl } from "@/lib/deepLinkHandler";
 import { verifyDeepLinks } from "@/lib/deepLinkVerifier";
 import { incomingLinkEventKey, RecentEventGate } from "@/lib/navigationDedupe";
 import { updateCurrentRoute } from "@/lib/navigationGuard";
+import { BASE44_PREVIEW_MODE } from "@/lib/env";
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -650,7 +651,13 @@ function isDesktopOrTabletWebClient(): boolean {
 export default function RootLayout() {
   const { width: viewportWidth } = useWindowDimensions();
   const rootNavigationState = useRootNavigationState();
-  const desktopBlocked = Platform.OS === "web" && (viewportWidth >= 768 || isDesktopOrTabletWebClient());
+  // Preview-only bypass: the Base44 sandbox browser reports a desktop user
+  // agent, so the mobile gate would hide the whole app there. Never active
+  // outside the sandbox (EXPO_PUBLIC_BASE44_PREVIEW_MODE is unset in builds).
+  const desktopBlocked =
+    Platform.OS === "web" &&
+    !BASE44_PREVIEW_MODE &&
+    (viewportWidth >= 768 || isDesktopOrTabletWebClient());
   // Register the same bundled font family globally, but never make route
   // visibility depend on font loading. Until Inter is ready, every route uses
   // the platform sans-serif fallback; once ready, all routes switch together.

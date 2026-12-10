@@ -329,6 +329,7 @@ type Message = {
   attachment_name?: string | null;
   attachment_mime_type?: string | null;
   attachment_size?: number | null;
+  music_track_id?: string | null;
   edited_at?: string | null;
   _pending?: boolean;
   _uploadProgress?: number | null;

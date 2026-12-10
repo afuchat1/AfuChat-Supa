@@ -22,6 +22,14 @@ export const APP_ENVIRONMENT: "development" | "preview" | "production" =
         ? "development"
         : "production";
 
+/**
+ * Base44 preview sandbox flag. The sandbox dev server exports this as
+ * EXPO_PUBLIC_BASE44_PREVIEW_MODE=1; it is never set in production builds, so
+ * the app keeps its mobile-only web gate everywhere else.
+ */
+export const BASE44_PREVIEW_MODE: boolean =
+  (process.env.EXPO_PUBLIC_BASE44_PREVIEW_MODE ?? "").trim() === "1";
+
 export const SUPABASE_URL: string =
   (process.env.EXPO_PUBLIC_SUPABASE_URL ?? "").trim() ||
   "https://rhnsjqqtdzlkvqazfcbg.supabase.co";

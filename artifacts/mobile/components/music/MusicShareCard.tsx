@@ -112,8 +112,8 @@ export function MusicShareCard({ trackId, track: provided, label, compact = fals
   const background = tone === "outgoing"
     ? "rgba(255,255,255,0.16)"
     : tone === "incoming"
-      ? colors.backgroundTertiary ?? colors.surface
-      : colors.inputBg ?? colors.surface;
+      ? colors.backgroundTertiary
+      : colors.inputBg;
 
   if (!trackId && !provided) return null;
 
