@@ -20,12 +20,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { showAlert } from "@/lib/alert";
 import { safeRouter } from "@/lib/navUtils";
 import { prepareMediaForUpload } from "@/lib/mediaUpload";
+import { extractEmbeddedArtwork } from "@/lib/musicArtwork";
 import type { MusicTrackInput } from "@/lib/afuMusic";
 import { useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import { useTheme } from "@/hooks/useTheme";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 
 type MusicSection = "discover" | "library" | "offline" | "studio";
+
+type CoverFile = {
+  uri: string;
+  fileName?: string | null;
+  mimeType?: string | null;
+  fileSize?: number;
+};
 
 export type AfuMusicTrack = {
   id: string;
@@ -311,7 +319,8 @@ export default function AfuMusicApp({
   const [uploadMode, setUploadMode] = useState<"free" | "paid">("free");
   const [uploadPrice, setUploadPrice] = useState("20");
   const [uploadFile, setUploadFile] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
-  const [coverFile, setCoverFile] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [coverFile, setCoverFile] = useState<CoverFile | null>(null);
+  const [coverAutoFilled, setCoverAutoFilled] = useState(false);
   const searchRequestRef = useRef(0);
 
   const loadTracks = useCallback(async () => {
@@ -573,6 +582,7 @@ export default function AfuMusicApp({
     setUploadPrice("20");
     setUploadFile(null);
     setCoverFile(null);
+    setCoverAutoFilled(false);
   }, []);
 
   const openCreateUpload = useCallback(() => {
@@ -583,6 +593,7 @@ export default function AfuMusicApp({
     setUploadPrice("20");
     setUploadFile(null);
     setCoverFile(null);
+    setCoverAutoFilled(false);
     setUploadOpen(true);
   }, []);
 
@@ -594,6 +605,7 @@ export default function AfuMusicApp({
     setUploadPrice(String(track.price || 20));
     setUploadFile(null);
     setCoverFile(null);
+    setCoverAutoFilled(false);
     setUploadOpen(true);
   }, []);
 
@@ -609,10 +621,23 @@ export default function AfuMusicApp({
       setUploadFile(file);
       const titleFromFile = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
       if (!editingTrack || !uploadTitle.trim()) setUploadTitle(titleFromFile || file.name);
+
+      // Reuse the artwork already embedded in the audio file.
+      if (!coverFile && !editingTrack?.coverUrl) {
+        const artwork = await extractEmbeddedArtwork({
+          uri: file.uri,
+          fileSize: file.size,
+          file: (file as { file?: unknown }).file,
+        });
+        if (artwork) {
+          setCoverFile(artwork);
+          setCoverAutoFilled(true);
+        }
+      }
     } catch (error) {
       showAlert("Could not choose audio", error);
     }
-  }, [editingTrack, uploadTitle]);
+  }, [coverFile, editingTrack, uploadTitle]);
 
   const pickCover = useCallback(async () => {
     try {
@@ -622,7 +647,10 @@ export default function AfuMusicApp({
         aspect: [1, 1],
         quality: 0.85,
       });
-      if (!result.canceled) setCoverFile(result.assets[0]);
+      if (!result.canceled) {
+        setCoverFile(result.assets[0]);
+        setCoverAutoFilled(false);
+      }
     } catch (error) {
       showAlert("Could not choose cover art", error);
     }
@@ -944,9 +972,11 @@ export default function AfuMusicApp({
               </View>
               <View style={styles.filePickerCopy}>
                 <Text style={[styles.filePickerTitle, { color: colors.text }]} numberOfLines={1}>
-                  {coverFile?.fileName || (editingTrack?.coverUrl ? "Current cover art" : "Add cover art")}
+                  {coverAutoFilled ? "Cover art" : coverFile?.fileName || (editingTrack?.coverUrl ? "Current cover art" : "Add cover art")}
                 </Text>
-                <Text style={[styles.filePickerSub, { color: colors.textMuted }]}>Optional · square JPEG, PNG or WebP</Text>
+                <Text style={[styles.filePickerSub, { color: colors.textMuted }]}>
+                  {coverAutoFilled ? "Artwork found in your audio · tap to change" : "Optional · square JPEG, PNG or WebP"}
+                </Text>
               </View>
               <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
             </Pressable>

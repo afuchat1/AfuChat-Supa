@@ -51,6 +51,7 @@ import { ChatRowSkeleton } from "@/components/ui/Skeleton";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import OfflineBanner from "@/components/ui/OfflineBanner";
 import { HomeBanner } from "@/components/ui/HomeBanner";
+import { MusicMiniBar } from "@/components/GlobalMusicPlayer";
 import { beginDataSync, isOnline, onConnectivityChange, getCachedUserId } from "@/lib/offlineStore";
 import {
   getLocalConversations,
@@ -1871,6 +1872,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       </View>
       )}
       <OfflineBanner />
+      {!selectMode && <MusicMiniBar />}
 
       {!panelMode && !selectMode && <HomeBanner />}
 

@@ -2070,8 +2070,12 @@ export function SearchScreen({
           <Text style={{ color: colors.textSecondary, fontSize: 12 }} numberOfLines={1}>{track.artist} · {track.genre}</Text>
           <Text style={{ color: BRAND, fontFamily: "Inter_600SemiBold", fontSize: 11 }}>{action}</Text>
         </View>
-        <View style={{ width: 58, height: 58, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: track.coverColor || "#19172F" }}>
-          <Ionicons name="musical-notes" size={22} color={track.accentColor || BRAND} />
+        <View style={{ width: 58, height: 58, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: track.coverColor || "#19172F", overflow: "hidden" }}>
+          {track.coverUrl ? (
+            <ExpoImage source={{ uri: track.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          ) : (
+            <Ionicons name="musical-notes" size={22} color={track.accentColor || BRAND} />
+          )}
         </View>
       </TouchableOpacity>
     );
@@ -2816,7 +2820,11 @@ export function SearchScreen({
                   style={[ss.musicResultRow, { borderBottomColor: colors.border, borderBottomWidth: isAfuSearch ? 0 : StyleSheet.hairlineWidth }]}
                 >
                   <View style={[ss.musicResultArt, { backgroundColor: track.coverColor || "#19172F" }]}>
-                    <Ionicons name="musical-notes" size={19} color={track.accentColor || BRAND} />
+                    {track.coverUrl ? (
+                      <ExpoImage source={{ uri: track.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                    ) : (
+                      <Ionicons name="musical-notes" size={19} color={track.accentColor || BRAND} />
+                    )}
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text numberOfLines={1} style={{ color: colors.text, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{track.title}</Text>
@@ -3578,7 +3586,7 @@ export default function SearchRoute() {
 
 const ss = StyleSheet.create({
   musicResultRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  musicResultArt: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
+  musicResultArt: { width: 42, height: 42, borderRadius: 8, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   root: { flex: 1 },
 
   header: {

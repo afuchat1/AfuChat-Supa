@@ -1812,7 +1812,7 @@ function EditPhase({
                   const needsPurchase = track.price > 0 && !track.isOwned;
                   const busy = purchasingTrackId === track.id;
                   return <TouchableOpacity key={track.id} disabled={!!purchasingTrackId} onPress={() => chooseMusic(track)} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingVertical: 13, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#2a2a2a" }}>
-                    <View style={{ width: 42, height: 42, backgroundColor: track.coverColor || "#292343", alignItems: "center", justifyContent: "center" }}><Ionicons name="musical-notes" size={18} color={track.accentColor || accent} /></View>
+                    <View style={{ width: 42, height: 42, borderRadius: 6, overflow: "hidden", backgroundColor: track.coverColor || "#292343", alignItems: "center", justifyContent: "center" }}>{track.coverUrl ? <ExpoImage source={{ uri: track.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <Ionicons name="musical-notes" size={18} color={track.accentColor || accent} />}</View>
                     <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={{ color: "#fff", fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{track.title}</Text><Text numberOfLines={1} style={{ color: "#888", fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 3 }}>{track.artist + " · " + (track.price > 0 ? (track.price + " ACoin") : "Free")}</Text></View>
                     {busy ? <ActivityIndicator color={accent} /> : <Text style={{ color: accent, fontFamily: "Inter_600SemiBold", fontSize: 12 }}>{needsPurchase ? "Unlock" : selectedMusic?.id === track.id ? "Selected" : "Use track"}</Text>}
                   </TouchableOpacity>;
