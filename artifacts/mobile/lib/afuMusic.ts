@@ -284,6 +284,64 @@ function uniqueStorageName() {
   return `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/**
+ * Reads the real length of the selected audio file so the catalog, story
+ * picker, and player all show the true playback time instead of a placeholder.
+ * Web reads the media element directly; native loads expo-audio lazily so an
+ * incompatible binary cannot break uploading.
+ */
+async function readAudioDurationSeconds(uri: string): Promise<number | null> {
+  if (Platform.OS === "web") {
+    return new Promise((resolve) => {
+      const audio = new window.Audio();
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const finish = (value: number | null) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        audio.onloadedmetadata = null;
+        audio.onerror = null;
+        audio.removeAttribute("src");
+        resolve(value);
+      };
+      timer = setTimeout(() => finish(null), 12000);
+      audio.preload = "metadata";
+      audio.onloadedmetadata = () => {
+        const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+        finish(duration > 0 ? Math.round(duration) : null);
+      };
+      audio.onerror = () => finish(null);
+      audio.src = uri;
+    });
+  }
+
+  try {
+    const { createAudioPlayer } = require("expo-audio") as typeof import("expo-audio");
+    const player = createAudioPlayer({ uri });
+    const startedAt = Date.now();
+    return await new Promise<number | null>((resolve) => {
+      const poll = () => {
+        if (player.isLoaded) {
+          const duration = Number(player.duration) || 0;
+          try { player.release(); } catch {}
+          resolve(duration > 0 ? Math.round(duration) : null);
+          return;
+        }
+        if (Date.now() - startedAt > 12000) {
+          try { player.release(); } catch {}
+          resolve(null);
+          return;
+        }
+        setTimeout(poll, 120);
+      };
+      poll();
+    });
+  } catch {
+    return null;
+  }
+}
+
 async function uploadMusicAudio(creatorId: string, input: MusicTrackInput) {
   if (!input.fileUri || !input.fileName) throw new Error("Choose an audio file before publishing.");
   const mimeType = (input.mimeType || "audio/mpeg").split(";")[0].toLowerCase();
@@ -338,6 +396,7 @@ export async function publishMusicTrack(input: MusicTrackInput & { fileUri: stri
   const details = validateTrackDetails(input);
   if (details.price > 0) await assertCreatorCanSell(creatorId);
 
+  const durationSeconds = await readAudioDurationSeconds(input.fileUri);
   const audio = await uploadMusicAudio(creatorId, input);
   let cover: { path: string; url: string } | null = null;
   try {
@@ -351,6 +410,7 @@ export async function publishMusicTrack(input: MusicTrackInput & { fileUri: stri
       storage_path: audio.path,
       mime_type: audio.mimeType,
       file_size: audio.fileSize,
+      duration_seconds: durationSeconds,
       cover_url: cover?.url ?? null,
       cover_storage_path: cover?.path ?? null,
     }).select(MUSIC_TRACK_COLUMNS).single();
@@ -387,6 +447,7 @@ export async function updateMusicTrack(track: AfuMusicTrack, input: MusicTrackIn
   let cover: { path: string; url: string } | null = null;
   try {
     if (input.fileUri) audio = await uploadMusicAudio(creatorId, input);
+    const durationSeconds = input.fileUri ? await readAudioDurationSeconds(input.fileUri) : null;
     cover = await uploadMusicCover(creatorId, input);
     const update: Record<string, unknown> = {
       title: details.title,
@@ -398,6 +459,7 @@ export async function updateMusicTrack(track: AfuMusicTrack, input: MusicTrackIn
       update.storage_path = audio.path;
       update.mime_type = audio.mimeType;
       update.file_size = audio.fileSize;
+      update.duration_seconds = durationSeconds;
     }
     if (cover) {
       update.cover_url = cover.url;

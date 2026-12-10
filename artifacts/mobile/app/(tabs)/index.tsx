@@ -1872,7 +1872,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       </View>
       )}
       <OfflineBanner />
-      {!selectMode && <MusicMiniBar />}
 
       {!panelMode && !selectMode && <HomeBanner />}
 
@@ -1938,6 +1937,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
             </ScrollView>
           </View>
         )}
+
+        {/* Music banner sits directly under the chat folder tabs, in the page
+            flow, so it never covers the list and adds no extra gap. */}
+        {!selectMode && <MusicMiniBar />}
 
         {/* ── Mobile swipeable pager (only when folders exist) ──────────── */}
         {showFolderUI && hasFolders ? (

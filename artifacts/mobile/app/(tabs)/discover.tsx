@@ -45,6 +45,7 @@ import CachedImage from "@/components/ui/CachedImage";
 import { RichText } from "@/components/ui/RichText";
 import Colors from "@/constants/colors";
 import { PostSkeleton } from "@/components/ui/Skeleton";
+import { MusicMiniBar } from "@/components/GlobalMusicPlayer";
 import { VideoThumbnail } from "@/components/ui/VideoThumbnail";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import UserName from "@/components/ui/UserName";
@@ -3104,6 +3105,10 @@ export default function DiscoverScreen() {
             <Ionicons name="search" size={24} color={colors.icon} />
           </TouchableOpacity>
           </View>
+
+          {/* Music banner attached directly under the For You / Following /
+              Find tabs, inside the header flow so it never covers the feed. */}
+          <MusicMiniBar />
 
         </View>
 
