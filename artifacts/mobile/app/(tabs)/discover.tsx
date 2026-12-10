@@ -30,6 +30,7 @@ const _PagerView: any = (() => {
 const AnimatedFlatList: any = Animated.createAnimatedComponent(FlatList);
 import { TabSwipeContext } from "@/context/TabSwipeContext";
 import { OptimizedImage as ExpoImage } from "@/components/ui/OptimizedImage";
+import { MusicShareCard } from "@/components/music/MusicShareCard";
 import { showAlert } from "@/lib/alert";
 import { useSafeAreaInsets, useSafeAreaInsets as useCardInsets } from "react-native-safe-area-context";
 import { router, useNavigation, useFocusEffect } from "expo-router";
@@ -106,6 +107,7 @@ type PostItem = {
   article_title: string | null;
   article_body: string | null;
   video_url: string | null;
+  music_track_id?: string | null;
   duration_seconds: number | null;
   isFollowing: boolean;
   language_code?: string | null;
@@ -681,7 +683,11 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
 
   const showFollowBtn = !isOwnPost && !item.isFollowing;
 
-  const allImages = item.images.length > 0 ? item.images : item.image_url ? [item.image_url] : [];
+  // A music post carries the cover art for previews, but the card below already
+  // shows it — never render it again as a photo.
+  const allImages = item.post_type === "music"
+    ? []
+    : item.images.length > 0 ? item.images : item.image_url ? [item.image_url] : [];
   const effectiveW = colWidth ?? screenW;
   const CONTENT_INDENT = 66;
 
@@ -934,6 +940,14 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
                 </View>
               </View>
             </TouchableOpacity>
+          )}
+
+          {/* ── MUSIC: the shared track, playable right from the feed ── */}
+          {item.post_type === "music" && item.music_track_id && (
+            <MusicShareCard
+              trackId={item.music_track_id}
+              onOpen={() => safeRouter.push({ pathname: "/post/[id]", params: { id: item.id } })}
+            />
           )}
 
           {/* ── Images ── */}
@@ -1769,7 +1783,7 @@ export default function DiscoverScreen() {
         .from("posts")
         .select(`
           id, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
-          post_type, article_title, article_body, video_url,
+          post_type, article_title, article_body, video_url, music_track_id,
           profiles!posts_author_id_fkey(display_name, handle, avatar_url, bio, is_verified, is_organization_verified),
           post_images(image_url, display_order),
           video_assets!posts_video_asset_id_fkey(duration_seconds)
@@ -1926,7 +1940,7 @@ export default function DiscoverScreen() {
 
     const fySelect = `
       id, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
-      post_type, article_title, article_body, video_url,
+      post_type, article_title, article_body, video_url, music_track_id,
       profiles!posts_author_id_fkey(display_name, handle, avatar_url, bio, is_verified, is_organization_verified, country, interests, hide_posts_non_followers),
       post_images(image_url, display_order),
       video_assets!posts_video_asset_id_fkey(duration_seconds)
@@ -2657,7 +2671,7 @@ export default function DiscoverScreen() {
       const activeTab = feedTabRef.current;
       const fySelect = `
         id, author_id, content, image_url, created_at, view_count, like_count, visibility,
-        post_type, article_title, article_body, video_url,
+        post_type, article_title, article_body, video_url, music_track_id,
         profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified),
         post_images(image_url, display_order),
         video_assets!posts_video_asset_id_fkey(duration_seconds)

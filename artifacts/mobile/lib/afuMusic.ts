@@ -31,6 +31,8 @@ type MusicRow = {
   play_count: number | null;
   usage_count?: number | null;
   is_featured?: boolean | null;
+  plays_7d?: number | null;
+  trending_score?: number | null;
   cover_url?: string | null;
   cover_storage_path?: string | null;
   created_at: string;
@@ -88,6 +90,8 @@ function rowToTrack(
     fileSize: row.file_size ?? undefined,
     audioUrl: row.audio_url ?? null,
     isFeatured: row.is_featured ?? false,
+    playsThisWeek: Number(row.plays_7d ?? 0),
+    trendingScore: Number(row.trending_score ?? 0),
     createdAt: row.created_at,
   };
 }
@@ -124,8 +128,89 @@ async function loadTracks(query?: string, ids?: string[], limit = 100): Promise<
   return ((rows ?? []) as MusicRow[]).map((row) => rowToTrack(row, purchased, cached, userId));
 }
 
+type RankedMusicRow = MusicRow & {
+  creator_display_name?: string | null;
+  creator_handle?: string | null;
+};
+
+/**
+ * Discover ranking comes from `music_discover_feed`, which scores momentum
+ * (plays in the last week), lifetime plays, editorial featuring, and freshness.
+ * If the ranking function is not deployed yet the catalog still loads in
+ * chronological order instead of showing an empty screen.
+ */
+async function loadRankedTracks(limit = 100): Promise<AfuMusicTrack[]> {
+  const userId = await currentUserId();
+  const bounded = Math.max(1, Math.min(200, Math.floor(limit)));
+  const [{ data: rows, error }, { data: purchases }, offline] = await Promise.all([
+    supabase.rpc("music_discover_feed", { p_genre: null, p_limit: bounded }),
+    supabase.from("music_purchases").select("track_id").eq("buyer_id", userId),
+    getOfflineMusicEntries(userId),
+  ]);
+  if (error) return loadTracks(undefined, undefined, limit);
+
+  const purchased = new Set((purchases ?? []).map((item: any) => item.track_id));
+  const cached = new Set(offline.map((entry) => entry.trackId));
+  return ((rows ?? []) as RankedMusicRow[]).map((row) => rowToTrack(
+    {
+      ...row,
+      creator: { display_name: row.creator_display_name ?? null, handle: row.creator_handle ?? null },
+    },
+    purchased,
+    cached,
+    userId,
+  ));
+}
+
 export async function listMusicTracks(limit = 100) {
-  return loadTracks(undefined, undefined, limit);
+  return loadRankedTracks(limit);
+}
+
+/** Records a listen. Returns the track's new play count. */
+export async function recordMusicPlay(trackId: string): Promise<number> {
+  const { data, error } = await supabase.rpc("record_music_play", { p_track_id: trackId });
+  if (error) throw error;
+  return Number((data as { play_count?: number } | null)?.play_count ?? 0);
+}
+
+/**
+ * Light lookup for shared music references (chat messages, feed posts, profile
+ * favorite cards). Ownership is left empty — playback authorization is decided
+ * by the uploads function, not by this metadata read.
+ */
+export async function getMusicTracksByIds(ids: string[]): Promise<AfuMusicTrack[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return [];
+  const userId = await currentUserId();
+  const { data: rows, error } = await supabase
+    .from("music_tracks")
+    .select(MUSIC_TRACK_WITH_CREATOR_COLUMNS)
+    .in("id", unique)
+    .eq("status", "published");
+  if (error) throw error;
+  return ((rows ?? []) as MusicRow[]).map((row) => rowToTrack(row, new Set(), new Set(), userId));
+}
+
+export async function getFavoriteMusicTrack(userId: string): Promise<AfuMusicTrack | null> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("favorite_track_id")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !data?.favorite_track_id) return null;
+  const [track] = await getMusicTracksByIds([data.favorite_track_id]);
+  return track ?? null;
+}
+
+export async function setFavoriteMusicTrack(trackId: string | null) {
+  const { data, error } = await supabase.rpc("set_favorite_music_track", { p_track_id: trackId });
+  if (error) {
+    if (String(error.message || "").includes("purchase_required")) {
+      throw new Error("Buy this track before setting it as your favorite song.");
+    }
+    throw error;
+  }
+  return (data as { favorite_track_id?: string | null } | null)?.favorite_track_id ?? null;
 }
 
 export async function listCreatorMusicTracks(): Promise<AfuMusicTrack[]> {

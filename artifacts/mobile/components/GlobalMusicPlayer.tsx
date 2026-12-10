@@ -18,6 +18,8 @@ import { useTheme } from "@/hooks/useTheme";
 import { showAlert } from "@/lib/alert";
 import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import { OptimizedImage as Image } from "@/components/ui/OptimizedImage";
+import { recordMusicPlay, setFavoriteMusicTrack } from "@/lib/afuMusic";
+import { ShareMusicSheet } from "@/components/music/ShareMusicSheet";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 import type { AudioStatus } from "expo-audio";
 
@@ -81,7 +83,7 @@ export function useGlobalMusicPlayer() {
   return context;
 }
 
-function useMusicPlayback() {
+export function useMusicPlayback() {
   const context = useContext(MusicPlaybackContext);
   if (!context) throw new Error("useMusicPlayback must be used inside GlobalMusicPlayerProvider");
   return context;
@@ -199,10 +201,20 @@ function LoadedMusicEngine({
   // Set when another surface takes audio focus. Prevents a track that was
   // still loading from auto-starting after the microphone/video claimed it.
   const focusBlockedRef = useRef(false);
+  // A listen is recorded once per track load, at the moment audio really
+  // starts — never on mount, never on seek.
+  const recordedTrackRef = useRef<string | null>(null);
 
   const patch = useCallback((next: Partial<PlaybackState>) => {
     onPlayback((current) => ({ ...current, ...next }));
   }, [onPlayback]);
+
+  const markPlayed = useCallback(() => {
+    const trackId = music.track.id;
+    if (recordedTrackRef.current === trackId) return;
+    recordedTrackRef.current = trackId;
+    recordMusicPlay(trackId).catch(() => {});
+  }, [music.track.id]);
 
   useEffect(() => {
     let nativeSubscription: { remove: () => void } | null = null;
@@ -224,6 +236,7 @@ function LoadedMusicEngine({
       readyRef.current = true;
       playingRef.current = status.playing;
       durationRef.current = status.duration * 1000;
+      if (status.playing) markPlayed();
       patch({
         ready: true,
         playing: status.playing,
@@ -264,6 +277,7 @@ function LoadedMusicEngine({
             }
             playingRef.current = true;
             patch({ playing: true });
+            markPlayed();
           };
           webAudio.onpause = () => {
             if (!mountedRef.current) return;
@@ -345,6 +359,7 @@ function LoadedMusicEngine({
   }, [
     audioModule,
     audioPlayer,
+    markPlayed,
     music.track.artist,
     music.track.coverUrl,
     music.track.title,
@@ -520,6 +535,7 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
     }).start();
   }, [expanded, sheetAnim]);
   const [playback, setPlayback] = useState<PlaybackState>(EMPTY_PLAYBACK);
+  const [shareTrack, setShareTrack] = useState<AfuMusicTrack | null>(null);
   const engineControls = useRef<EngineControls>({ toggle: () => {}, seek: () => {} });
   const seekWidth = useRef(1);
 
@@ -643,6 +659,31 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
                       <View style={styles.sheetActions}>
                         <Pressable
                           accessibilityRole="button"
+                          accessibilityLabel="Set as my favorite song"
+                          onPress={async () => {
+                            try {
+                              await setFavoriteMusicTrack(activeMusic.track.id);
+                              showAlert("Favorite song saved", `${activeMusic.track.title} now appears on your profile.`);
+                            } catch (error) {
+                              showAlert("Could not save favorite", error);
+                            }
+                          }}
+                          hitSlop={8}
+                          style={styles.action}
+                        >
+                          <Ionicons name="heart-outline" size={19} color={colors.textMuted} />
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Share this song"
+                          onPress={() => setShareTrack(activeMusic.track)}
+                          hitSlop={8}
+                          style={styles.action}
+                        >
+                          <Ionicons name="share-outline" size={19} color={colors.textMuted} />
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
                           accessibilityLabel="Minimize player"
                           onPress={() => setExpanded(false)}
                           hitSlop={8}
@@ -735,6 +776,7 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
               controlsRef={engineControls}
               onPlayback={setPlayback}
             />
+            <ShareMusicSheet track={shareTrack} onClose={() => setShareTrack(null)} />
           </>
         ) : null}
       </MusicPlaybackContext.Provider>

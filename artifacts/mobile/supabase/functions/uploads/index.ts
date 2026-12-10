@@ -252,7 +252,20 @@ Deno.serve(async (req: Request) => {
           .eq("buyer_id", userId)
           .maybeSingle();
         if (purchaseError) throw purchaseError;
-        if (!purchase) return json({ error: "Purchase required" }, 403);
+        if (!purchase) {
+          // A track saved as a public profile favorite is playable straight from
+          // that profile — the owner bought it and chose to share it there.
+          const { data: favoriteOwner, error: favoriteError } = await admin
+            .from("profiles")
+            .select("id, is_private")
+            .eq("favorite_track_id", trackId)
+            .limit(1)
+            .maybeSingle();
+          if (favoriteError) throw favoriteError;
+          if (!favoriteOwner || favoriteOwner.is_private) {
+            return json({ error: "Purchase required" }, 403);
+          }
+        }
       }
 
       const key = buildKey(logicalBucket, callerPath);

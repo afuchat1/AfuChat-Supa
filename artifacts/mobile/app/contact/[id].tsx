@@ -38,6 +38,9 @@ import { ProfileCover } from "@/components/profile/ProfileCover";
 import { PROFILE_COVER_DISPLAY_HEIGHT } from "@/lib/profileCoverCrop";
 import Colors from "@/constants/colors";
 import { useProfileCoverTone } from "@/hooks/useProfileCoverTone";
+import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
+import { getFavoriteMusicTrack } from "@/lib/afuMusic";
+import type { AfuMusicTrack } from "@/modules/afumusic";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -60,6 +63,7 @@ type FullProfile = {
   last_seen: string | null;
   show_online_status: boolean;
   created_at: string | null;
+  favorite_track_id?: string | null;
 };
 
 type Counts = { followers: number; following: number; posts: number };
@@ -154,6 +158,7 @@ export default function ContactScreen() {
   const [mutualTotal,     setMutualTotal]     = useState(0);
   const [mutualDismissed, setMutualDismissed] = useState(false);
   const [mutualExpanded,  setMutualExpanded]  = useState(false);
+  const [favoriteTrack,   setFavoriteTrack]   = useState<AfuMusicTrack | null>(null);
   const [allGridPosts,  setAllGridPosts]  = useState<GridPost[]>([]);
   const [gridLoading,   setGridLoading]   = useState(false);
   const [activeTab,         setActiveTab]         = useState<TabId>("posts");
@@ -171,7 +176,7 @@ export default function ContactScreen() {
     (async () => {
       const [pRes, flrRes, flgRes, psRes, iFlwRes, theyRes] = await Promise.all([
         supabase.from("profiles")
-          .select("id,display_name,handle,avatar_url,banner_url,bio,is_verified,is_organization_verified,is_business_mode,is_private,country,website_url,xp,current_grade,acoin,last_seen,show_online_status,created_at")
+          .select("id,display_name,handle,avatar_url,banner_url,bio,is_verified,is_organization_verified,is_business_mode,is_private,country,website_url,xp,current_grade,acoin,last_seen,show_online_status,created_at,favorite_track_id")
           .eq("id", id).maybeSingle(),
         supabase.from("follows").select("id",{count:"exact",head:true}).eq("following_id", id),
         supabase.from("follows").select("id",{count:"exact",head:true}).eq("follower_id", id),
@@ -188,6 +193,18 @@ export default function ContactScreen() {
       setLoading(false);
     })().catch(() => setLoading(false));
   }, [id, user?.id]);
+
+  // ── Load the profile's favorite song (only when one is saved) ─────────────
+  const favoriteTrackId = profile?.favorite_track_id ?? null;
+  const favoriteVisible = !!favoriteTrackId && (!profile?.is_private || isSelf || isFollowing);
+  useEffect(() => {
+    if (!id || !favoriteVisible) { setFavoriteTrack(null); return; }
+    let active = true;
+    getFavoriteMusicTrack(id)
+      .then((track) => { if (active) setFavoriteTrack(track); })
+      .catch(() => { if (active) setFavoriteTrack(null); });
+    return () => { active = false; };
+  }, [favoriteVisible, id]);
 
   // ── Load aliases + mutuals ────────────────────────────────────────────────
   useEffect(() => {
@@ -853,6 +870,16 @@ export default function ContactScreen() {
             </Text>
           </View>
         )}
+
+        {/* ── Favorite song — only when the profile saved one ──────────── */}
+        {favoriteTrack ? (
+          <FavoriteSongCard
+            track={favoriteTrack}
+            isOwn={isSelf}
+            onEdit={isSelf ? () => router.push("/(tabs)/me" as any) : undefined}
+            onOpenTrack={() => router.push("/app/afumusic" as any)}
+          />
+        ) : null}
 
         {/* ══════════════════════════════════════════════════════════════ */}
         {/* MUTUAL FOLLOWERS — advanced social-proof card                 */}

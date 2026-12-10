@@ -61,6 +61,7 @@ import type { AudioRecorder } from "expo-audio";
 import VideoPreview from "@/components/ui/VideoPreview";
 import VideoTrimmerModal from "@/components/chat/VideoTrimmerModal";
 import ChatFileAttachmentCard from "@/components/chat/ChatFileAttachmentCard";
+import { MusicShareCard } from "@/components/music/MusicShareCard";
 import * as Speech from "expo-speech";
 import * as Clipboard from "expo-clipboard";
 import AudioPlayer from "@/components/AudioPlayer";
@@ -1847,6 +1848,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, 
 
   const hasImage = msg.attachment_url && (msg.attachment_type === "image" || msg.attachment_type === "gif" || groupedImageUrls.length > 0);
   const hasVideo = msg.attachment_url && msg.attachment_type === "video";
+  const hasMusic = !!msg.music_track_id && msg.attachment_type === "music";
   const hasAudio = msg.attachment_url && msg.attachment_type === "audio";
   const hasFile = msg.attachment_url && msg.attachment_type === "file";
   const hasStoryReply = msg.attachment_url && msg.attachment_type === "story_reply";
@@ -1854,7 +1856,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, 
 
   // Plain text messages get an inline (WhatsApp-style) timestamp.
   // All other types (image, audio, file, sticker, AI) keep the metaRow below.
-  const isPlainText = !hasImage && !hasVideo && !hasAudio && !hasFile && !hasStoryReply && !isSticker;
+  const isPlainText = !hasImage && !hasVideo && !hasMusic && !hasAudio && !hasFile && !hasStoryReply && !isSticker;
   // Use inline timestamp only for bare text — exclude AI and flat-surface messages.
   // Speak is rendered in the metadata row, so it can share this line without
   // becoming part of the message text.
@@ -1996,6 +1998,24 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, 
               </View>
               {isPending && <MediaUploadIndicator kind="video" isMe={isMe} />}
             </TouchableOpacity>
+          ) : hasMusic ? (
+            <View style={{ gap: 4 }}>
+              <MusicShareCard
+                trackId={msg.music_track_id}
+                compact
+                tone={isMe ? "outgoing" : "incoming"}
+                label="Shared a song"
+                onOpen={() => router.push("/app/afumusic" as any)}
+              />
+              {hasTextContent && (
+                <RichText
+                  style={[st.bubbleText, { color: textColor, marginTop: 2, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
+                  linkColor={isMe ? "#FFFFFF" : BRAND}
+                >
+                  {displayText}
+                </RichText>
+              )}
+            </View>
           ) : hasAudio ? (
             <TouchableOpacity onLongPress={messageLongPress} delayLongPress={300} activeOpacity={1}>
               <AudioPlayer
@@ -3777,7 +3797,7 @@ function ChatScreen() {
     const newestStored = await getNewestMessageDate(chatId);
     const clearedAtServer = await AsyncStorage.getItem(`chat_cleared_${user.id}_${chatId}`).catch(() => null);
     if (!isCurrentLoad()) return;
-    const messageSelect = `id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`;
+    const messageSelect = `id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, music_track_id, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`;
     const reportMessageLoadError = (stage: string, error: { code?: string; message?: string }) => {
       if (!isCurrentLoad()) return;
       console.error(`[Chat] ${stage} failed`, {
@@ -4214,7 +4234,7 @@ function ChatScreen() {
       }
       let olderMessagesQuery = supabase
         .from("messages")
-        .select(`id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`)
+        .select(`id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, music_track_id, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`)
         .eq("chat_id", chatId)
         .lt("sent_at", cursor)
         .order("sent_at", { ascending: false })
@@ -8694,7 +8714,7 @@ STRICT RULES:
     let cancelled = false;
     supabase
       .from("messages")
-      .select(`id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`)
+      .select(`id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, music_track_id, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`)
       .eq("id", messageId)
       .eq("chat_id", chatId)
       .maybeSingle()

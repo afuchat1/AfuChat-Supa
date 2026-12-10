@@ -13,7 +13,11 @@ import {
   View,
 } from "react-native";
 import { MeTabSkeleton } from "@/components/ui/Skeleton";
-import { Redirect, router } from "expo-router";
+import { Redirect, router, useFocusEffect } from "expo-router";
+import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
+import { FavoriteSongPickerModal } from "@/components/music/FavoriteSongPickerModal";
+import { getFavoriteMusicTrack } from "@/lib/afuMusic";
+import type { AfuMusicTrack } from "@/modules/afumusic";
 import { navigateToProfile } from "@/lib/navigateToProfile";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -216,6 +220,21 @@ export default function MeScreen() {
   const profileStatusTone = useProfileCoverTone(profile?.banner_url, "status");
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [qrPosterOpen, setQrPosterOpen] = useState(false);
+  const [favoriteTrack, setFavoriteTrack] = useState<AfuMusicTrack | null>(null);
+  const [favoritePickerOpen, setFavoritePickerOpen] = useState(false);
+
+  // The favorite song is optional: profiles without one keep their normal layout.
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    if (!user?.id) {
+      setFavoriteTrack(null);
+      return;
+    }
+    getFavoriteMusicTrack(user.id)
+      .then((track) => { if (active) setFavoriteTrack(track); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [user?.id]));
 
   const afuId = useMemo(() => {
     if (!profile?.id) return "00000000";
@@ -579,6 +598,15 @@ export default function MeScreen() {
           ))}
         </View>
 
+        {/* ── Favorite song (only when one is saved) ──────────────────────── */}
+        {favoriteTrack ? (
+          <FavoriteSongCard
+            track={favoriteTrack}
+            isOwn
+            onEdit={() => setFavoritePickerOpen(true)}
+          />
+        ) : null}
+
         {/* ── Quick Actions ───────────────────────────────────────────────── */}
         <View style={[s.quickRow, { backgroundColor: colors.surface }]}>
           {[
@@ -709,6 +737,13 @@ export default function MeScreen() {
         uri={profile?.avatar_url}
         name={profile?.display_name || undefined}
         onClose={() => setAvatarOpen(false)}
+      />
+
+      <FavoriteSongPickerModal
+        visible={favoritePickerOpen}
+        currentTrackId={favoriteTrack?.id ?? null}
+        onClose={() => setFavoritePickerOpen(false)}
+        onSaved={(track) => setFavoriteTrack(track)}
       />
 
       <QRPosterSheet

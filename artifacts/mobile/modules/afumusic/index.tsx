@@ -50,6 +50,8 @@ export type AfuMusicTrack = {
   isOwned?: boolean;
   isCached?: boolean;
   isFeatured?: boolean;
+  playsThisWeek?: number;
+  trendingScore?: number;
   audioUrl?: string | null;
   coverUrl?: string;
   coverStoragePath?: string;
@@ -426,12 +428,16 @@ export default function AfuMusicApp({
     });
   }, [cachedIds, genre, offlineTracks, onListOffline, ownedIds, query, section, studioTracks, tracks]);
 
-  const featuredTracks = useMemo(() => (
-    tracks
-      .filter((track) => track.isFeatured || (track.plays ?? 0) > 0)
-      .sort((left, right) => (right.plays ?? 0) - (left.plays ?? 0))
-      .slice(0, 4)
-  ), [tracks]);
+  // The catalog arrives pre-ranked by the discovery function (momentum, all-time
+  // plays, featuring, freshness). The rail keeps that order and only makes sure
+  // editorial picks are represented.
+  const featuredTracks = useMemo(() => {
+    const ranked = tracks.filter((track) => (track.trendingScore ?? 0) > 0 || track.isFeatured);
+    const ordered = ranked.length
+      ? [...ranked].sort((left, right) => (right.trendingScore ?? 0) - (left.trendingScore ?? 0))
+      : [...tracks].sort((left, right) => (right.plays ?? 0) - (left.plays ?? 0));
+    return ordered.slice(0, 6);
+  }, [tracks]);
 
   const handleSearch = useCallback(async (value: string) => {
     setQuery(value);
