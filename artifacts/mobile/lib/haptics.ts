@@ -11,19 +11,22 @@ function getHaptics() {
   return _mod;
 }
 
-export function impactAsync(style?: any) {
+export function impactAsync(style?: any): Promise<void> {
   const h = getHaptics();
-  if (h) h.impactAsync(style);
+  if (!h) return Promise.resolve();
+  return h.impactAsync(style);
 }
 
-export function notificationAsync(type?: any) {
+export function notificationAsync(type?: any): Promise<void> {
   const h = getHaptics();
-  if (h) h.notificationAsync(type);
+  if (!h) return Promise.resolve();
+  return h.notificationAsync(type);
 }
 
-export function selectionAsync() {
+export function selectionAsync(): Promise<void> {
   const h = getHaptics();
-  if (h) h.selectionAsync();
+  if (!h) return Promise.resolve();
+  return h.selectionAsync();
 }
 
 export const ImpactFeedbackStyle = (() => {

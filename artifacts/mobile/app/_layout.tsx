@@ -322,8 +322,12 @@ function GlobalMusicDock() {
     Boolean(session || user) && !isDesktop &&
     (BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname)) || appNavVisible);
 
-  // The chat composer renders the bar inside its own input container.
-  if (pathname.startsWith("/chat/")) return null;
+  // The chat composer renders the bar inside its own input container, and
+  // full-screen surfaces (video feed, story viewer/camera, calls) own the
+  // whole screen, so the shell never overlays them.
+  if (["/chat/", "/video/", "/stories/", "/call/"].some((prefix) => pathname.startsWith(prefix))) {
+    return null;
+  }
 
   const bottomOffset = navVisible
     ? Math.max(insets.bottom, 8) + 6 + TAB_PILL_HEIGHT + 8

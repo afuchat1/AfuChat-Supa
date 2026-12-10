@@ -4,13 +4,11 @@ import {
   ActivityIndicator,
   Animated,
   AppState,
-  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
@@ -257,10 +255,11 @@ function LoadedMusicEngine({
             if (mountedRef.current && webAudio) patch({ position: webAudio.currentTime * 1000 });
           };
           webAudio.onplay = () => {
-            if (!mountedRef.current) return;
+            const audio = webAudio;
+            if (!mountedRef.current || !audio) return;
             // A surface claimed audio focus while play() was settling.
             if (focusBlockedRef.current) {
-              webAudio.pause();
+              audio.pause();
               return;
             }
             playingRef.current = true;
@@ -498,47 +497,12 @@ export function GlobalMusicBar({ bottomOffset }: { bottomOffset: number }) {
 export function GlobalMusicPlayerProvider({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { colors, accent } = useTheme();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [activeMusic, setActiveMusic] = useState<ActiveMusic | null>(null);
   const activeMusicRef = useRef<ActiveMusic | null>(activeMusic);
   activeMusicRef.current = activeMusic;
   const advanceRequestRef = useRef(0);
   const advancingRef = useRef(false);
   const [advancing, setAdvancing] = useState(false);
-  const [floatingPosition, setFloatingPosition] = useState({
-    x: Math.max(8, windowWidth - 72),
-    y: Math.max(insets.top + 12, windowHeight - insets.bottom - 190),
-  });
-  const floatingPositionRef = useRef(floatingPosition);
-  floatingPositionRef.current = floatingPosition;
-  const [floatingDrag] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
-  const floatingPanResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
-    onPanResponderGrant: () => {
-      floatingDrag.setOffset(floatingPositionRef.current);
-      floatingDrag.setValue({ x: 0, y: 0 });
-    },
-    onPanResponderMove: Animated.event(
-      [null, { dx: floatingDrag.x, dy: floatingDrag.y }],
-      { useNativeDriver: false },
-    ),
-    onPanResponderRelease: (_event, gesture) => {
-      floatingDrag.flattenOffset();
-      const next = {
-        x: Math.max(8, Math.min(windowWidth - 64, floatingPositionRef.current.x + gesture.dx)),
-        y: Math.max(insets.top + 8, Math.min(windowHeight - insets.bottom - 64, floatingPositionRef.current.y + gesture.dy)),
-      };
-      floatingPositionRef.current = next;
-      setFloatingPosition(next);
-      floatingDrag.setValue(next);
-    },
-    onPanResponderTerminate: () => {
-      floatingDrag.flattenOffset();
-      const current = floatingPositionRef.current;
-      floatingDrag.setValue(current);
-    },
-  }), [floatingDrag, insets.bottom, insets.top, windowHeight, windowWidth]);
   const [expanded, setExpanded] = useState(false);
   const [sheetAnim] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -548,12 +512,11 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
       useNativeDriver: true,
     }).start();
   }, [expanded, sheetAnim]);
-  const [minimized, setMinimized] = useState(false);
   const [playback, setPlayback] = useState<PlaybackState>(EMPTY_PLAYBACK);
   const engineControls = useRef<EngineControls>({ toggle: () => {}, seek: () => {} });
   const seekWidth = useRef(1);
 
-  const expandPlayer = useCallback(() => { setExpanded(true); setMinimized(false); }, []);
+  const expandPlayer = useCallback(() => { setExpanded(true); }, []);
   const togglePlayback = useCallback(() => { engineControls.current.toggle(); }, []);
   const seekTo = useCallback((milliseconds: number) => { engineControls.current.seek(milliseconds); }, []);
 
@@ -577,7 +540,6 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
     setPlayback({ ...EMPTY_PLAYBACK });
     setActiveMusic(next);
     setExpanded(false);
-    setMinimized(false);
   }, []);
 
   const advanceMusic = useCallback(async (direction: -1 | 1) => {
@@ -618,7 +580,6 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
     setPlayback({ ...EMPTY_PLAYBACK });
     setActiveMusic(null);
     setExpanded(false);
-    setMinimized(false);
   }, []);
 
   const value = useMemo(
@@ -675,8 +636,8 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
                       <View style={styles.sheetActions}>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel="Minimize to floating player"
-                          onPress={() => { setExpanded(false); setMinimized(true); }}
+                          accessibilityLabel="Minimize player"
+                          onPress={() => setExpanded(false)}
                           hitSlop={8}
                           style={styles.action}
                         >
@@ -761,34 +722,6 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
                 </Animated.View>
               </View>
             ) : null}
-            {minimized ? (
-              <Animated.View
-                {...floatingPanResponder.panHandlers}
-                pointerEvents="box-none"
-                style={[styles.floatingPlayer, { transform: floatingDrag.getTranslateTransform() }]}
-              >
-                <FloatingGlassSurface
-                  fill
-                  style={styles.floatingSurface}
-                  contentStyle={styles.floatingSurfaceContent}
-                >
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open current song: ${activeMusic.track.title}`}
-                    onPress={() => { setExpanded(true); setMinimized(false); }}
-                    style={styles.floatingButton}
-                  >
-                    <MusicCover track={activeMusic.track} size={40} radius={10} />
-                    <View
-                      style={[
-                        styles.floatingIndicator,
-                        { backgroundColor: accent, borderColor: colors.navigationSurface },
-                      ]}
-                    />
-                  </Pressable>
-                </FloatingGlassSurface>
-              </Animated.View>
-            ) : null}
             <MusicAudioEngine
               music={activeMusic}
               onNext={playNext}
@@ -803,39 +736,6 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
 }
 
 const styles = StyleSheet.create({
-  floatingPlayer: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    zIndex: 1100,
-    elevation: 16,
-  },
-  floatingSurface: {
-    width: 56,
-    height: 56,
-  },
-  floatingSurfaceContent: {
-    flex: 1,
-    width: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  floatingButton: {
-    flex: 1,
-    width: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  floatingIndicator: {
-    position: "absolute",
-    right: 7,
-    bottom: 7,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.9)",
-  },
   appShell: { flex: 1, minHeight: 0 },
   sheetLayer: {
     position: "absolute",
