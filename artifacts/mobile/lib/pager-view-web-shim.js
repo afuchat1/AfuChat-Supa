@@ -6,20 +6,32 @@
  *
  * Exposes setPage() via useImperativeHandle so callers like discover.tsx can
  * programmatically switch pages without crashing on web.
+ *
+ * Pass scrollEnabled={false} to keep only the selected page on screen. The
+ * pager then never becomes a full-width horizontal strip, so the page itself
+ * cannot be dragged sideways — only content inside the active page scrolls.
  */
 import React from "react";
-import { ScrollView, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 
 const PagerView = React.forwardRef(function PagerView(
-  { children, style, initialPage = 0, onPageSelected, onPageScroll, scrollEnabled = true, ...rest },
+  {
+    children,
+    style,
+    initialPage = 0,
+    onPageSelected,
+    onPageScroll,
+    scrollEnabled = true,
+    overdrag,
+    ...rest
+  },
   ref
 ) {
   const pages = React.Children.toArray(children);
   const { width } = useWindowDimensions();
-  const [page, setPageState] = React.useState(() => {
-    const max = Math.max(0, pages.length - 1);
-    return Math.max(0, Math.min(initialPage, max));
-  });
+  const maxPage = Math.max(0, pages.length - 1);
+  const clampPage = (index) => Math.max(0, Math.min(index, maxPage));
+  const [page, setPageState] = React.useState(() => clampPage(initialPage));
   const onPageSelectedRef = React.useRef(onPageSelected);
   onPageSelectedRef.current = onPageSelected;
   const onPageScrollRef = React.useRef(onPageScroll);
@@ -28,8 +40,7 @@ const PagerView = React.forwardRef(function PagerView(
 
   React.useImperativeHandle(ref, () => ({
     setPage(index) {
-      const max = Math.max(0, pages.length - 1);
-      const next = Math.max(0, Math.min(index, max));
+      const next = clampPage(index);
       setPageState(next);
       scrollRef.current?.scrollTo({ x: width * next, animated: true });
     },
@@ -37,7 +48,27 @@ const PagerView = React.forwardRef(function PagerView(
 
   React.useEffect(() => {
     onPageSelectedRef.current?.({ nativeEvent: { position: page } });
-  }, [page]);
+    // Without the horizontal strip there is no scroll event to move a caller's
+    // tab indicator, so report the settled page directly.
+    if (!scrollEnabled) {
+      onPageScrollRef.current?.({ nativeEvent: { position: page, offset: 0 } });
+    }
+  }, [page, scrollEnabled]);
+
+  if (!scrollEnabled) {
+    return (
+      <View style={[{ flex: 1, overflow: "hidden" }, style]} {...rest}>
+        {pages.map((child, index) => (
+          <View
+            key={index}
+            style={[StyleSheet.absoluteFill, index === page ? null : styles.hidden]}
+          >
+            {child}
+          </View>
+        ))}
+      </View>
+    );
+  }
 
   return (
     <ScrollView
@@ -72,6 +103,10 @@ const PagerView = React.forwardRef(function PagerView(
       ))}
     </ScrollView>
   );
+});
+
+const styles = StyleSheet.create({
+  hidden: { display: "none" },
 });
 
 PagerView.displayName = "PagerView";

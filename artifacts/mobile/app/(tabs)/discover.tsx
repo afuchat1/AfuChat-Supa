@@ -3146,7 +3146,7 @@ export default function DiscoverScreen() {
           onPageScroll={handleDiscoverPageScroll}
           onPageSelected={handleDiscoverPageSelected}
           overdrag={false}
-            scrollEnabled
+          scrollEnabled={false}
         >
           {/* Page 0: For You */}
           <View key="for_you" style={{ flex: 1 }}>
