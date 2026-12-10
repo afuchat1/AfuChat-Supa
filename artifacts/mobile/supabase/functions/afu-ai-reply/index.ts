@@ -75,6 +75,10 @@ Deno.serve(async (request) => {
   if (!Array.isArray(messages) || messages.length === 0) {
     return json({ error: "messages array is required" }, 400);
   }
+  // Bound the request so one caller cannot drain the shared provider quota.
+  if (messages.length > 40) {
+    return json({ error: "Too many messages" }, 400);
+  }
 
   const apiKey = Deno.env.get("ENGAGERA_API_KEY");
   if (!apiKey) {
@@ -82,9 +86,11 @@ Deno.serve(async (request) => {
     return json({ reply: "AI service is not configured. Please try again later." }, 503);
   }
 
-  const maxTokens = typeof requestedTokens === "number" && requestedTokens > 0
+  const requestedMax = typeof requestedTokens === "number" && requestedTokens > 0
     ? requestedTokens
     : fast ? 300 : 2048;
+  // Never let the caller ask for an unbounded completion.
+  const maxTokens = Math.min(Math.floor(requestedMax), 2048);
 
   try {
     return json({ reply: await chatWithEngagera(messages, maxTokens, apiKey) });

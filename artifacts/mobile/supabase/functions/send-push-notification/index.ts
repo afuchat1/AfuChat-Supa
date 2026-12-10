@@ -395,6 +395,13 @@ Deno.serve(async (request) => {
   if (!["message", "call", "social", "commerce"].includes(categoryId)) {
     return json({ error: "Unsupported notification category" }, 400);
   }
+  // Social and commerce pushes are dispatched from persisted notification
+  // events by database triggers (the eventId branch above), which authorise the
+  // recipient and own the title/body text. Letting a client post them directly
+  // would let any signed-in user push arbitrary content to any account.
+  if (categoryId !== "message" && categoryId !== "call") {
+    return json({ error: "This category is only available to server-side notification events" }, 403);
+  }
   const chatId = typeof body?.chatId === "string" ? body.chatId.trim() : "";
   const messageId = typeof body?.messageId === "string" ? body.messageId.trim() : "";
   const callId = typeof body?.callId === "string" ? body.callId.trim() : "";
