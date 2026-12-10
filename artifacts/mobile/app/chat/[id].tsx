@@ -3419,6 +3419,31 @@ function ChatScreen() {
   const [translatingLang, setTranslatingLang] = useState(false);
   const flatListRef = useRef<FlatListInstance>(null);
   const chatInputRef = useRef<TextInputInstance>(null);
+  // The browser reports the sized textarea's own scrollHeight, which would grow
+  // the composer on an empty draft. Measure the draft's real text height instead.
+  const measureComposerInputLines = useCallback(() => {
+    const node = chatInputRef.current as unknown as HTMLTextAreaElement | null;
+    if (!node) return;
+    const previousStyle = {
+      height: node.style.height,
+      minHeight: node.style.minHeight,
+      maxHeight: node.style.maxHeight,
+    };
+    node.style.height = "1px";
+    node.style.minHeight = "0";
+    node.style.maxHeight = "none";
+    const contentHeight = Math.max(0, node.scrollHeight - composerVerticalPadding * 2);
+    node.style.height = previousStyle.height;
+    node.style.minHeight = previousStyle.minHeight;
+    node.style.maxHeight = previousStyle.maxHeight;
+    const nextLines = Math.max(1, Math.min(3, Math.round(contentHeight / composerLineHeight)));
+    setComposerInputLines((current) => (current === nextLines ? current : nextLines));
+  }, []);
+  // The textarea's first content-size callback runs before the input ref is
+  // attached, so re-measure once the draft (and the ref) is in place.
+  useEffect(() => {
+    if (Platform.OS === "web") measureComposerInputLines();
+  }, [input, measureComposerInputLines]);
   const openEmojiStickerPicker = useCallback(() => {
     if (showEmojiStickerPickerRef.current) return;
     const switchingFromWebKeyboard =
@@ -9937,6 +9962,10 @@ STRICT RULES:
                             }
                           }}
                           onContentSizeChange={(event) => {
+                            if (Platform.OS === "web") {
+                              measureComposerInputLines();
+                              return;
+                            }
                             const contentHeight = Math.max(
                               0,
                               event.nativeEvent.contentSize.height - composerVerticalPadding * 2,
