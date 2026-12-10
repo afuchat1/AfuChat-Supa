@@ -5635,33 +5635,17 @@ function ChatScreen() {
         if (price === null) return { success: false, message: "This subscription has no valid price configured." };
         const live = await freshProfile();
         if (!live || (live.acoin || 0) < price) return { success: false, message: `Insufficient ACoin. Need ${price}` };
-        const { data: deduction, error: dedErr } = await supabase.rpc("deduct_acoin", { p_user_id: user.id, p_amount: price }).maybeSingle();
-        if (dedErr || (deduction as any)?.success !== true) {
-          return { success: false, message: (deduction as any)?.message || "Could not deduct ACoin" };
+        // Charge and activate server-side in one transaction.
+        const { data: purchase, error: purchaseErr } = await supabase.rpc("purchase_subscription", { p_plan_id: p.id });
+        const purchaseResult = (Array.isArray(purchase) ? purchase[0] : purchase) as { success?: boolean; message?: string } | null;
+        if (purchaseErr || purchaseResult?.success !== true) {
+          return { success: false, message: purchaseResult?.message || purchaseErr?.message || "Could not activate subscription" };
         }
-        const exp = new Date(); exp.setDate(exp.getDate() + p.duration_days);
-        const { error: subErr } = await supabase.from("user_subscriptions").upsert({ user_id: user.id, plan_id: p.id, started_at: new Date().toISOString(), expires_at: exp.toISOString(), is_active: true, acoin_paid: price }, { onConflict: "user_id" });
-        if (subErr) {
-          let refundConfirmed = false;
-          try {
-            const { error: refundError } = await supabase.rpc("credit_acoin", { p_user_id: user.id, p_amount: price });
-            refundConfirmed = !refundError;
-          } catch {}
-          return {
-            success: false,
-            message: refundConfirmed
-              ? "Could not activate subscription. ACoin was refunded."
-              : "Could not activate subscription, and the ACoin refund could not be confirmed. Check AfuPay before retrying.",
-          };
-        }
-        const { error: txErr } = await supabase.from("acoin_transactions").insert({ user_id: user.id, amount: -price, transaction_type: "subscription", metadata: { plan_name: planTier === "silver" ? "Standard" : planTier === "gold" ? "Pro" : p.name, plan_tier: p.tier, duration_days: p.duration_days } });
         const planName = planTier === "silver" ? "Standard" : planTier === "gold" ? "Pro" : p.name;
         await refreshProfile().catch(() => {});
         return {
           success: true,
-          message: txErr
-            ? `${planName} is active for ${p.duration_days} days, but AfuPay could not record the transaction yet. Do not subscribe again.`
-            : `Subscribed to ${planName}! Active for ${p.duration_days} days.`,
+          message: `Subscribed to ${planName}! Active for ${p.duration_days} days.`,
           invoice: { type: "Premium Subscription", date: new Date().toISOString(), amount: price, currency: "ACoin", reference: `SUB-${Date.now().toString(36).toUpperCase()}`, status: "Completed", description: `${planName}. ${p.duration_days} days` },
         };
       }

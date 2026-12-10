@@ -91,8 +91,7 @@ function CharRing({ count }: { count: number }) {
           strokeDasharray={`${circ}`}
           strokeDashoffset={`${circ * (1 - pct)}`}
           strokeLinecap="round"
-          rotation="-90"
-          origin="14,14"
+          transform="rotate(-90 14 14)"
         />
       </Svg>
       {showLabel && (
