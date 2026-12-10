@@ -3,7 +3,11 @@
  *
  * Provider credentials stay in Supabase Edge Function secrets. The mobile
  * client sends only the conversation payload and never receives a provider key.
+ * Only signed-in users may call it, so the paid provider quota cannot be
+ * consumed by anonymous requests.
  */
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -41,6 +45,24 @@ async function chatWithEngagera(messages: unknown[], maxTokens: number, apiKey: 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  // Require a real user session: this endpoint spends provider credits, so the
+  // public anon key must not be enough to use it.
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  const authorization = request.headers.get("Authorization") ?? "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (!token || !supabaseUrl || !anonKey) {
+    return json({ error: "Authorization required" }, 401);
+  }
+  const authClient = createClient(supabaseUrl, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const { data: authData, error: authError } = await authClient.auth.getUser(token);
+  if (authError || !authData?.user) {
+    return json({ error: "Invalid session" }, 401);
+  }
 
   let body: any;
   try {

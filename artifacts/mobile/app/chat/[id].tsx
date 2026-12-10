@@ -133,7 +133,7 @@ import { useDataMode } from "@/context/DataModeContext";
 import { markChatVisited, setActiveChatId, clearActiveChatId } from "@/lib/chatVisited";
 import { getProfileCache, setProfileCache } from "@/lib/profileCache";
 import { subscribeToChat, broadcastToUserInbox } from "@/lib/globalMessageEvents";
-import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase, edgeHeaders, aiTransformTone, aiFixText, aiEmojifyText } from "@/lib/aiHelper";
+import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase, aiRequestHeaders, aiTransformTone, aiFixText, aiEmojifyText } from "@/lib/aiHelper";
 import { buildNavigationContext, ACTION_ROUTES_GUIDE, detectVoiceNavCommand, pickNavConfirmation } from "@/lib/platformKnowledge";
 import { isValidInternalRoute } from "@/lib/routeCatalog";
 import { AFUAI_BOT_ID } from "@/lib/afuAiBot";
@@ -761,7 +761,7 @@ async function requestAfuAiReply(
 ): Promise<string> {
   const response = await fetch(`${getEdgeFnBase()}/afu-ai-reply`, {
     method: "POST",
-    headers: edgeHeaders(),
+    headers: await aiRequestHeaders(),
     body: JSON.stringify({ messages, fast: true, max_tokens: maxTokens }),
   });
   if (!response.ok) {

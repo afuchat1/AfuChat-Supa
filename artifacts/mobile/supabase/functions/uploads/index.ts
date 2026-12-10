@@ -120,6 +120,16 @@ function publicUrl(cfg: Config, key: string): string {
   return `${cfg.publicBaseUrl}/${key}`;
 }
 
+/**
+ * A caller may only write inside their own folder. App-generated paths are
+ * always "{userId}/...", so anything else is an attempt to write into another
+ * user's media (for example overwriting their avatar).
+ */
+function ownsPath(userId: string, callerPath: string): boolean {
+  const firstSegment = callerPath.split("/").filter(Boolean)[0];
+  return firstSegment === userId;
+}
+
 // ── Handler ───────────────────────────────────────────────────────────────────
 
 Deno.serve(async (req: Request) => {
@@ -162,6 +172,11 @@ Deno.serve(async (req: Request) => {
       const logicalBucket = (body.bucket ?? "uploads").trim();
       const callerPath = (body.path ?? `${userId}/${Date.now()}`).trim();
       const contentType = (body.contentType ?? "application/octet-stream").trim();
+
+      if (!ownsPath(userId, callerPath)) {
+        console.warn(`[uploads/sign] Forbidden path: userId=${userId} path=${callerPath}`);
+        return json({ error: "Forbidden" }, 403);
+      }
 
       const key = buildKey(logicalBucket, callerPath);
       const cdnUrl = publicUrl(cfg, key);
@@ -240,6 +255,11 @@ Deno.serve(async (req: Request) => {
       const logicalBucket = (url.searchParams.get("bucket") ?? "uploads").trim();
       const callerPath = (url.searchParams.get("path") ?? `${userId}/${Date.now()}`).trim();
       const contentType = (req.headers.get("content-type") ?? "application/octet-stream").split(";")[0].trim();
+
+      if (!ownsPath(userId, callerPath)) {
+        console.warn(`[uploads/upload] Forbidden path: userId=${userId} path=${callerPath}`);
+        return json({ error: "Forbidden" }, 403);
+      }
 
       const key = buildKey(logicalBucket, callerPath);
       const cdnUrl = publicUrl(cfg, key);
