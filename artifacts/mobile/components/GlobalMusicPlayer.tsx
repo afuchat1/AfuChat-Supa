@@ -13,6 +13,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useIsFocused } from "expo-router";
 import { audioFocus } from "@/lib/audioFocus";
 import { useTheme } from "@/hooks/useTheme";
 import { showAlert } from "@/lib/alert";
@@ -383,16 +384,22 @@ function LoadedMusicEngine({
 }
 
 /**
- * Telegram-style music bar: a slim, undecorated row (cover, title, artist)
- * that expands into the bottom sheet when tapped.
+ * Telegram-style music bar: a slim, highlighted banner (cover, title, artist)
+ * that expands into the bottom sheet when tapped. The accent surface keeps it
+ * readable in every light/dark theme instead of blending into the page.
  */
 function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
-  const { colors, accent } = useTheme();
+  const { accent } = useTheme();
   const { playback, togglePlayback } = useMusicPlayback();
   const { expandPlayer, stopMusic } = useGlobalMusicPlayer();
+  const INK = "#FFFFFF";
+  const INK_MUTED = "rgba(255,255,255,0.82)";
 
   return (
-    <View style={[styles.miniBar, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+    <View style={[styles.miniBar, { backgroundColor: accent, shadowColor: accent }]}>
+      {/* Deepens the accent surface so white text keeps a readable contrast on
+          the lighter brand tones as well as the dark ones. */}
+      <View pointerEvents="none" style={styles.miniBarScrim} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open music player for ${music.track.title}`}
@@ -401,10 +408,10 @@ function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
       >
         <MusicCover track={music.track} size={36} radius={8} />
         <View style={styles.miniBarLabels}>
-          <Text numberOfLines={1} style={[styles.miniBarTitle, { color: colors.text }]}>
+          <Text numberOfLines={1} style={[styles.miniBarTitle, { color: INK }]}>
             {music.track.title}
           </Text>
-          <Text numberOfLines={1} style={[styles.miniBarArtist, { color: colors.textMuted }]}>
+          <Text numberOfLines={1} style={[styles.miniBarArtist, { color: INK_MUTED }]}>
             {music.track.artist}
           </Text>
         </View>
@@ -418,11 +425,11 @@ function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
         style={styles.miniPlay}
       >
         {playback.failed ? (
-          <Ionicons name="alert-circle" size={18} color={colors.textMuted} />
+          <Ionicons name="alert-circle" size={18} color={INK_MUTED} />
         ) : !playback.ready ? (
-          <ActivityIndicator size="small" color={accent} />
+          <ActivityIndicator size="small" color={INK} />
         ) : (
-          <Ionicons name={playback.playing ? "pause" : "play"} size={21} color={colors.text} />
+          <Ionicons name={playback.playing ? "pause" : "play"} size={20} color={INK} />
         )}
       </Pressable>
       <Pressable
@@ -432,7 +439,7 @@ function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
         hitSlop={8}
         style={styles.miniClose}
       >
-        <Ionicons name="close" size={19} color={colors.textMuted} />
+        <Ionicons name="close" size={19} color={INK_MUTED} />
       </Pressable>
     </View>
   );
@@ -440,15 +447,20 @@ function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
 
 /**
  * Inline mini bar mounted at the top of list screens. The provider hides its
- * own docked bar while this one is on screen, so only one bar is ever visible.
+ * own docked banner while this one is on screen, so only one bar is ever
+ * visible. Registration follows focus rather than mount: screens pushed on top
+ * keep the previous screen mounted, and a stale registration would otherwise
+ * suppress the global banner on every page opened from there.
  */
 export function MusicMiniBar() {
   const { activeMusic, registerMiniBar } = useGlobalMusicPlayer();
+  const isFocused = useIsFocused();
 
   useEffect(() => {
+    if (!isFocused) return;
     registerMiniBar(true);
     return () => registerMiniBar(false);
-  }, [registerMiniBar]);
+  }, [isFocused, registerMiniBar]);
 
   if (!activeMusic) return null;
 
@@ -606,7 +618,16 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
   return (
     <GlobalMusicContext.Provider value={value}>
       <MusicPlaybackContext.Provider value={playbackValue}>
-        {children}
+        {/* The banner is part of the page flow, not an overlay, so it can sit
+            above every route without covering that route's own header. */}
+        <View style={styles.appShell}>
+          {showMiniBar && activeMusic ? (
+            <View style={[styles.topBanner, { paddingTop: insets.top }]}>
+              <MusicMiniBarRow music={activeMusic} />
+            </View>
+          ) : null}
+          {children}
+        </View>
         {activeMusic ? (
           <>
             {expanded ? (
@@ -728,11 +749,6 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
                 </Animated.View>
               </View>
             ) : null}
-            {showMiniBar ? (
-              <View pointerEvents="box-none" style={[styles.topDock, { top: insets.top }]}>
-                <MusicMiniBarRow music={activeMusic} />
-              </View>
-            ) : null}
             {minimized ? (
               <Animated.View
                 {...floatingPanResponder.panHandlers}
@@ -808,13 +824,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.9)",
   },
-  topDock: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    zIndex: 1000,
-    elevation: 12,
-  },
+  appShell: { flex: 1, minHeight: 0 },
+  topBanner: { zIndex: 1000 },
   sheetLayer: {
     position: "absolute",
     top: 0,
@@ -851,23 +862,44 @@ const styles = StyleSheet.create({
   sheetHandle: { width: 38, height: 4, borderRadius: 2 },
   sheetActions: { position: "absolute", right: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   action: { padding: 4 },
-  miniBarHost: { paddingTop: 2, paddingBottom: 2 },
+  miniBarHost: { paddingTop: 0, paddingBottom: 0 },
   miniBar: {
-    minHeight: 52,
+    minHeight: 50,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    marginHorizontal: 10,
+    marginTop: 6,
+    marginBottom: 6,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.4)",
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  miniBarScrim: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 14,
+    backgroundColor: "rgba(0,0,0,0.18)",
   },
   miniBarPressed: { opacity: 0.82 },
   miniBarMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   miniBarLabels: { flex: 1, minWidth: 0 },
-  miniPlay: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
+  miniPlay: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   miniBarTitle: { fontSize: 13.5, fontFamily: "Inter_600SemiBold" },
   miniBarArtist: { fontSize: 11.5, marginTop: 1 },
-  miniClose: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
+  miniClose: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   transportControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 22, paddingBottom: 3 },
   mainPlayButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   disabledControl: { opacity: 0.68 },
