@@ -43,6 +43,7 @@ import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import { AfuInputSurface } from "@/components/ui/AfuInputSurface";
 import AfuTextInput from "@/components/ui/AfuTextInput";
 import { CHAT_FAST_DURATION, CHAT_FAST_EASING } from "@/lib/chatMotion";
+import { selectChatMessages } from "@/lib/chatMessageSelect";
 import * as Haptics from "@/lib/haptics";
 import { ImageViewer, useImageViewer } from "@/components/ImageViewer";
 import * as ImagePicker from "expo-image-picker";
@@ -3798,7 +3799,6 @@ function ChatScreen() {
     const newestStored = await getNewestMessageDate(chatId);
     const clearedAtServer = await AsyncStorage.getItem(`chat_cleared_${user.id}_${chatId}`).catch(() => null);
     if (!isCurrentLoad()) return;
-    const messageSelect = `id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, music_track_id, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`;
     const reportMessageLoadError = (stage: string, error: { code?: string; message?: string }) => {
       if (!isCurrentLoad()) return;
       console.error(`[Chat] ${stage} failed`, {
@@ -3811,15 +3811,17 @@ function ChatScreen() {
     let serverMessages: any[] = [];
 
     if (!newestStored) {
-      let firstPageQuery = supabase
-        .from("messages")
-        .select(messageSelect)
-        .eq("chat_id", chatId)
-        .order("sent_at", { ascending: false })
-        .order("id", { ascending: false })
-        .limit(100);
-      if (clearedAtServer) firstPageQuery = firstPageQuery.gt("sent_at", clearedAtServer);
-      const { data: firstPage, error: firstPageError } = await firstPageQuery;
+      const { data: firstPage, error: firstPageError } = await selectChatMessages((columns) => {
+        let query = supabase
+          .from("messages")
+          .select(columns)
+          .eq("chat_id", chatId)
+          .order("sent_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(100);
+        if (clearedAtServer) query = query.gt("sent_at", clearedAtServer);
+        return query;
+      });
       if (firstPageError) {
         reportMessageLoadError("Initial message history load", firstPageError);
       } else {
@@ -3834,17 +3836,20 @@ function ChatScreen() {
         .order("sent_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(100);
-      let deltaQuery = supabase
-        .from("messages")
-        .select(messageSelect)
-        .eq("chat_id", chatId)
-        .gt("sent_at", newestStored)
-        .order("sent_at", { ascending: true })
-        .order("id", { ascending: true })
-        .limit(1000);
+      const buildDeltaQuery = (columns: string) => {
+        let query = supabase
+          .from("messages")
+          .select(columns)
+          .eq("chat_id", chatId)
+          .gt("sent_at", newestStored)
+          .order("sent_at", { ascending: true })
+          .order("id", { ascending: true })
+          .limit(1000);
+        if (clearedAtServer) query = query.gt("sent_at", clearedAtServer);
+        return query;
+      };
       if (clearedAtServer) {
         recentIndexQuery = recentIndexQuery.gt("sent_at", clearedAtServer);
-        deltaQuery = deltaQuery.gt("sent_at", clearedAtServer);
       }
 
       const [
@@ -3852,7 +3857,7 @@ function ChatScreen() {
         { data: deltaRows, error: deltaRowsError },
       ] = await Promise.all([
         recentIndexQuery,
-        deltaQuery,
+        selectChatMessages(buildDeltaQuery),
       ]);
       if (!isCurrentLoad()) return;
       if (recentIndexError) reportMessageLoadError("Recent message index load", recentIndexError);
@@ -3874,13 +3879,15 @@ function ChatScreen() {
 
       let missedRows: any[] = [];
       if (missedIds.length > 0) {
-        let missedQuery = supabase
-          .from("messages")
-          .select(messageSelect)
-          .eq("chat_id", chatId)
-          .in("id", missedIds);
-        if (clearedAtServer) missedQuery = missedQuery.gt("sent_at", clearedAtServer);
-        const { data: fetchedMissed, error: missedError } = await missedQuery;
+        const { data: fetchedMissed, error: missedError } = await selectChatMessages<any[]>((columns) => {
+          let query = supabase
+            .from("messages")
+            .select(columns)
+            .eq("chat_id", chatId)
+            .in("id", missedIds);
+          if (clearedAtServer) query = query.gt("sent_at", clearedAtServer);
+          return query;
+        });
         if (missedError) reportMessageLoadError("Missed message recovery", missedError);
         missedRows = fetchedMissed ?? [];
       }
@@ -4233,15 +4240,17 @@ function ChatScreen() {
         setHasMore(false);
         return;
       }
-      let olderMessagesQuery = supabase
-        .from("messages")
-        .select(`id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, music_track_id, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`)
-        .eq("chat_id", chatId)
-        .lt("sent_at", cursor)
-        .order("sent_at", { ascending: false })
-        .limit(50);
-      if (clearedAt) olderMessagesQuery = olderMessagesQuery.gt("sent_at", clearedAt);
-      const { data, error } = await olderMessagesQuery;
+      const { data, error } = await selectChatMessages<any[]>((columns) => {
+        let query = supabase
+          .from("messages")
+          .select(columns)
+          .eq("chat_id", chatId)
+          .lt("sent_at", cursor)
+          .order("sent_at", { ascending: false })
+          .limit(50);
+        if (clearedAt) query = query.gt("sent_at", clearedAt);
+        return query;
+      });
       if (!isCurrentLoad()) return;
       if (error) return;
       if (data && data.length > 0) {
@@ -8713,12 +8722,14 @@ STRICT RULES:
     }
     notificationTargetLoadRef.current = messageId;
     let cancelled = false;
-    supabase
-      .from("messages")
-      .select(`id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, music_track_id, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`)
-      .eq("id", messageId)
-      .eq("chat_id", chatId)
-      .maybeSingle()
+    selectChatMessages((columns) =>
+      supabase
+        .from("messages")
+        .select(columns)
+        .eq("id", messageId)
+        .eq("chat_id", chatId)
+        .maybeSingle(),
+    )
       .then(({ data }) => {
         if (cancelled || !data) return;
         const row = data as any;
