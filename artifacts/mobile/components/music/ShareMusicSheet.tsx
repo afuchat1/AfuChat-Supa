@@ -1,23 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { OptimizedImage as Image } from "@/components/ui/OptimizedImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { router } from "expo-router";
 import { useTheme } from "@/hooks/useTheme";
-import { showAlert, showToast } from "@/lib/alert";
-import { supabase } from "@/lib/supabase";
-import { notifyChatRecipients } from "@/lib/pushNotifications";
-import { createLocalMessageId } from "@/lib/storage/messageIds";
 import { getLocalConversations, type LocalConversation } from "@/lib/storage/localConversations";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 
@@ -27,103 +14,67 @@ type Props = {
 };
 
 /**
- * Sharing surface for a track: one caption, then either a feed post or a direct
- * send into any recent conversation. Both paths store the track id so the
- * receiver sees a playable music card, never a dead link.
+ * Sharing surface for a track. It never asks for a caption: the song and its
+ * own details are handed to the destination as a draft, so the text is written
+ * where the user can still review it — the post composer or the chat composer.
  */
 export function ShareMusicSheet({ track, onClose }: Props) {
   const { colors, accent } = useTheme();
   const insets = useSafeAreaInsets();
-  const [caption, setCaption] = useState("");
   const [conversations, setConversations] = useState<LocalConversation[]>([]);
-  const [posting, setPosting] = useState(false);
-  const [sendingTo, setSendingTo] = useState<string | null>(null);
 
   useEffect(() => {
     if (!track) return;
-    setCaption("");
-    setSendingTo(null);
-    setPosting(false);
     getLocalConversations()
       .then((rows) => setConversations(rows.filter((row) => !row.is_archived).slice(0, 12)))
       .catch(() => setConversations([]));
   }, [track]);
 
-  const messageBody = useMemo(
-    () => caption.trim() || (track ? `🎵 ${track.title} — ${track.artist}` : ""),
-    [caption, track],
+  const trackLine = useMemo(
+    () => (track ? `🎵 ${track.title} — ${track.artist}` : ""),
+    [track],
   );
 
-  const shareToFeed = useCallback(async () => {
-    if (!track || posting) return;
-    setPosting(true);
-    try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("Please sign in to share.");
-      const { error } = await supabase.from("posts").insert({
-        author_id: auth.user.id,
-        content: messageBody,
-        post_type: "music",
-        music_track_id: track.id,
-        image_url: track.coverUrl ?? null,
-        visibility: "public",
-      });
-      if (error) throw error;
-      showToast("Shared to your feed");
-      onClose();
-    } catch (error) {
-      showAlert("Could not share to feed", error);
-    } finally {
-      setPosting(false);
-    }
-  }, [messageBody, onClose, posting, track]);
+  const openDraftPost = useCallback(() => {
+    if (!track) return;
+    onClose();
+    router.push({
+      pathname: "/create-post",
+      params: {
+        prefill: trackLine,
+        musicTrackId: track.id,
+        musicTitle: track.title,
+        musicArtist: track.artist,
+        ...(track.coverUrl ? { musicCover: track.coverUrl } : {}),
+      },
+    } as any);
+  }, [onClose, track, trackLine]);
 
-  const sendToChat = useCallback(async (conversation: LocalConversation) => {
-    if (!track || sendingTo) return;
-    setSendingTo(conversation.id);
-    try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("Please sign in to share.");
-      const messageId = createLocalMessageId();
-      const { error } = await supabase.from("messages").insert({
-        id: messageId,
-        chat_id: conversation.id,
-        sender_id: auth.user.id,
-        encrypted_content: messageBody,
-        attachment_type: "music",
-        attachment_url: track.coverUrl ?? null,
-        music_track_id: track.id,
-      });
-      if (error) throw error;
-
-      const { data: members } = await supabase
-        .from("chat_members")
-        .select("user_id")
-        .eq("chat_id", conversation.id);
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("display_name, avatar_url")
-        .eq("id", auth.user.id)
-        .maybeSingle();
-      void notifyChatRecipients({
-        recipientIds: (members ?? []).map((member: any) => member.user_id),
-        senderName: profile?.display_name ?? "Someone",
-        senderAvatarUrl: profile?.avatar_url ?? null,
-        body: messageBody,
-        chatId: conversation.id,
-        messageId,
-        senderId: auth.user.id,
-        attachmentType: "music",
-      });
-
-      showToast(`Sent to ${conversation.name || conversation.other_display_name || "chat"}`);
-      onClose();
-    } catch (error) {
-      showAlert("Could not send the song", error);
-    } finally {
-      setSendingTo(null);
-    }
-  }, [messageBody, onClose, sendingTo, track]);
+  const openDraftChat = useCallback((conversation: LocalConversation) => {
+    if (!track) return;
+    const isGroup = !!conversation.is_group || !!conversation.is_channel;
+    onClose();
+    router.push({
+      pathname: "/chat/[id]",
+      params: {
+        id: conversation.id,
+        otherName: isGroup ? "" : conversation.other_display_name || "",
+        otherAvatar: isGroup ? "" : conversation.other_avatar || "",
+        otherId: isGroup ? "" : conversation.other_id || conversation.id,
+        otherHandle: isGroup ? "" : String((conversation as any).other_handle ?? ""),
+        isGroup: isGroup ? "true" : "false",
+        isChannel: conversation.is_channel ? "true" : "false",
+        chatName: isGroup ? conversation.name || "" : "",
+        chatAvatar: isGroup ? conversation.avatar_url || "" : "",
+        draftMusic: JSON.stringify({
+          id: track.id,
+          title: track.title,
+          artist: track.artist,
+          coverUrl: track.coverUrl ?? null,
+        }),
+      },
+    } as any);
+  }, [onClose, track]);
 
   if (!track) return null;
 
@@ -153,30 +104,16 @@ export function ShareMusicSheet({ track, onClose }: Props) {
           </View>
         </View>
 
-        <TextInput
-          value={caption}
-          onChangeText={setCaption}
-          placeholder="Add a caption…"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          maxLength={280}
-          style={[styles.caption, { color: colors.text, backgroundColor: colors.inputBg }]}
-        />
-
         <Pressable
-          onPress={shareToFeed}
-          disabled={posting}
+          onPress={openDraftPost}
           accessibilityRole="button"
-          accessibilityLabel="Share song to feed"
-          style={({ pressed }) => [styles.primary, { backgroundColor: accent }, (pressed || posting) && styles.pressed]}
+          accessibilityLabel="Open this song as a draft post"
+          style={({ pressed }) => [styles.primary, { backgroundColor: accent }, pressed && styles.pressed]}
         >
-          {posting ? <ActivityIndicator size="small" color="#FFFFFF" /> : (
-            <>
-              <Ionicons name="newspaper-outline" size={17} color="#FFFFFF" />
-              <Text style={styles.primaryText}>Share to feed</Text>
-            </>
-          )}
+          <Ionicons name="newspaper-outline" size={17} color="#FFFFFF" />
+          <Text style={styles.primaryText}>Share to feed</Text>
         </Pressable>
+        <Text style={[styles.hint, { color: colors.textMuted }]}>Opens a draft post with this song attached.</Text>
 
         <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Send in chat</Text>
         <ScrollView style={styles.chatList} keyboardShouldPersistTaps="handled">
@@ -188,10 +125,9 @@ export function ShareMusicSheet({ track, onClose }: Props) {
             return (
               <Pressable
                 key={conversation.id}
-                onPress={() => void sendToChat(conversation)}
-                disabled={!!sendingTo}
+                onPress={() => openDraftChat(conversation)}
                 accessibilityRole="button"
-                accessibilityLabel={`Send song to ${name}`}
+                accessibilityLabel={`Open ${name} with this song as a draft`}
                 style={({ pressed }) => [styles.chatRow, pressed && styles.pressed]}
               >
                 <View style={[styles.chatAvatar, { backgroundColor: colors.inputBg }]}>
@@ -204,11 +140,7 @@ export function ShareMusicSheet({ track, onClose }: Props) {
                   )}
                 </View>
                 <Text numberOfLines={1} style={[styles.chatName, { color: colors.text }]}>{name}</Text>
-                {sendingTo === conversation.id ? (
-                  <ActivityIndicator size="small" color={accent} />
-                ) : (
-                  <Ionicons name="paper-plane-outline" size={17} color={colors.textMuted} />
-                )}
+                <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
               </Pressable>
             );
           })}
@@ -238,21 +170,11 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   heading: { fontSize: 16, fontWeight: "700" },
-  trackRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 },
+  trackRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 },
   art: { width: 52, height: 52, borderRadius: 10, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   trackCopy: { flex: 1, minWidth: 0 },
   trackTitle: { fontSize: 15, fontWeight: "700" },
   trackArtist: { fontSize: 12.5, marginTop: 2 },
-  caption: {
-    borderRadius: 14,
-    paddingHorizontal: 13,
-    paddingTop: Platform.OS === "ios" ? 12 : 10,
-    paddingBottom: 10,
-    fontSize: 14,
-    minHeight: 66,
-    textAlignVertical: "top",
-    marginBottom: 12,
-  },
   primary: {
     flexDirection: "row",
     alignItems: "center",
@@ -262,6 +184,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
   },
   primaryText: { color: "#FFFFFF", fontSize: 14.5, fontWeight: "700" },
+  hint: { fontSize: 11.5, textAlign: "center", marginTop: 6 },
   pressed: { opacity: 0.85 },
   sectionLabel: { fontSize: 11, fontWeight: "700", letterSpacing: 0.5, textTransform: "uppercase", marginTop: 18, marginBottom: 6 },
   chatList: { maxHeight: 220 },

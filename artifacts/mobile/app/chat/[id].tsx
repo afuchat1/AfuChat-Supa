@@ -2606,6 +2606,7 @@ function ChatScreen() {
     sharedFileName,
     lensIntro,
     messageId,
+    draftMusic,
   } = useLocalSearchParams<{
     id: string;
     contactId?: string;
@@ -2631,6 +2632,7 @@ function ChatScreen() {
     sharedFileName?: string;
     lensIntro?: string;
     messageId?: string;
+    draftMusic?: string;
   }>();
   const isDraft = id === "new";
   const { user, session, profile, isPremium, subscription, refreshProfile } = useAuth();
@@ -3381,10 +3383,11 @@ function ChatScreen() {
     })();
   }, [showAttachPanel, attachTab]);
 
-  type AttachmentPreview = { uri: string; type: string; name?: string; mimeType?: string; size?: number; trimStart?: number; trimEnd?: number };
+  type AttachmentPreview = { uri: string; type: string; name?: string; mimeType?: string; size?: number; trimStart?: number; trimEnd?: number; trackId?: string; artist?: string };
   const [attachmentPreview, setAttachmentPreview] = useState<AttachmentPreview | null>(null);
   const [selectedImages, setSelectedImages] = useState<AttachmentPreview[]>([]);
   const sharedImageInjectedRef = useRef(false);
+  const musicDraftInjectedRef = useRef(false);
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null);
   const [showVideoTrimmer, setShowVideoTrimmer] = useState(false);
   const [pendingVideoUri, setPendingVideoUri] = useState<{ uri: string; mimeType: string } | null>(null);
@@ -5310,6 +5313,26 @@ function ChatScreen() {
       mimeType,
     });
   }, [sharedFileUri, sharedFileType, sharedFileName, sharedImageUri, sharedImageUris]);
+
+  // A song shared from the music player waits here as a draft: it sits in the
+  // composer until the user writes a message (or leaves it empty) and sends.
+  useEffect(() => {
+    if (!draftMusic || musicDraftInjectedRef.current) return;
+    musicDraftInjectedRef.current = true;
+    try {
+      const parsed = JSON.parse(String(draftMusic));
+      if (!parsed?.id) return;
+      const title = String(parsed.title || "Shared song");
+      const artist = parsed.artist ? String(parsed.artist) : "";
+      setAttachmentPreview({
+        uri: parsed.coverUrl ? String(parsed.coverUrl) : "",
+        type: "music",
+        name: artist ? `${title} — ${artist}` : title,
+        trackId: String(parsed.id),
+        artist,
+      });
+    } catch {}
+  }, [draftMusic]);
 
   // Auto-send a pre-filled message (e.g. from AI Lens "Ask AfuAI" button).
   // Fires once after the chat finishes loading and only for AfuAI direct chats.
@@ -7542,6 +7565,66 @@ STRICT RULES:
     }
   }
 
+  // Sends the song draft held in the composer. No upload is involved: the
+  // message stores the track id so the receiver gets a playable music card.
+  async function sendMusicAttachment(activeChatId: string, track: AttachmentPreview) {
+    if (!user) return;
+    const caption = input.trim() || track.name || "🎵 Shared song";
+    const tempId = createLocalMessageId();
+    const sentAt = new Date().toISOString();
+    const senderSnapshot = {
+      display_name: profile?.display_name || "You",
+      avatar_url: profile?.avatar_url || null,
+      handle: profile?.handle || "",
+    };
+    setMessages((prev) => [{
+      id: tempId,
+      chat_id: activeChatId,
+      sender_id: user.id,
+      encrypted_content: caption,
+      sent_at: sentAt,
+      sender: senderSnapshot,
+      attachment_url: track.uri || null,
+      attachment_type: "music",
+      music_track_id: track.trackId,
+      _pending: true,
+      reactions: [],
+    }, ...prev]);
+    setAttachmentPreview(null);
+    setInput("");
+    saveDraft("");
+
+    try {
+      const { data: inserted, error } = await supabase
+        .from("messages")
+        .insert({
+          chat_id: activeChatId,
+          sender_id: user.id,
+          encrypted_content: caption,
+          attachment_url: track.uri || null,
+          attachment_type: "music",
+          music_track_id: track.trackId,
+        })
+        .select("id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, edited_at, music_track_id")
+        .single();
+      if (error) throw error;
+      if (inserted) await cacheConfirmedOutgoingMessage(inserted, senderSnapshot);
+      setMessages((prev) => prev.map((m) =>
+        m.id === tempId ? { ...m, id: inserted?.id || tempId, _pending: false } : m
+      ));
+      notifyInsertedChatMessage({
+        chatId: activeChatId,
+        messageId: inserted?.id,
+        body: caption,
+        attachmentUrl: track.uri || null,
+        attachmentType: "music",
+      });
+    } catch (error: any) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      showAlert("Could not send the song", error?.message || "Please try again.");
+    }
+  }
+
   async function sendAttachment() {
     if (!user || (!attachmentPreview && selectedImages.length === 0)) return;
     if (isLocalNotes) {
@@ -7555,6 +7638,11 @@ STRICT RULES:
 
     const activeChatId = await getOrCreateChatId();
     if (!activeChatId) return;
+
+    if (attachmentPreview?.type === "music" && attachmentPreview.trackId) {
+      await sendMusicAttachment(activeChatId, attachmentPreview);
+      return;
+    }
 
     const isSendingImage =
       selectedImages.some((image) => image.type === "image") ||
@@ -9532,6 +9620,10 @@ STRICT RULES:
                     {(() => { const d = attachmentPreview.trimEnd! - attachmentPreview.trimStart!; const m = Math.floor(d/60); const s = Math.floor(d%60); return `${m}:${s.toString().padStart(2,"0")}`; })()}
                   </Text>
                 )}
+              </View>
+            ) : attachmentPreview?.type === "music" ? (
+              <View style={[st.attachPreviewFile, { backgroundColor: isDark ? "#1C1C1E" : colors.inputBg }]}>
+                <Ionicons name="musical-notes" size={20} color={isDark ? "#fff" : "#000"} />
               </View>
             ) : (
               <View style={[st.attachPreviewFile, { backgroundColor: isDark ? "#1C1C1E" : colors.inputBg }]}>
