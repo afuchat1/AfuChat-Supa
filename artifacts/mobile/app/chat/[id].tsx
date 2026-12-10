@@ -39,6 +39,7 @@ import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
+import { MusicMiniBar } from "@/components/GlobalMusicPlayer";
 import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import { AfuInputSurface } from "@/components/ui/AfuInputSurface";
 import AfuTextInput from "@/components/ui/AfuTextInput";
@@ -9399,6 +9400,9 @@ STRICT RULES:
         }]}
         onLayout={(e) => setFloatingInputHeight(e.nativeEvent.layout.height)}
       >
+
+        {/* Music player rides above this screen's own composer. */}
+        <MusicMiniBar style={{ marginBottom: 8 }} />
 
         {editingMessage && (
           <View style={[st.replyBanner, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>

@@ -54,6 +54,7 @@ import { useTheme } from "@/hooks/useTheme";
 import * as Haptics from "@/lib/haptics";
 import { showAlert } from "@/lib/alert";
 import { uploadToStorage } from "@/lib/mediaUpload";
+import { audioFocus } from "@/lib/audioFocus";
 import { registerVideoAsset } from "@/lib/videoApi";
 import {
   compressVideoBeforeUpload,
@@ -1922,6 +1923,11 @@ export default function CreateVideoScreen() {
   const { soundName, soundAlbumArt } = useLocalSearchParams<{ soundName?: string; soundAlbumArt?: string }>();
 
   const [phase, setPhase] = useState<Phase>("camera");
+
+  useEffect(() => {
+    // The creator records video with sound — stop music on entry.
+    audioFocus.claimRecording();
+  }, []);
 
   // Posting phase data
   const [postingThumb, setPostingThumb] = useState<string | null>(null);

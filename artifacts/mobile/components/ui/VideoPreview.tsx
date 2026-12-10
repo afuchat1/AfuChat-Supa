@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { VideoView, useVideoPlayer } from "expo-video";
 import type { StyleProp, ViewStyle } from "react-native";
 import { safePause, safePlay } from "@/lib/safeMedia";
+import { audioFocus } from "@/lib/audioFocus";
 
 type ContentFit = "contain" | "cover" | "fill";
 
@@ -45,13 +46,27 @@ export default function VideoPreview({
     player.loop = isLooping;
     player.muted = isMuted;
     player.playbackRate = playbackRate;
-    if (shouldPlay) safePlay(player); else safePause(player);
+    if (shouldPlay) {
+      if (!isMuted) audioFocus.claim("video-preview");
+      safePlay(player);
+    } else safePause(player);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uri]);
 
   useEffect(() => {
-    if (shouldPlay) safePlay(player); else safePause(player);
-  }, [shouldPlay]);
+    if (shouldPlay) {
+      if (!isMuted) audioFocus.claim("video-preview");
+      safePlay(player);
+    } else safePause(player);
+  }, [shouldPlay, isMuted]);
+
+  // Catch playback started through native controls (chat video messages).
+  useEffect(() => {
+    const sub = player.addListener("playingChange", ({ isPlaying }) => {
+      if (isPlaying && !isMuted) audioFocus.claim("video-preview");
+    });
+    return () => sub.remove();
+  }, [player, isMuted]);
 
   useEffect(() => { player.muted = isMuted; }, [isMuted]);
   useEffect(() => { player.loop = isLooping; }, [isLooping]);

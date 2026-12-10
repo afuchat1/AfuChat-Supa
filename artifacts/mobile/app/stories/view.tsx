@@ -29,6 +29,7 @@ import UserName from "@/components/ui/UserName";
 import { showAlert } from "@/lib/alert";
 import { hydrateViewedUsers, markStoriesViewed } from "@/lib/storyViewedStore";
 import { safePause, safePlay } from "@/lib/safeMedia";
+import { audioFocus } from "@/lib/audioFocus";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getCachedStoryMedia } from "@/lib/storyMediaCache";
 import { useTheme } from "@/hooks/useTheme";
@@ -460,8 +461,13 @@ export default function ViewStoryScreen() {
 
   useEffect(() => {
     if (!isVideoStory || !mediaReady) return;
-    if (paused) safePause(storyVideoPlayer); else safePlay(storyVideoPlayer);
-  }, [paused, isVideoStory]);
+    if (paused) {
+      safePause(storyVideoPlayer);
+    } else {
+      if (!storyVideoPlayer.muted) audioFocus.claim("story-video");
+      safePlay(storyVideoPlayer);
+    }
+  }, [paused, isVideoStory, mediaReady]);
 
   // ── Video progress + finish detection (100 ms poll) ──────────────────────────
   useEffect(() => {

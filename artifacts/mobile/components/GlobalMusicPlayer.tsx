@@ -11,6 +11,8 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { audioFocus } from "@/lib/audioFocus";
@@ -196,6 +198,9 @@ function LoadedMusicEngine({
   const readyRef = useRef(false);
   const playingRef = useRef(false);
   const durationRef = useRef(0);
+  // Set when another surface takes audio focus. Prevents a track that was
+  // still loading from auto-starting after the microphone/video claimed it.
+  const focusBlockedRef = useRef(false);
 
   const patch = useCallback((next: Partial<PlaybackState>) => {
     onPlayback((current) => ({ ...current, ...next }));
@@ -207,6 +212,8 @@ function LoadedMusicEngine({
     readyRef.current = false;
     playingRef.current = false;
     durationRef.current = 0;
+    // A new track is an explicit play request; focus is re-evaluated below.
+    focusBlockedRef.current = false;
     onPlayback({ ...EMPTY_PLAYBACK });
     let webAudio: HTMLAudioElement | null = null;
 
@@ -243,6 +250,7 @@ function LoadedMusicEngine({
             readyRef.current = true;
             durationRef.current = Number.isFinite(webAudio.duration) ? webAudio.duration * 1000 : 0;
             patch({ ready: true, duration: durationRef.current });
+            if (focusBlockedRef.current) return;
             void webAudio.play().catch(() => patch({ playing: false }));
           };
           webAudio.ontimeupdate = () => {
@@ -250,6 +258,11 @@ function LoadedMusicEngine({
           };
           webAudio.onplay = () => {
             if (!mountedRef.current) return;
+            // A surface claimed audio focus while play() was settling.
+            if (focusBlockedRef.current) {
+              webAudio.pause();
+              return;
+            }
             playingRef.current = true;
             patch({ playing: true });
           };
@@ -277,6 +290,10 @@ function LoadedMusicEngine({
         await audioModule.setAudioModeAsync(AFUMUSIC_AUDIO_MODE);
         if (!mountedRef.current) return;
         nativeSubscription = audioPlayer.addListener("playbackStatusUpdate", onNativeStatus);
+        if (focusBlockedRef.current) {
+          patch({ playing: false });
+          return;
+        }
         audioPlayer.play();
         audioPlayer.setActiveForLockScreen(
           true,
@@ -303,6 +320,7 @@ function LoadedMusicEngine({
 
     void load();
     const unsubscribeFocus = audioFocus.subscribe(() => {
+      focusBlockedRef.current = true;
       webAudioRef.current?.pause();
       if (Platform.OS !== "web") audioPlayer.pause();
       playingRef.current = false;
@@ -344,8 +362,10 @@ function LoadedMusicEngine({
         const audio = webAudioRef.current;
         if (!audio) return;
         if (audio.ended || (audio.duration > 0 && audio.currentTime >= audio.duration)) audio.currentTime = 0;
-        if (audio.paused) await audio.play();
-        else audio.pause();
+        if (audio.paused) {
+          focusBlockedRef.current = false;
+          await audio.play();
+        } else audio.pause();
         return;
       }
       if (!audioPlayer.isLoaded) return;
@@ -353,7 +373,10 @@ function LoadedMusicEngine({
         await audioPlayer.seekTo(0);
       }
       if (playingRef.current) audioPlayer.pause();
-      else audioPlayer.play();
+      else {
+        focusBlockedRef.current = false;
+        audioPlayer.play();
+      }
     } catch {
       patch({ failed: true });
     }
@@ -382,31 +405,30 @@ function LoadedMusicEngine({
 }
 
 /**
- * Slim music banner that lives in the page flow, attached to the screen's own
- * tab bar. It uses the same canvas and hairline divider as the surrounding
- * content instead of a floating accent card, so it never covers anything and
- * reads as another row of the header.
+ * Compact music bar drawn as a floating glass card, so it can dock above the
+ * app's bottom navigation, above a screen's own input bar, or at the bottom
+ * edge of a screen that has neither.
  */
-function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
+function MusicBarCard({ music, style }: { music: ActiveMusic; style?: StyleProp<ViewStyle> }) {
   const { colors, accent } = useTheme();
   const { playback, togglePlayback } = useMusicPlayback();
   const { expandPlayer, stopMusic } = useGlobalMusicPlayer();
   const progress = playback.duration > 0 ? Math.min(1, playback.position / playback.duration) : 0;
 
   return (
-    <View style={[styles.miniBar, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+    <FloatingGlassSurface cornerRadius={16} style={[styles.musicBar, style]} contentStyle={styles.musicBarContent}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open music player for ${music.track.title}`}
         onPress={expandPlayer}
-        style={({ pressed }) => [styles.miniBarMain, pressed && styles.miniBarPressed]}
+        style={({ pressed }) => [styles.musicBarMain, pressed && styles.musicBarPressed]}
       >
-        <MusicCover track={music.track} size={30} radius={6} />
-        <View style={styles.miniBarLabels}>
-          <Text numberOfLines={1} style={[styles.miniBarTitle, { color: colors.text }]}>
+        <MusicCover track={music.track} size={32} radius={8} />
+        <View style={styles.musicBarLabels}>
+          <Text numberOfLines={1} style={[styles.musicBarTitle, { color: colors.text }]}>
             {music.track.title}
           </Text>
-          <Text numberOfLines={1} style={[styles.miniBarArtist, { color: colors.textMuted }]}>
+          <Text numberOfLines={1} style={[styles.musicBarArtist, { color: colors.textMuted }]}>
             {music.track.artist}
           </Text>
         </View>
@@ -417,7 +439,7 @@ function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
         onPress={() => togglePlayback()}
         disabled={!playback.ready}
         hitSlop={6}
-        style={styles.miniPlay}
+        style={styles.musicPlay}
       >
         {playback.failed ? (
           <Ionicons name="alert-circle" size={17} color={colors.textMuted} />
@@ -432,29 +454,45 @@ function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
         accessibilityLabel="Close music player"
         onPress={stopMusic}
         hitSlop={8}
-        style={styles.miniClose}
+        style={styles.musicClose}
       >
         <Ionicons name="close" size={17} color={colors.textMuted} />
       </Pressable>
-      {/* Real playback progress, drawn on the banner's own bottom edge. */}
-      <View pointerEvents="none" style={[styles.miniProgressTrack, { backgroundColor: colors.border }]}>
-        <View style={[styles.miniProgressFill, { width: `${progress * 100}%`, backgroundColor: accent }]} />
+      {/* Real playback progress, drawn on the card's own bottom edge. */}
+      <View pointerEvents="none" style={[styles.musicBarProgressTrack, { backgroundColor: colors.border }]}>
+        <View style={[styles.musicBarProgressFill, { width: `${progress * 100}%`, backgroundColor: accent }]} />
       </View>
-    </View>
+    </FloatingGlassSurface>
   );
 }
 
 /**
- * Inline music banner mounted by screens that own a tab bar. It sits in the
- * page flow directly under those tabs, so it never overlays content and only
- * one banner is rendered per screen.
+ * Inline music bar for screens that own a fixed bottom input bar (the chat
+ * composer). Mount it inside that bar's container so it rides above the input.
  */
-export function MusicMiniBar() {
+export function MusicMiniBar({ style }: { style?: StyleProp<ViewStyle> }) {
   const { activeMusic } = useGlobalMusicPlayer();
 
   if (!activeMusic) return null;
 
-  return <MusicMiniBarRow music={activeMusic} />;
+  return <MusicBarCard music={activeMusic} style={style} />;
+}
+
+/**
+ * Music bar docked at the bottom of the app shell. `bottomOffset` comes from the
+ * layout: just above the floating tab pill when that nav is on screen,
+ * otherwise just above the bottom safe-area inset.
+ */
+export function GlobalMusicBar({ bottomOffset }: { bottomOffset: number }) {
+  const { activeMusic } = useGlobalMusicPlayer();
+
+  if (!activeMusic) return null;
+
+  return (
+    <View pointerEvents="box-none" style={[styles.musicDock, { bottom: bottomOffset }]}>
+      <MusicBarCard music={activeMusic} />
+    </View>
+  );
 }
 
 export function GlobalMusicPlayerProvider({ children }: { children: ReactNode }) {
@@ -835,31 +873,36 @@ const styles = StyleSheet.create({
   sheetHandle: { width: 38, height: 4, borderRadius: 2 },
   sheetActions: { position: "absolute", right: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   action: { padding: 4 },
-  miniBar: {
-    minHeight: 44,
+  musicDock: {
+    position: "absolute",
+    left: 20,
+    right: 20,
+    zIndex: 105,
+  },
+  musicBar: { width: "100%", height: 54 },
+  musicBarContent: {
+    flex: 1,
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
+    gap: 6,
+    paddingHorizontal: 10,
   },
-  miniBarPressed: { opacity: 0.7 },
-  miniBarMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 9 },
-  miniBarLabels: { flex: 1, minWidth: 0 },
-  miniPlay: {
+  musicBarPressed: { opacity: 0.7 },
+  musicBarMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 9 },
+  musicBarLabels: { flex: 1, minWidth: 0 },
+  musicPlay: {
     width: 30,
     height: 30,
     borderRadius: 15,
     alignItems: "center",
     justifyContent: "center",
   },
-  miniBarTitle: { fontSize: 12.5, fontFamily: "Inter_600SemiBold" },
-  miniBarArtist: { fontSize: 10.5, marginTop: 1 },
-  miniClose: { width: 26, height: 26, alignItems: "center", justifyContent: "center" },
-  miniProgressTrack: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2 },
-  miniProgressFill: { height: 2 },
+  musicBarTitle: { fontSize: 12.5, fontFamily: "Inter_600SemiBold" },
+  musicBarArtist: { fontSize: 10.5, marginTop: 1 },
+  musicClose: { width: 26, height: 26, alignItems: "center", justifyContent: "center" },
+  musicBarProgressTrack: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2 },
+  musicBarProgressFill: { height: 2 },
   transportControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 22, paddingBottom: 3 },
   mainPlayButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   disabledControl: { opacity: 0.68 },

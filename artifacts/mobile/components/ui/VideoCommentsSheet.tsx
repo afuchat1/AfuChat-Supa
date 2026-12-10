@@ -241,6 +241,7 @@ function VoicePlayer({
   const [positionMs, setPositionMs] = useState(0);
   const [durationMs, setDurationMs] = useState(Math.max(1000, durationSecs * 1000));
   const containerWidth = useRef(220);
+  const playerId = useRef(`comments-voice-${Math.random().toString(36).slice(2)}`).current;
   const heights = useMemo(() => genWaveHeights(uri), [uri]);
   const progress = durationMs > 0 ? positionMs / durationMs : 0;
 
@@ -262,7 +263,8 @@ function VoicePlayer({
   }, [sound]);
 
   useEffect(() => {
-    const unsubscribe = audioFocus.subscribe(() => {
+    const unsubscribe = audioFocus.subscribe((source) => {
+      if (source === playerId) return;
       sound.pause();
       void sound.seekTo(0).catch(() => {});
       setPlaying(false);
@@ -271,7 +273,7 @@ function VoicePlayer({
     return () => {
       unsubscribe();
     };
-  }, [sound]);
+  }, [sound, playerId]);
 
   async function togglePlay() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -280,6 +282,7 @@ function VoicePlayer({
       setPlaying(false);
     } else {
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, interruptionMode: "doNotMix" });
+      audioFocus.claim(playerId);
       sound.play();
       setPlaying(true);
     }

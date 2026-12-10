@@ -22,7 +22,7 @@ import { safeRouter } from "@/lib/navUtils";
 import { prepareMediaForUpload } from "@/lib/mediaUpload";
 import { extractEmbeddedArtwork } from "@/lib/musicArtwork";
 import type { MusicTrackInput } from "@/lib/afuMusic";
-import { MusicMiniBar, useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
+import { useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import { useTheme } from "@/hooks/useTheme";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 
@@ -793,7 +793,6 @@ export default function AfuMusicApp({
           </View>
         </View>
       </View>
-      <MusicMiniBar />
       <ScrollView
         style={styles.pageScroll}
         contentContainerStyle={styles.pageContent}

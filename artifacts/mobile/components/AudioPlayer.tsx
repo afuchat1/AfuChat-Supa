@@ -128,10 +128,22 @@ function AudioPlayerActive({
 
   useEffect(() => {
     mountedRef.current = true;
-    const unsubscribe = audioFocus.subscribe(() => {
+    const unsubscribe = audioFocus.subscribe((source) => {
+      // Ignore the claim this player itself made when it started playing.
+      if (source === playerId) return;
       // Stop immediately when the microphone takes audio focus. Unmounting
       // alone is not enough because the native player's cleanup is asynchronous.
-      if (Platform.OS === "web") return;
+      if (Platform.OS === "web") {
+        const audio = webAudioRef.current;
+        if (audio) {
+          audio.pause();
+          audio.currentTime = 0;
+        }
+        setIsPlaying(false);
+        setPositionMs(0);
+        voicePlaybackCoordinator.finished(playerId);
+        return;
+      }
       audioPlayer.pause();
       void audioPlayer.seekTo(0).catch(() => {});
       if (mountedRef.current) {
@@ -161,6 +173,7 @@ function AudioPlayerActive({
             if (!mounted || !webAudio) return;
             setDurationMs(Number.isFinite(webAudio.duration) ? webAudio.duration * 1000 : 0);
             setIsLoaded(true);
+            audioFocus.claim(playerId);
             void webAudio.play().catch(() => {});
           };
           webAudio.ontimeupdate = () => {
@@ -209,7 +222,10 @@ function AudioPlayerActive({
             voicePlaybackCoordinator.finished(playerId);
           }
         });
-        if (mounted) audioPlayer.play();
+        if (mounted) {
+          audioFocus.claim(playerId);
+          audioPlayer.play();
+        }
       } catch {
         // Audio load failed — notify parent so it can reset to idle (tap-to-retry).
         if (mounted) { setHasError(true); onError?.(); }
@@ -228,7 +244,7 @@ function AudioPlayerActive({
       statusSubscription?.remove();
       if (Platform.OS !== "web") audioPlayer.pause();
     };
-  }, [audioPlayer, uri]);
+  }, [audioPlayer, uri, playerId]);
 
   const togglePlay = useCallback(async () => {
     if (!isLoaded) return;
@@ -239,8 +255,10 @@ function AudioPlayerActive({
         if (audio.ended || (audio.duration > 0 && audio.currentTime >= audio.duration)) {
           audio.currentTime = 0;
         }
-        if (audio.paused) await audio.play();
-        else audio.pause();
+        if (audio.paused) {
+          audioFocus.claim(playerId);
+          await audio.play();
+        } else audio.pause();
         return;
       }
       if (isPlaying) {
@@ -250,10 +268,11 @@ function AudioPlayerActive({
           await audioPlayer.seekTo(0);
           finishedRef.current = false;
         }
+        audioFocus.claim(playerId);
         audioPlayer.play();
       }
     } catch {}
-  }, [audioPlayer, isPlaying, positionMs, durationMs, isLoaded]);
+  }, [audioPlayer, isPlaying, positionMs, durationMs, isLoaded, playerId]);
 
   const cycleSpeed = useCallback(async () => {
     if (!isLoaded) return;

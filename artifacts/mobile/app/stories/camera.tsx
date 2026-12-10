@@ -19,6 +19,7 @@ import FilterSelector from "@/components/camera/FilterSelector";
 import FaceFilterOverlay from "@/components/camera/FaceFilterOverlay";
 import { FilterId } from "@/components/camera/filterDefs";
 import { prepareMediaForUpload } from "@/lib/mediaUpload";
+import { audioFocus } from "@/lib/audioFocus";
 import { setStoryMediaDraft } from "@/lib/storyMediaDraft";
 import { useTheme } from "@/hooks/useTheme";
 
@@ -43,6 +44,8 @@ function NativeCameraScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      // The camera can record video with sound — stop music on entry.
+      audioFocus.claimRecording();
       setProcessing(false);
       setRecording(false);
     }, [])

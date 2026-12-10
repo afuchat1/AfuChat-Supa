@@ -13,7 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AppState, BackHandler, I18nManager, Image, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
 import { router, Stack, useGlobalSearchParams, usePathname, useRootNavigationState } from "expo-router";
 import { setCurrentPage, resolvePageInfo } from "@/lib/pageTracker";
@@ -61,7 +61,8 @@ import PushNotificationManager from "@/components/PushNotificationManager";
 import PlayStoreUpdateManager from "@/components/PlayStoreUpdateManager";
 import { initActivityTracker } from "@/lib/activityTracker";
 import { MiniAppRuntimeProvider } from "@/lib/superapp/MiniAppRuntime";
-import { GlobalMusicPlayerProvider } from "@/components/GlobalMusicPlayer";
+import { GlobalMusicBar, GlobalMusicPlayerProvider } from "@/components/GlobalMusicPlayer";
+import { getAppNav } from "@/components/superapp/AppPageShell";
 import { CompactTabBar, normalizeTabPath } from "./(tabs)/_tabLayout";
 import { AnimationGuardInit } from "@/components/AnimationGuardInit";
 import NativeShareShortcutSync from "@/components/NativeShareShortcutSync";
@@ -299,6 +300,36 @@ function GlobalBottomNav() {
       displayName={profile?.display_name}
     />
   );
+}
+
+// ─── Global music bar ─────────────────────────────────────────────────────────
+// The player docks at the bottom of the shell: directly above the floating tab
+// pill on bottom-nav routes, otherwise just above the bottom safe area. Chat
+// screens mount the same bar above their own composer instead.
+const TAB_PILL_HEIGHT = 56;
+
+function GlobalMusicDock() {
+  const { session, user } = useAuth();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === "web" && width >= 980;
+  const appId = /^\/app\/([^/?#]+)/.exec(pathname)?.[1];
+  const appNavItems = appId ? getAppNav(appId as never) : null;
+  // Mini apps that define destinations render the same floating pill.
+  const appNavVisible = Array.isArray(appNavItems) && appNavItems.length > 1;
+  const navVisible =
+    Boolean(session || user) && !isDesktop &&
+    (BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname)) || appNavVisible);
+
+  // The chat composer renders the bar inside its own input container.
+  if (pathname.startsWith("/chat/")) return null;
+
+  const bottomOffset = navVisible
+    ? Math.max(insets.bottom, 8) + 6 + TAB_PILL_HEIGHT + 8
+    : Math.max(insets.bottom, 8) + 8;
+
+  return <GlobalMusicBar bottomOffset={bottomOffset} />;
 }
 
 function ThemedStatusBar() {
@@ -756,6 +787,7 @@ export default function RootLayout() {
                                     <NativeShareShortcutSync />
                                     <AppNavigationStack />
                                     <GlobalBottomNav />
+                                    <GlobalMusicDock />
                                     <IncomingCallModal />
                                     <ToastContainer />
                                     <AlertModal />
