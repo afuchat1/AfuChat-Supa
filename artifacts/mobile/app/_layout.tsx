@@ -272,8 +272,9 @@ function AppNavigationStack() {
 }
 
 // ─── Global bottom navigation ─────────────────────────────────────────────────
-// Rendered at the root so the floating tab bar survives refreshes, direct route
-// visits and mini-app pages instead of disappearing with the (tabs) group.
+// Rendered at the root so the floating tab bar survives refreshes and direct
+// visits to the five bottom-nav routes. Individual apps live under /app/<appId>
+// and own their own routes, so the bar never follows them.
 const BOTTOM_NAV_ROUTES = [
   "/(tabs)/chats",
   "/(tabs)/discover",
@@ -287,10 +288,7 @@ function GlobalBottomNav() {
   const pathname = usePathname();
   const { width } = useWindowDimensions();
   const isDesktop = Platform.OS === "web" && width >= 980;
-  const onBottomNavRoute =
-    BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname)) ||
-    pathname === "/app" ||
-    pathname.startsWith("/app/");
+  const onBottomNavRoute = BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname));
 
   if (!(session || user) || isDesktop || !onBottomNavRoute) return null;
 
