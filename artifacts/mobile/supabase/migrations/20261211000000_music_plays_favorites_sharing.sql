@@ -81,7 +81,7 @@ begin
 end;
 $$;
 
-revoke all on function public.record_music_play(uuid) from public;
+revoke all on function public.record_music_play(uuid) from public, anon;
 grant execute on function public.record_music_play(uuid) to authenticated;
 
 -- ── Favorite song on a profile ──────────────────────────────────────────────
@@ -134,7 +134,7 @@ begin
 end;
 $$;
 
-revoke all on function public.set_favorite_music_track(uuid) from public;
+revoke all on function public.set_favorite_music_track(uuid) from public, anon;
 grant execute on function public.set_favorite_music_track(uuid) to authenticated;
 
 -- ── Music references in chats and posts ────────────────────────────────────
