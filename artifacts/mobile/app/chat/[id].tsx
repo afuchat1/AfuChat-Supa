@@ -3669,6 +3669,10 @@ function ChatScreen() {
       return;
     }
 
+    // Messages already in the local cache are never returned by the server
+    // delta below (they are older than the local cursor), but the user is
+    // reading them now, so their read receipts still have to be written.
+    let cachedForRead: any[] = [];
     // ── Load from local SQLite cache first (instant render, no network) ──
     {
       // getLocalMessages returns oldest-first (ASC). FlatList is inverted so index 0
@@ -3681,6 +3685,7 @@ function ChatScreen() {
       ]);
       if (!isCurrentLoad()) return;
       const cached = clearedAt ? allCached.filter((m) => m.sent_at > clearedAt) : allCached;
+      cachedForRead = cached;
       if (cached.length > 0) {
         const newestFirst = [...cached].reverse();
         setMessages((previous) => {
@@ -4020,7 +4025,24 @@ function ChatScreen() {
       }
 
       // ── Background: mark incoming messages as read ────────────────────────────
-      const unreadFromOthers = data.filter((m: any) => m.sender_id !== user.id);
+      // GlobalInboxListener and push handling persist incoming messages to the
+      // local cache as soon as they arrive. Those rows are already older than
+      // the local cursor when the chat opens, so the server delta above never
+      // returns them — but they are exactly what the user is reading. Without
+      // them here no read receipt is written and get_chat_list keeps counting
+      // the chat as unread forever.
+      const readCandidates = new Map<string, any>();
+      for (const message of [...cachedForRead.slice(-100), ...data]) {
+        if (
+          message?.id &&
+          !message.is_pending &&
+          !message._pending &&
+          message.sender_id !== user.id
+        ) {
+          readCandidates.set(message.id, message);
+        }
+      }
+      const unreadFromOthers = [...readCandidates.values()];
       if (unreadFromOthers.length > 0) {
         // System conversations must clear their unread badge when opened.
         // Regular chats still respect the user's read-receipt preference.
