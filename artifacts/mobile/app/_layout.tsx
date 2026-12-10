@@ -62,6 +62,7 @@ import PlayStoreUpdateManager from "@/components/PlayStoreUpdateManager";
 import { initActivityTracker } from "@/lib/activityTracker";
 import { MiniAppRuntimeProvider } from "@/lib/superapp/MiniAppRuntime";
 import { GlobalMusicPlayerProvider } from "@/components/GlobalMusicPlayer";
+import { CompactTabBar, normalizeTabPath } from "./(tabs)/_tabLayout";
 import { AnimationGuardInit } from "@/components/AnimationGuardInit";
 import NativeShareShortcutSync from "@/components/NativeShareShortcutSync";
 import { safeRouter } from "@/lib/navUtils";
@@ -268,6 +269,38 @@ function AppNavigationStack() {
     </Stack>
   );
   return stack;
+}
+
+// ─── Global bottom navigation ─────────────────────────────────────────────────
+// Rendered at the root so the floating tab bar survives refreshes, direct route
+// visits and mini-app pages instead of disappearing with the (tabs) group.
+const BOTTOM_NAV_ROUTES = [
+  "/(tabs)/chats",
+  "/(tabs)/discover",
+  "/(tabs)/shorts",
+  "/(tabs)/apps",
+  "/(tabs)/me",
+];
+
+function GlobalBottomNav() {
+  const { session, user, profile } = useAuth();
+  const pathname = usePathname();
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === "web" && width >= 980;
+  const onBottomNavRoute =
+    BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname)) ||
+    pathname === "/app" ||
+    pathname.startsWith("/app/");
+
+  if (!(session || user) || isDesktop || !onBottomNavRoute) return null;
+
+  return (
+    <CompactTabBar
+      userId={user?.id}
+      avatarUrl={profile?.avatar_url}
+      displayName={profile?.display_name}
+    />
+  );
 }
 
 function ThemedStatusBar() {
@@ -724,6 +757,7 @@ export default function RootLayout() {
                                     <IncomingShareGate navigationReady={!!rootNavigationState?.key} />
                                     <NativeShareShortcutSync />
                                     <AppNavigationStack />
+                                    <GlobalBottomNav />
                                     <IncomingCallModal />
                                     <ToastContainer />
                                     <AlertModal />

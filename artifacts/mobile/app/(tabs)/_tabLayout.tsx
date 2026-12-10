@@ -10,10 +10,8 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from "react-native";
-import { OptimizedImage as ExpoImage } from "@/components/ui/OptimizedImage";
 import { usePathname } from "expo-router";
 import { safeRouter } from "@/lib/navUtils";
 import type { RealtimeChannel, Session } from "@supabase/supabase-js";
@@ -42,7 +40,7 @@ const BOTTOM_TABS = [
   { route: "/(tabs)/me",       icon: "person-circle",      label: "navigation.me"       },
 ] as const;
 
-function normalizeTabPath(p: string): string {
+export function normalizeTabPath(p: string): string {
   if (p === "/" || p === "/(tabs)" || p === "/(tabs)/index") return "/(tabs)/chats";
   if (p === "/chats"    || p === "/(tabs)/chats")    return "/(tabs)/chats";
   if (p === "/discover" || p === "/(tabs)/discover") return "/(tabs)/discover";
@@ -461,13 +459,6 @@ export default function TabLayout() {
   const { colors } = useTheme();
   const isLoggedIn     = !!session || !!user;
   const prevSessionRef = useRef<Session | null>(null);
-  const insets         = useSafeAreaInsets();
-  const { width }      = useWindowDimensions();
-  const pathname       = usePathname();
-  const isDesktop      = Platform.OS === "web" && width >= 980;
-  const activeRoute    = normalizeTabPath(pathname);
-  const isAfuSearch    =
-    activeRoute === "/app/afusearch" || activeRoute.startsWith("/app/afusearch/");
 
   useEffect(() => {
     if (loading) return;
@@ -499,14 +490,6 @@ export default function TabLayout() {
     <TabSwipeProvider>
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <ClassicTabLayout isLoggedIn={isLoggedIn} />
-
-        {isLoggedIn && !isDesktop && !isAfuSearch && (
-          <CompactTabBar
-            userId={user?.id}
-            avatarUrl={profile?.avatar_url}
-            displayName={profile?.display_name}
-          />
-        )}
 
         {isLoggedIn && (
           <Security2FABanner userId={user?.id} />
