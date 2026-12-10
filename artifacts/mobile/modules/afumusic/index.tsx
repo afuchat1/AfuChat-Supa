@@ -22,7 +22,7 @@ import { safeRouter } from "@/lib/navUtils";
 import { prepareMediaForUpload } from "@/lib/mediaUpload";
 import { extractEmbeddedArtwork } from "@/lib/musicArtwork";
 import type { MusicTrackInput } from "@/lib/afuMusic";
-import { useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
+import { MusicMiniBar, useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import { useTheme } from "@/hooks/useTheme";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 
@@ -782,13 +782,6 @@ export default function AfuMusicApp({
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-      <ScrollView
-        style={styles.pageScroll}
-        contentContainerStyle={styles.pageContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={accent} />}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
       <View style={styles.topBar}>
         <View style={styles.topBarStart}>
           <GlassBackButton onPress={handleBack} accessibilityLabel="Go back" />
@@ -800,6 +793,14 @@ export default function AfuMusicApp({
           </View>
         </View>
       </View>
+      <MusicMiniBar />
+      <ScrollView
+        style={styles.pageScroll}
+        contentContainerStyle={styles.pageContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={accent} />}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
 
       <View style={[styles.searchWrap, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
         <Ionicons name="search" size={18} color={colors.textMuted} />

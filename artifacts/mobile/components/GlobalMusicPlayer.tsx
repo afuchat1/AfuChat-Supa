@@ -383,9 +383,8 @@ function LoadedMusicEngine({
 }
 
 /**
- * Compact, Telegram-style music bar. It shows the current song in a single
- * slim row (play/pause, cover, artist · title, close) and expands the full
- * player when the title is tapped.
+ * Telegram-style music bar: a slim, undecorated row (cover, title, artist)
+ * that expands into the bottom sheet when tapped.
  */
 function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
   const { colors, accent } = useTheme();
@@ -393,7 +392,23 @@ function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
   const { expandPlayer, stopMusic } = useGlobalMusicPlayer();
 
   return (
-    <View style={[styles.miniBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <View style={[styles.miniBar, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open music player for ${music.track.title}`}
+        onPress={expandPlayer}
+        style={({ pressed }) => [styles.miniBarMain, pressed && styles.miniBarPressed]}
+      >
+        <MusicCover track={music.track} size={36} radius={8} />
+        <View style={styles.miniBarLabels}>
+          <Text numberOfLines={1} style={[styles.miniBarTitle, { color: colors.text }]}>
+            {music.track.title}
+          </Text>
+          <Text numberOfLines={1} style={[styles.miniBarArtist, { color: colors.textMuted }]}>
+            {music.track.artist}
+          </Text>
+        </View>
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={playback.playing ? "Pause music" : playback.failed ? "Playback unavailable" : "Play music"}
@@ -403,24 +418,12 @@ function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
         style={styles.miniPlay}
       >
         {playback.failed ? (
-          <Ionicons name="alert-circle" size={17} color={colors.textMuted} />
+          <Ionicons name="alert-circle" size={18} color={colors.textMuted} />
         ) : !playback.ready ? (
           <ActivityIndicator size="small" color={accent} />
         ) : (
-          <Ionicons name={playback.playing ? "pause" : "play"} size={19} color={accent} />
+          <Ionicons name={playback.playing ? "pause" : "play"} size={21} color={colors.text} />
         )}
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Open music player for ${music.track.title}`}
-        onPress={expandPlayer}
-        style={({ pressed }) => [styles.miniBarMain, pressed && styles.miniBarPressed]}
-      >
-        <MusicCover track={music.track} size={28} radius={6} />
-        <Text numberOfLines={1} style={styles.miniBarText}>
-          <Text style={[styles.miniBarArtist, { color: colors.text }]}>{music.track.artist}</Text>
-          <Text style={[styles.miniBarTitle, { color: colors.textMuted }]}> · {music.track.title}</Text>
-        </Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -429,15 +432,15 @@ function MusicMiniBarRow({ music }: { music: ActiveMusic }) {
         hitSlop={8}
         style={styles.miniClose}
       >
-        <Ionicons name="close" size={18} color={colors.textMuted} />
+        <Ionicons name="close" size={19} color={colors.textMuted} />
       </Pressable>
     </View>
   );
 }
 
 /**
- * Inline mini bar mounted by the chat list. The provider hides its own bottom
- * bar while this one is on screen, so only one player bar is ever visible.
+ * Inline mini bar mounted at the top of list screens. The provider hides its
+ * own docked bar while this one is on screen, so only one bar is ever visible.
  */
 export function MusicMiniBar() {
   const { activeMusic, registerMiniBar } = useGlobalMusicPlayer();
@@ -501,6 +504,14 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
     },
   }), [floatingDrag, insets.bottom, insets.top, windowHeight, windowWidth]);
   const [expanded, setExpanded] = useState(false);
+  const [sheetAnim] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(sheetAnim, {
+      toValue: expanded ? 1 : 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+  }, [expanded, sheetAnim]);
   const [minimized, setMinimized] = useState(false);
   const [miniBarCount, setMiniBarCount] = useState(0);
   const [playback, setPlayback] = useState<PlaybackState>(EMPTY_PLAYBACK);
@@ -599,129 +610,126 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
         {activeMusic ? (
           <>
             {expanded ? (
-              <View
-                pointerEvents="box-none"
-                style={[
-                  styles.overlay,
-                  {
-                    left: Math.max(10, (windowWidth - 460) / 2),
-                    right: Math.max(10, (windowWidth - 460) / 2),
-                    bottom: Math.max(insets.bottom, 8) + 68,
-                  },
-                ]}
-              >
-                <View style={[styles.player, styles.playerExpanded, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <View style={styles.sheetTopBar}>
-                    <Text style={[styles.sheetKicker, { color: colors.textMuted }]}>NOW PLAYING</Text>
-                    <View style={styles.sheetActions}>
+              <View pointerEvents="box-none" style={styles.sheetLayer}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close music player"
+                  onPress={() => setExpanded(false)}
+                  style={styles.sheetBackdrop}
+                />
+                <Animated.View
+                  style={[
+                    styles.sheetHost,
+                    {
+                      opacity: sheetAnim,
+                      transform: [{
+                        translateY: sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [320, 0] }),
+                      }],
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.sheet,
+                      {
+                        backgroundColor: colors.surface,
+                        paddingBottom: Math.max(insets.bottom, 10) + 16,
+                      },
+                    ]}
+                  >
+                    <View style={styles.sheetTop}>
+                      <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
+                      <View style={styles.sheetActions}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Minimize to floating player"
+                          onPress={() => { setExpanded(false); setMinimized(true); }}
+                          hitSlop={8}
+                          style={styles.action}
+                        >
+                          <Ionicons name="contract-outline" size={18} color={colors.textMuted} />
+                        </Pressable>
+                        <Pressable accessibilityRole="button" accessibilityLabel="Stop music" onPress={stopMusic} hitSlop={8} style={styles.action}>
+                          <Ionicons name="close" size={20} color={colors.textMuted} />
+                        </Pressable>
+                      </View>
+                    </View>
+                    <View style={styles.songSheet}>
+                      <View style={[styles.largeArtWrap, { backgroundColor: activeMusic.track.coverColor || "#19172F" }]}>
+                        {activeMusic.track.coverUrl ? (
+                          <Image
+                            source={{ uri: activeMusic.track.coverUrl }}
+                            style={StyleSheet.absoluteFill}
+                            contentFit="cover"
+                            transition={150}
+                          />
+                        ) : (
+                          <Ionicons name="musical-notes" size={42} color={activeMusic.track.accentColor || accent} />
+                        )}
+                      </View>
+                      <Text numberOfLines={2} style={[styles.sheetTitle, { color: colors.text }]}>{activeMusic.track.title}</Text>
+                      <Text numberOfLines={1} style={[styles.sheetArtist, { color: colors.textMuted }]}>{activeMusic.track.artist}</Text>
+                    </View>
+                    <View style={styles.timeline}>
+                      <Pressable
+                        accessibilityRole="adjustable"
+                        accessibilityLabel="Track position"
+                        accessibilityValue={{ min: 0, max: playback.duration, now: playback.position }}
+                        onLayout={(event) => { seekWidth.current = event.nativeEvent.layout.width || 1; }}
+                        onPress={(event) => {
+                          if (!playback.ready || !playback.duration) return;
+                          seekTo((event.nativeEvent.locationX / seekWidth.current) * playback.duration);
+                        }}
+                        style={[styles.seekTrack, { backgroundColor: colors.border }]}
+                      >
+                        <View style={[styles.seekFill, { width: `${progress * 100}%`, backgroundColor: accent }]} />
+                        <View style={[styles.seekThumb, { left: `${progress * 100}%`, backgroundColor: accent }]} />
+                      </Pressable>
+                      <View style={styles.timeRow}>
+                        <Text style={[styles.timeText, { color: colors.textMuted }]}>{formatMusicTime(playback.position)}</Text>
+                        <Text style={[styles.timeText, { color: colors.textMuted }]}>
+                          {playback.duration ? formatMusicTime(playback.duration) : "--:--"}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.transportControls}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Collapse player"
-                        onPress={() => setExpanded(false)}
-                        hitSlop={8}
-                        style={styles.action}
+                        accessibilityLabel="Play previous track"
+                        onPress={playPrevious}
+                        disabled={!hasPrevious || advancing}
+                        style={[styles.skipButton, (!hasPrevious || advancing) && styles.disabledControl]}
                       >
-                        <Ionicons name="chevron-down" size={19} color={colors.textMuted} />
+                        <Ionicons name="play-skip-back" size={22} color={colors.textSecondary} />
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Minimize to floating player"
-                        onPress={() => { setExpanded(false); setMinimized(true); }}
-                        hitSlop={8}
-                        style={styles.action}
+                        accessibilityLabel={playback.playing ? "Pause music" : playback.failed ? "Playback unavailable" : "Play music"}
+                        onPress={() => togglePlayback()}
+                        disabled={!playback.ready}
+                        style={[styles.mainPlayButton, { backgroundColor: accent }, !playback.ready && styles.disabledControl]}
                       >
-                        <Ionicons name="contract-outline" size={18} color={colors.textMuted} />
+                        {playback.failed ? <Ionicons name="alert-circle" size={22} color="#FFFFFF" /> :
+                          !playback.ready ? <ActivityIndicator size="small" color="#FFFFFF" /> :
+                          <Ionicons name={playback.playing ? "pause" : "play"} size={22} color="#FFFFFF" />}
                       </Pressable>
-                      <Pressable accessibilityRole="button" accessibilityLabel="Stop music" onPress={stopMusic} hitSlop={8} style={styles.action}>
-                        <Ionicons name="close" size={18} color={colors.textMuted} />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Play next track"
+                        onPress={playNext}
+                        disabled={!hasNext || advancing}
+                        style={[styles.skipButton, (!hasNext || advancing) && styles.disabledControl]}
+                      >
+                        {advancing ? <ActivityIndicator size="small" color={colors.textSecondary} /> :
+                          <Ionicons name="play-skip-forward" size={22} color={colors.textSecondary} />}
                       </Pressable>
                     </View>
                   </View>
-                  <View style={styles.songSheet}>
-                    <View style={[styles.largeArtWrap, { backgroundColor: activeMusic.track.coverColor || "#19172F" }]}>
-                      {activeMusic.track.coverUrl ? (
-                        <Image
-                          source={{ uri: activeMusic.track.coverUrl }}
-                          style={StyleSheet.absoluteFill}
-                          contentFit="cover"
-                          transition={150}
-                        />
-                      ) : (
-                        <Ionicons name="musical-notes" size={42} color={activeMusic.track.accentColor || accent} />
-                      )}
-                    </View>
-                    <Text numberOfLines={2} style={[styles.sheetTitle, { color: colors.text }]}>{activeMusic.track.title}</Text>
-                    <Text numberOfLines={1} style={[styles.sheetArtist, { color: colors.textMuted }]}>{activeMusic.track.artist}</Text>
-                  </View>
-                  <View style={styles.timeline}>
-                    <Pressable
-                      accessibilityRole="adjustable"
-                      accessibilityLabel="Track position"
-                      accessibilityValue={{ min: 0, max: playback.duration, now: playback.position }}
-                      onLayout={(event) => { seekWidth.current = event.nativeEvent.layout.width || 1; }}
-                      onPress={(event) => {
-                        if (!playback.ready || !playback.duration) return;
-                        seekTo((event.nativeEvent.locationX / seekWidth.current) * playback.duration);
-                      }}
-                      style={[styles.seekTrack, { backgroundColor: colors.border }]}
-                    >
-                      <View style={[styles.seekFill, { width: `${progress * 100}%`, backgroundColor: accent }]} />
-                      <View style={[styles.seekThumb, { left: `${progress * 100}%`, backgroundColor: accent }]} />
-                    </Pressable>
-                    <View style={styles.timeRow}>
-                      <Text style={[styles.timeText, { color: colors.textMuted }]}>{formatMusicTime(playback.position)}</Text>
-                      <Text style={[styles.timeText, { color: colors.textMuted }]}>
-                        {playback.duration ? formatMusicTime(playback.duration) : "--:--"}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.transportControls}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Play previous track"
-                      onPress={playPrevious}
-                      disabled={!hasPrevious || advancing}
-                      style={[styles.skipButton, (!hasPrevious || advancing) && styles.disabledControl]}
-                    >
-                      <Ionicons name="play-skip-back" size={22} color={colors.textSecondary} />
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={playback.playing ? "Pause music" : playback.failed ? "Playback unavailable" : "Play music"}
-                      onPress={() => togglePlayback()}
-                      disabled={!playback.ready}
-                      style={[styles.mainPlayButton, { backgroundColor: accent }, !playback.ready && styles.disabledControl]}
-                    >
-                      {playback.failed ? <Ionicons name="alert-circle" size={22} color="#FFFFFF" /> :
-                        !playback.ready ? <ActivityIndicator size="small" color="#FFFFFF" /> :
-                        <Ionicons name={playback.playing ? "pause" : "play"} size={22} color="#FFFFFF" />}
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Play next track"
-                      onPress={playNext}
-                      disabled={!hasNext || advancing}
-                      style={[styles.skipButton, (!hasNext || advancing) && styles.disabledControl]}
-                    >
-                      {advancing ? <ActivityIndicator size="small" color={colors.textSecondary} /> :
-                        <Ionicons name="play-skip-forward" size={22} color={colors.textSecondary} />}
-                    </Pressable>
-                  </View>
-                </View>
+                </Animated.View>
               </View>
             ) : null}
             {showMiniBar ? (
-              <View
-                pointerEvents="box-none"
-                style={[
-                  styles.overlay,
-                  {
-                    left: Math.max(10, (windowWidth - 460) / 2),
-                    right: Math.max(10, (windowWidth - 460) / 2),
-                    bottom: Math.max(insets.bottom, 8) + 68,
-                  },
-                ]}
-              >
+              <View pointerEvents="box-none" style={[styles.topDock, { top: insets.top }]}>
                 <MusicMiniBarRow music={activeMusic} />
               </View>
             ) : null}
@@ -800,46 +808,66 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.9)",
   },
-  overlay: {
+  topDock: {
     position: "absolute",
-    left: 10,
-    right: 10,
+    left: 0,
+    right: 0,
     zIndex: 1000,
     elevation: 12,
   },
-  player: {
-    paddingHorizontal: 12,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-    ...Platform.select({
-      web: { boxShadow: "0 8px 24px rgba(0,0,0,0.18)" } as any,
-      default: { elevation: 8 },
-    }),
+  sheetLayer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 1000,
+    elevation: 14,
   },
-  playerExpanded: { gap: 10, paddingVertical: 10 },
-  sheetTopBar: { minHeight: 28, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  sheetKicker: { fontSize: 9, fontWeight: "700", letterSpacing: 1.3 },
-  sheetActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sheetBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  sheetHost: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+  },
+  sheet: {
+    width: "100%",
+    maxWidth: 560,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 20,
+    paddingTop: 6,
+  },
+  sheetTop: { minHeight: 26, alignItems: "center", justifyContent: "center" },
+  sheetHandle: { width: 38, height: 4, borderRadius: 2 },
+  sheetActions: { position: "absolute", right: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   action: { padding: 4 },
-  miniBarHost: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 6 },
+  miniBarHost: { paddingTop: 2, paddingBottom: 2 },
   miniBar: {
-    minHeight: 44,
+    minHeight: 52,
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   miniBarPressed: { opacity: 0.82 },
-  miniBarMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: 2 },
-  miniPlay: { width: 26, height: 26, alignItems: "center", justifyContent: "center" },
-  miniBarText: { flex: 1, minWidth: 0, fontSize: 13 },
-  miniBarArtist: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  miniBarTitle: { fontSize: 13 },
-  miniClose: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
+  miniBarMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
+  miniBarLabels: { flex: 1, minWidth: 0 },
+  miniPlay: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
+  miniBarTitle: { fontSize: 13.5, fontFamily: "Inter_600SemiBold" },
+  miniBarArtist: { fontSize: 11.5, marginTop: 1 },
+  miniClose: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   transportControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 22, paddingBottom: 3 },
   mainPlayButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   disabledControl: { opacity: 0.68 },
@@ -851,7 +879,7 @@ const styles = StyleSheet.create({
   timeRow: { flexDirection: "row", justifyContent: "space-between" },
   timeText: { fontSize: 9, fontVariant: ["tabular-nums"] },
   songSheet: { alignItems: "center", paddingTop: 3, paddingBottom: 6 },
-  largeArtWrap: { width: 170, height: 170, borderRadius: 18, alignItems: "center", justifyContent: "center", marginBottom: 14, overflow: "hidden" },
+  largeArtWrap: { width: 210, height: 210, borderRadius: 14, alignItems: "center", justifyContent: "center", marginBottom: 16, overflow: "hidden" },
   sheetTitle: { fontSize: 17, fontWeight: "700", textAlign: "center", maxWidth: "95%" },
   sheetArtist: { fontSize: 13, marginTop: 5 },
 });
