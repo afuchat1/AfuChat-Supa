@@ -13,6 +13,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -644,9 +645,34 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     });
   }, []);
 
+  // ── In-list chat search ─────────────────────────────────────────────────────
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState("");
+  const chatSearchInputRef = useRef<any>(null);
+  const normalizedChatSearch = chatSearchQuery.trim().toLowerCase();
+  const searchingChats = normalizedChatSearch.length > 0;
+
   const openChatSearch = useCallback(() => {
-    safeRouter.push({ pathname: "/app/afusearch", params: { entry: "chats" } } as any);
+    setChatSearchOpen(true);
+    setTimeout(() => chatSearchInputRef.current?.focus(), 50);
   }, []);
+
+  const closeChatSearch = useCallback(() => {
+    setChatSearchOpen(false);
+    setChatSearchQuery("");
+  }, []);
+
+  const matchesChatSearch = useCallback(
+    (chat: ChatItem) => {
+      if (!normalizedChatSearch) return true;
+      const haystack = [chat.name, chat.other_display_name, chat.other_handle]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(normalizedChatSearch);
+    },
+    [normalizedChatSearch],
+  );
 
   // ── Folder state ────────────────────────────────────────────────────────────
   const [folders, setFolders]           = useState<ChatFolder[]>([]);
@@ -1556,7 +1582,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     return true;
   });
 
-  const filtered = tabFiltered;
+  const filtered = tabFiltered.filter(matchesChatSearch);
 
   const totalUnread = chats.reduce((sum, c) => sum + c.unread_count, 0);
     const personalCount = chats.filter((c) => !c.is_group && !c.is_channel).length;
@@ -1688,9 +1714,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         else if (page.filter === "groups")   result = chats.filter((c) => c.is_group && !c.is_channel);
         else if (page.filter === "channels") result = chats.filter((c) => c.is_channel);
       }
-      return result;
+      return result.filter(matchesChatSearch);
     },
-    [chats, showArchivedOnly],
+    [chats, showArchivedOnly, matchesChatSearch],
   );
 
   useEffect(() => {
@@ -1874,7 +1900,46 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
       {!panelMode && !selectMode && <HomeBanner />}
 
-
+      {/* ── In-list chat search ────────────────────────────────────────── */}
+      {chatSearchOpen && !selectMode && (
+        <View style={styles.chatSearchRow}>
+          <View style={[styles.chatSearchField, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
+            <Ionicons name="search" size={16} color={colors.textMuted} />
+            <TextInput
+              ref={chatSearchInputRef}
+              value={chatSearchQuery}
+              onChangeText={setChatSearchQuery}
+              placeholder="Search chats"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.chatSearchInput, { color: colors.text }]}
+              autoFocus
+              returnKeyType="search"
+              autoCorrect={false}
+              accessibilityLabel="Search chats"
+              testID="chat-search-input"
+            />
+            {chatSearchQuery.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setChatSearchQuery("")}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Clear chat search"
+              >
+                <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+          <TouchableOpacity
+            onPress={closeChatSearch}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Close chat search"
+            testID="chat-search-cancel"
+          >
+            <Text style={[styles.chatSearchCancel, { color: colors.accent }]}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
 
       <View style={styles.body}>
@@ -1960,10 +2025,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                     ) : pageChats.length === 0 ? (
                       <View style={styles.center}>
                         <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
-                          {isAll ? "No chats yet" : `No ${"filter" in page ? page.name : ""} chats`}
+                          {searchingChats ? "No chats found" : isAll ? "No chats yet" : `No ${"filter" in page ? page.name : ""} chats`}
                         </Text>
                         <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-                          {isAll ? "Start a conversation from Contacts" : "Try another filter"}
+                          {searchingChats ? "Try a different name or handle" : isAll ? "Start a conversation from Contacts" : "Try another filter"}
                         </Text>
                       </View>
                     ) : (
@@ -2037,10 +2102,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                     ) : pageChats.length === 0 ? (
                       <View style={styles.center}>
                         <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
-                          {isAll ? "No chats yet" : `No ${"filter" in page ? page.name : ""} chats`}
+                          {searchingChats ? "No chats found" : isAll ? "No chats yet" : `No ${"filter" in page ? page.name : ""} chats`}
                         </Text>
                         <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-                          {isAll ? "Start a conversation from Contacts" : "Try another filter"}
+                          {searchingChats ? "Try a different name or handle" : isAll ? "Start a conversation from Contacts" : "Try another filter"}
                         </Text>
                       </View>
                     ) : (
@@ -2098,16 +2163,20 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                 <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
                   {showArchivedOnly
                     ? "No archived chats"
-                    : tabFilter === "all"
-                      ? "No chats yet"
-                      : `No ${TABS.find(t => t.key === tabFilter)?.label.toLowerCase()}`}
+                    : searchingChats
+                      ? "No chats found"
+                      : tabFilter === "all"
+                        ? "No chats yet"
+                        : `No ${TABS.find(t => t.key === tabFilter)?.label.toLowerCase()}`}
                 </Text>
                 <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
                   {showArchivedOnly
                     ? "Archived conversations will appear here"
-                    : tabFilter === "all"
-                      ? "Start a conversation from Contacts"
-                      : "Try another filter"}
+                    : searchingChats
+                      ? "Try a different name or handle"
+                      : tabFilter === "all"
+                        ? "Start a conversation from Contacts"
+                        : "Try another filter"}
                 </Text>
               </View>
             ) : (
@@ -2456,6 +2525,31 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  chatSearchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+  },
+  chatSearchField: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
+  chatSearchInput: {
+    flex: 1,
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+    paddingVertical: 0,
+    ...(Platform.OS === "web" ? { outlineStyle: "none" as any } : {}),
+  },
+  chatSearchCancel: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   body: { flex: 1 },
   bodyRow: { flexDirection: "row" },
 
