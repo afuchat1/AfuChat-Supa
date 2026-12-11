@@ -250,15 +250,15 @@ export function UsernameOwnershipSheet({ handle, visible, owner, onClose }: Prop
               style={{
                 marginTop: 18,
                 alignSelf: "center",
+                width: 240,
                 height: 44,
-                paddingHorizontal: 26,
                 borderRadius: 999,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: colors.accent,
               }}
             >
-              <Text style={{ color: "#fff", fontSize: 14.5, fontFamily: "Inter_600SemiBold" }}>
+              <Text style={{ color: "#fff", fontSize: 14.5, fontFamily: "Inter_600SemiBold", textAlign: "center" }}>
                 View in marketplace
               </Text>
             </TouchableOpacity>
@@ -269,15 +269,15 @@ export function UsernameOwnershipSheet({ handle, visible, owner, onClose }: Prop
               style={{
                 marginTop: 8,
                 alignSelf: "center",
+                width: 240,
                 height: 44,
-                paddingHorizontal: 26,
                 borderRadius: 999,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: subtleBg,
               }}
             >
-              <Text style={{ color: colors.text, fontSize: 14.5, fontFamily: "Inter_600SemiBold" }}>
+              <Text style={{ color: colors.text, fontSize: 14.5, fontFamily: "Inter_600SemiBold", textAlign: "center" }}>
                 Copy profile link
               </Text>
             </TouchableOpacity>
