@@ -438,6 +438,15 @@ function WebGlobalStyles() {
         box-sizing: border-box;
         direction: ltr;
       }
+      /* AfuChat is a left-to-right interface only. React Native Web writes a
+         direction class on the root when I18nManager reports RTL, and a class
+         outranks the plain wildcard rule above, so text-align: start can resolve to
+         the right edge and push labels off-centre across every screen. Pin the
+         direction with enough weight that no direction class, browser locale or
+         inherited dir attribute can flip it. */
+      html, body, #root, #root * {
+        direction: ltr !important;
+      }
       button, input, textarea, select {
         font-family: inherit;
       }
