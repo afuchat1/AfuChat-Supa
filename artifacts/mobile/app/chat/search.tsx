@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   FlatList,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -30,7 +31,16 @@ type ChatSearchItem = {
   created_by: string | null;
   last_message: string;
   last_message_at: string;
+  unread_count: number;
 };
+
+const TABS = [
+  { key: "chats", label: "Chats" },
+  { key: "groups", label: "Groups" },
+  { key: "channels", label: "Channels" },
+] as const;
+
+type TabKey = (typeof TABS)[number]["key"];
 
 function stripMarkdown(value: string): string {
   return value
@@ -68,8 +78,18 @@ function mapRows(rows: any[], userId: string): ChatSearchItem[] {
       created_by: row.created_by || null,
       last_message: previewText(row.last_message, row.last_message_attachment_type),
       last_message_at: row.last_message_at || row.chat_updated_at || "",
+      unread_count: Number(row.unread_count) || 0,
     }))
     .sort((a, b) => new Date(b.last_message_at).getTime() - new Date(a.last_message_at).getTime());
+}
+
+/** Telegram-style secondary line: @handle, last message, or chat kind. */
+function subtitleFor(item: ChatSearchItem): string {
+  if (item.handle) return `@${item.handle}`;
+  if (item.last_message) return item.last_message;
+  if (item.is_channel) return "public channel";
+  if (item.is_group) return "group";
+  return "";
 }
 
 export default function ChatSearchScreen() {
@@ -78,6 +98,8 @@ export default function ChatSearchScreen() {
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<TabKey>("chats");
+  const [recentCleared, setRecentCleared] = useState(false);
   const [chats, setChats] = useState<ChatSearchItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -119,6 +141,7 @@ export default function ChatSearchScreen() {
                 created_by: item.created_by,
                 last_message: previewText(item.last_message, null),
                 last_message_at: item.last_message_at || "",
+                unread_count: item.unread_count || 0,
               })),
           );
         }
@@ -135,13 +158,40 @@ export default function ChatSearchScreen() {
   }, [user]);
 
   const normalizedQuery = query.trim().toLowerCase();
+  const searching = normalizedQuery.length > 0;
+
+  const tabChats = useMemo(() => {
+    if (activeTab === "groups") return chats.filter((chat) => chat.is_group);
+    if (activeTab === "channels") return chats.filter((chat) => chat.is_channel);
+    return chats;
+  }, [chats, activeTab]);
 
   const results = useMemo(() => {
-    if (!normalizedQuery) return chats;
-    return chats.filter((chat) =>
+    if (!searching) return tabChats;
+    return tabChats.filter((chat) =>
       [chat.title, chat.handle].filter(Boolean).join(" ").toLowerCase().includes(normalizedQuery),
     );
-  }, [chats, normalizedQuery]);
+  }, [tabChats, normalizedQuery, searching]);
+
+  const data = !searching && recentCleared ? [] : results;
+
+  // Telegram keeps a strip of recent conversations above the list.
+  const recentPeople = useMemo(
+    () => (searching || recentCleared ? [] : chats.slice(0, 12)),
+    [chats, searching, recentCleared],
+  );
+
+  const closeSearch = useCallback(() => {
+    safeRouter.back("/(tabs)/chats");
+  }, []);
+
+  const onPressClear = useCallback(() => {
+    if (query.length > 0) {
+      setQuery("");
+      return;
+    }
+    closeSearch();
+  }, [query.length, closeSearch]);
 
   const openChat = useCallback(
     (item: ChatSearchItem) => {
@@ -168,22 +218,28 @@ export default function ChatSearchScreen() {
     [user?.id],
   );
 
+  const emptyTitle = searching
+    ? "No chats found"
+    : recentCleared
+      ? "No recent chats"
+      : "No chats yet";
+  const emptySubtitle = searching
+    ? "Try a different name or @handle"
+    : recentCleared
+      ? "Search to find a chat"
+      : "Start a conversation from Contacts";
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 6 }]}>
       {/* Search bar replaces the chats header on this screen. */}
       <View style={styles.searchRow}>
-        <View
-          style={[
-            styles.searchField,
-            { backgroundColor: colors.backgroundSecondary, borderColor: colors.border },
-          ]}
-        >
-          <Ionicons name="search" size={17} color={colors.textMuted} />
+        <View style={[styles.searchField, { backgroundColor: colors.inputBg }]}>
+          <Ionicons name="search" size={18} color={colors.textMuted} />
           <TextInput
             ref={inputRef}
             appearance="embedded"
             style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search chats"
+            placeholder="Search Chats"
             placeholderTextColor={colors.textMuted}
             value={query}
             onChangeText={setQuery}
@@ -194,51 +250,118 @@ export default function ChatSearchScreen() {
             accessibilityLabel="Search chats"
             testID="chat-search-input"
           />
-          {query.length > 0 && (
-            <TouchableOpacity
-              onPress={() => setQuery("")}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-            >
-              <Ionicons name="close-circle" size={17} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            onPress={onPressClear}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={query.length > 0 ? "Clear search" : "Close search"}
+            testID="chat-search-close"
+          >
+            <Ionicons name="close" size={20} color={colors.textMuted} />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          onPress={() => safeRouter.back("/(tabs)/chats")}
-          hitSlop={8}
-          style={styles.closeBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Close search"
-          testID="chat-search-close"
+      </View>
+
+      {/* Filter pills */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.tabsRow}
+      >
+        {TABS.map((tab) => {
+          const active = activeTab === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              onPress={() => setActiveTab(tab.key)}
+              activeOpacity={0.7}
+              style={[
+                styles.tabPill,
+                active && { backgroundColor: `${accent}26` },
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={tab.label}
+              testID={`chat-search-tab-${tab.key}`}
+            >
+              <Text
+                style={[
+                  styles.tabLabel,
+                  { color: active ? accent : colors.textSecondary },
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      {/* Recent conversations strip */}
+      {recentPeople.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.peopleRow}
         >
-          <Ionicons name="close" size={24} color={colors.text} />
-        </TouchableOpacity>
+          {recentPeople.map((item) => (
+            <TouchableOpacity
+              key={`person-${item.id}`}
+              style={styles.personItem}
+              activeOpacity={0.7}
+              onPress={() => openChat(item)}
+              accessibilityRole="button"
+              accessibilityLabel={`Open chat with ${item.title}`}
+            >
+              <Avatar uri={item.avatar_url} name={item.title} size={54} />
+              <Text style={[styles.personName, { color: colors.textSecondary }]} numberOfLines={1}>
+                {item.title}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+
+      {/* Section header */}
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+          {searching ? "Results" : "Recent"}
+        </Text>
+        {!searching && !recentCleared && (
+          <TouchableOpacity
+            onPress={() => setRecentCleared(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Clear recent chats"
+            testID="chat-search-clear-all"
+          >
+            <Text style={[styles.clearAll, { color: accent }]}>Clear All</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={accent} />
         </View>
-      ) : results.length === 0 ? (
+      ) : data.length === 0 ? (
         <View style={styles.center}>
           <Ionicons name="search" size={28} color={colors.textMuted} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>
-            {normalizedQuery ? "No chats found" : "No chats yet"}
-          </Text>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>{emptyTitle}</Text>
           <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            {normalizedQuery ? "Try a different name or @handle" : "Start a conversation from Contacts"}
+            {emptySubtitle}
           </Text>
         </View>
       ) : (
         <FlatList
-          data={results}
+          data={data}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
           ItemSeparatorComponent={() => (
-            <View style={[styles.separator, { backgroundColor: colors.separator }]} />
+            <View style={[styles.separator, { backgroundColor: `${colors.textMuted}1F` }]} />
           )}
           renderItem={({ item }) => (
             <TouchableOpacity
@@ -248,21 +371,24 @@ export default function ChatSearchScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Open chat with ${item.title}`}
             >
-              <Avatar uri={item.avatar_url} name={item.title} size={46} />
+              <Avatar uri={item.avatar_url} name={item.title} size={54} />
               <View style={styles.rowText}>
                 <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={1}>
                   {item.title}
                 </Text>
-                {item.handle ? (
+                {subtitleFor(item) ? (
                   <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                    @{item.handle}
-                  </Text>
-                ) : item.last_message ? (
-                  <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                    {item.last_message}
+                    {subtitleFor(item)}
                   </Text>
                 ) : null}
               </View>
+              {item.unread_count > 0 && (
+                <View style={[styles.unreadBadge, { backgroundColor: accent }]}>
+                  <Text style={styles.unreadBadgeText}>
+                    {item.unread_count > 99 ? "99+" : item.unread_count}
+                  </Text>
+                </View>
+              )}
             </TouchableOpacity>
           )}
         />
@@ -274,29 +400,56 @@ export default function ChatSearchScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   searchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingBottom: 10,
   },
   searchField: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 13,
+    gap: 10,
+    height: 46,
+    borderRadius: 12,
+    paddingHorizontal: 12,
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
     fontFamily: "Inter_400Regular",
-    height: 42,
+    height: 46,
   },
-  closeBtn: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
+  tabsRow: {
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingBottom: 10,
+  },
+  tabPill: {
+    height: 32,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tabLabel: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  peopleRow: {
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingBottom: 12,
+  },
+  personItem: {
+    width: 68,
+    alignItems: "center",
+    gap: 5,
+  },
+  personName: { fontSize: 12, fontFamily: "Inter_400Regular", textAlign: "center" },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingBottom: 8,
+  },
+  sectionTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  clearAll: { fontSize: 13, fontFamily: "Inter_500Medium" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
   emptySubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" },
@@ -305,10 +458,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 9,
   },
   rowText: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: 15.5, fontFamily: "Inter_600SemiBold" },
-  rowSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 72 },
+  rowTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  rowSubtitle: { fontSize: 13.5, fontFamily: "Inter_400Regular", marginTop: 2 },
+  unreadBadge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  unreadBadgeText: { color: "#FFFFFF", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: 80 },
 });
