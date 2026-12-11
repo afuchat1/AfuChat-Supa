@@ -267,6 +267,7 @@ export default function ChatSearchScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        style={styles.tabsScroll}
         contentContainerStyle={styles.tabsRow}
       >
         {TABS.map((tab) => {
@@ -304,6 +305,7 @@ export default function ChatSearchScreen() {
           horizontal
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          style={styles.peopleScroll}
           contentContainerStyle={styles.peopleRow}
         >
           {recentPeople.map((item) => (
@@ -417,6 +419,7 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     height: 46,
   },
+  tabsScroll: { flexGrow: 0, flexShrink: 0 },
   tabsRow: {
     gap: 6,
     paddingHorizontal: 10,
@@ -430,10 +433,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   tabLabel: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  // Fixed height keeps the strip from being squeezed by the list below it
+  // (a flex:1 ScrollView would compress the avatars into the section header).
+  peopleScroll: { flexGrow: 0, flexShrink: 0, height: 90 },
   peopleRow: {
     gap: 4,
     paddingHorizontal: 10,
-    paddingBottom: 12,
+    paddingBottom: 10,
+    alignItems: "flex-start",
   },
   personItem: {
     width: 68,
