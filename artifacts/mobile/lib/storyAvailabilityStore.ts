@@ -12,6 +12,9 @@ export type StoryAvailability = { storyCount: number; seenCount: number };
 
 const _byUser = new Map<string, StoryAvailability>();
 const _listeners = new Set<() => void>();
+// The signed-in viewer. Their own avatar never shows a story ring — rings are
+// for other people's avatars on public surfaces.
+let _viewerId: string | null = null;
 
 function notify() {
   _listeners.forEach((fn) => fn());
@@ -24,8 +27,15 @@ export function setStoryAvailability(next: Map<string, StoryAvailability>): void
   notify();
 }
 
+/** Registers the signed-in viewer so their own avatar can skip the ring. */
+export function setStoryViewerId(viewerId: string | null): void {
+  if (_viewerId === viewerId) return;
+  _viewerId = viewerId;
+  notify();
+}
+
 export function getStoryAvailability(userId?: string | null): StoryAvailability | null {
-  if (!userId) return null;
+  if (!userId || userId === _viewerId) return null;
   return _byUser.get(userId) ?? null;
 }
 

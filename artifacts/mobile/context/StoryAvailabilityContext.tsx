@@ -6,13 +6,14 @@
  * module store directly, so they stay correct on every screen without each one
  * querying stories itself.
  */
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useLayoutEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { getViewedUserIds, hydrateViewedUsers, subscribeStoryViewed } from "@/lib/storyViewedStore";
 import {
   markUserStoriesSeen,
   setStoryAvailability,
+  setStoryViewerId,
   type StoryAvailability,
 } from "@/lib/storyAvailabilityStore";
 
@@ -64,6 +65,12 @@ export function StoryAvailabilityProvider() {
     } catch {
       // Offline or blocked: keep the last known rings instead of clearing them.
     }
+  }, [viewerId]);
+
+  // Own avatars stay ring-free (Me tab, own profile, own posts). Layout effect
+  // so the viewer's own ring never paints for a frame on first mount.
+  useLayoutEffect(() => {
+    setStoryViewerId(viewerId);
   }, [viewerId]);
 
   useEffect(() => {

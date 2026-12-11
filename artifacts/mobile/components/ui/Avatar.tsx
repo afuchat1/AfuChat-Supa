@@ -53,24 +53,44 @@ export function Avatar({ uri, name, size = 44, style, online, premium, square, u
   const showStoryRing = !!story && !square;
   const hasUnviewedStory = !!story && story.seenCount < story.storyCount;
   const storyRingWidth = Math.max(2, Math.min(3.5, size * 0.055));
+  // babel-plugin-borderless-styles strips every border style from the build, so
+  // the ring is a filled circle behind an inset avatar instead of a border.
+  const storyRingColor = hasUnviewedStory ? accent : VIEWED_STORY_RING;
+  const photoInset = showStoryRing ? storyRingWidth : 0;
+  const photoSize = size - photoInset * 2;
+  const photoRadius = showStoryRing ? photoSize / 2 : radius;
 
   const innerNode = (
-    <View style={{ width: size, height: size }}>
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      {showStoryRing && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            width: size,
+            height: size,
+            borderRadius: radius,
+            backgroundColor: storyRingColor,
+          }}
+        />
+      )}
       {uri ? (
         <CachedImage
           uri={uri}
           cacheType="avatar"
-          style={{ width: size, height: size, borderRadius: radius }}
+          style={{ width: photoSize, height: photoSize, borderRadius: photoRadius }}
           contentFit="cover"
         />
       ) : (
         <View
           style={[
             styles.fallback,
-            { width: size, height: size, borderRadius: radius, backgroundColor: bgColor },
+            { width: photoSize, height: photoSize, borderRadius: photoRadius, backgroundColor: bgColor },
           ]}
         >
-          <Text style={[styles.initials, { fontSize: size * 0.38 }]}>{initials}</Text>
+          <Text style={[styles.initials, { fontSize: photoSize * 0.38 }]}>{initials}</Text>
         </View>
       )}
       {online && (
@@ -86,21 +106,6 @@ export function Avatar({ uri, name, size = 44, style, online, premium, square, u
               right: 0,
             },
           ]}
-        />
-      )}
-      {showStoryRing && (
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            width: size,
-            height: size,
-            borderRadius: radius,
-            borderWidth: storyRingWidth,
-            borderColor: hasUnviewedStory ? accent : VIEWED_STORY_RING,
-          }}
         />
       )}
     </View>
