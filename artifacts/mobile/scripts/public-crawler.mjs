@@ -183,9 +183,13 @@ export function profileContent(data) {
     data.posts !== null && `Public posts: ${data.posts ?? 0}`,
   ].filter(Boolean);
 
+  const handle = text(p.handle);
   return {
-    title: `${displayName} (@${text(p.handle)}) on AfuChat`,
+    title: `${displayName} (@${handle}) on AfuChat`,
     description: text(p.bio || `${displayName}'s public AfuChat profile.`),
+    // Every profile URL (/handle, /@handle, /contact/:id) canonicalises to one
+    // address so search engines index a single page instead of duplicates.
+    canonicalPath: handle ? `/@${encodeURIComponent(handle)}` : undefined,
     schemaType: "ProfilePage",
     image: typeof p.avatar_url === "string" && /^https:\/\//i.test(p.avatar_url) ? p.avatar_url : null,
     html: `
@@ -282,14 +286,17 @@ function postContent(post, kind = "post") {
   const author = post.profiles || {};
   const authorName = text(author.display_name || author.handle || "AfuChat user");
   const body = text(kind === "article" ? (post.article_body || post.content) : post.content);
-  const title = text(post.article_title || (kind === "article" ? "AfuChat article" : `${kind[0].toUpperCase()}${kind.slice(1)} on AfuChat`));
+  // Fall back to the post's own words so every public post gets a distinct
+  // title instead of hundreds of identical "Post on AfuChat" documents.
+  const bodyTitle = body ? `${body.slice(0, 70)}${body.length > 70 ? "…" : ""}` : "";
+  const title = text(post.article_title || bodyTitle || `${kind[0].toUpperCase()}${kind.slice(1)} on AfuChat`);
   const images = [
     post.image_url,
     ...publicMedia((post.post_images || []).sort((a, b) => (a.display_order || 0) - (b.display_order || 0))),
   ].filter(Boolean);
   return {
     title: `${title} — AfuChat`,
-    description: body || `${kind} shared by @${text(author.handle)}`,
+    description: (body || `${kind} shared by @${text(author.handle)}`).slice(0, 300),
     schemaType: kind === "article" ? "Article" : kind === "video" ? "VideoObject" : "SocialMediaPosting",
     image: images.find((url) => typeof url === "string" && /^https:\/\//i.test(url)) || null,
     html: `
@@ -447,7 +454,8 @@ export function isCrawler(userAgent) {
  * content plus the metadata and structured data crawlers and unfurlers read.
  */
 export function renderContentDocument(pathname, content) {
-  const canonicalUrl = `https://afuchat.com${pathname === "/" ? "" : pathname}`;
+  const canonicalPath = content.canonicalPath || pathname;
+  const canonicalUrl = `https://afuchat.com${canonicalPath === "/" ? "" : canonicalPath}`;
   const title = escapeHtml(content.title);
   const description = escapeHtml(content.description);
   const image = typeof content.image === "string" && /^https:\/\//i.test(content.image) ? content.image : "";

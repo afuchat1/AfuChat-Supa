@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { publicProfileSummaries, profileContent, publicMusicTracks, publicPostPages } from "./public-crawler.mjs";
+import { publicChannels, publicProfileSummaries, profileContent, publicMusicTracks, publicPostPages } from "./public-crawler.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "dist");
 
