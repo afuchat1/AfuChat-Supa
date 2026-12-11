@@ -636,6 +636,8 @@ type ChatInfo = {
   channel_owner_id?: string | null;
   channel_subscriber_count?: number | null;
   channel_role?: "owner" | "member";
+  /** Groups only: undefined while unknown (offline cache), false when previewing. */
+  group_is_member?: boolean;
 };
 
 type MessageGateStatus = "unknown" | "limited" | "unlocked";
@@ -2595,6 +2597,7 @@ function ChatScreen() {
     isGroup,
     isChannel,
     channelRole,
+    isMember,
     chatName,
     chatAvatar,
     initialMessage,
@@ -2621,6 +2624,8 @@ function ChatScreen() {
     isGroup?: string;
     isChannel?: string;
     channelRole?: "owner" | "member";
+    /** Caller already knows the viewer is not a member of this group. */
+    isMember?: string;
     chatName?: string;
     chatAvatar?: string;
     initialMessage?: string;
@@ -2772,6 +2777,7 @@ function ChatScreen() {
         channel_owner_id: channelRole === "owner" ? (user?.id ?? null) : null,
         channel_role: channelRole,
         channel_is_member: channelRole ? true : undefined,
+        group_is_member: isGroup === "true" && isMember === "false" ? false : undefined,
         member_ids: otherId ? [otherId] : [],
         avatar_url: chatAvatar || null,
       };
@@ -2939,6 +2945,7 @@ function ChatScreen() {
   }, [keyboardOffsetAnim]);
   const [iAmChatAdmin, setIAmChatAdmin] = useState(false);
   const [joiningChannel, setJoiningChannel] = useState(false);
+  const [joiningGroup, setJoiningGroup] = useState(false);
   const [showAddMembers, setShowAddMembers] = useState(false);
   const [showInviteLink, setShowInviteLink] = useState(false);
   const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
@@ -3675,6 +3682,7 @@ function ChatScreen() {
          channel_description: channel?.description ?? chat.description ?? channelDescription ?? null,
         channel_is_public: channel?.is_public ?? undefined,
         channel_is_member: channelIsMember,
+        group_is_member: chat.is_group ? !!me : undefined,
             channel_owner_id: channelAccess?.owner_id || null,
         channel_subscriber_count: channel?.subscriber_count ?? null,
         is_verified: isSelf ? false : !!other?.is_verified,
@@ -9021,6 +9029,25 @@ STRICT RULES:
     }
   }, [user, id, chatInfo?.is_channel, joiningChannel, isChannelMember]);
 
+  // Public groups open read-only. Membership is only written when the user
+  // taps Join, never just because they opened the group from discovery.
+  const joinCurrentGroup = useCallback(async () => {
+    if (!user || !id || !chatInfo?.is_group || joiningGroup || chatInfo.group_is_member) return;
+    setJoiningGroup(true);
+    try {
+      const { error } = await supabase
+        .from("chat_members")
+        .insert({ chat_id: id, user_id: user.id, is_admin: false });
+      if (error && error.code !== "23505") throw error;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setChatInfo((prev) => prev ? { ...prev, group_is_member: true } : prev);
+    } catch {
+      showAlert("Couldn't join group", "Please try again.");
+    } finally {
+      setJoiningGroup(false);
+    }
+  }, [user, id, chatInfo?.is_group, chatInfo?.group_is_member, joiningGroup]);
+
   const getMessageSpacing = useCallback((index: number): number => {
     if (index === 0) return 0;
     if (!chatPrefs.message_grouping) return 8;
@@ -9753,6 +9780,21 @@ STRICT RULES:
                   <Ionicons name="send" size={18} color="#fff" />
                 </TouchableOpacity>
             </AfuInputSurface>
+          </View>
+        ) : chatInfo?.is_group && chatInfo.group_is_member === false ? (
+          <View style={[st.channelJoinBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[st.channelJoinTitle, { color: colors.text }]}>You're previewing this group</Text>
+              <Text style={[st.channelReadOnlyText, { color: colors.textMuted }]}>Join to send messages and take part.</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => void joinCurrentGroup()}
+              disabled={joiningGroup}
+              style={[st.channelJoinButton, { backgroundColor: BRAND }]}
+              activeOpacity={0.8}
+            >
+              {joiningGroup ? <ActivityIndicator size="small" color="#fff" /> : <Text style={st.channelJoinButtonText}>Join</Text>}
+            </TouchableOpacity>
           </View>
         ) : chatInfo?.is_channel && !canPostToChannel ? (
           !channelMembershipKnown ? (

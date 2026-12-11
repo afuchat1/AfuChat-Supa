@@ -489,30 +489,16 @@ export default function ChatSearchScreen() {
 
       recordHistory(row);
 
-      // Discovered group the user hasn't joined yet — join before opening,
-      // exactly like the communities screen does.
-      if (row.kind === "chat" && row.is_group && row.am_member === false) {
-        setStartingKey(row.key);
-        const { error } = await supabase
-          .from("chat_members")
-          .insert({ chat_id: row.id, user_id: user.id, is_admin: false });
-        setStartingKey(null);
-        if (error) {
-          showAlert("Error", "Could not join this group. Please try again.");
-          return;
-        }
-        setDiscovery((prev) =>
-          prev.map((item) => (item.key === row.key ? { ...item, am_member: true } : item)),
-        );
-      }
-
+      // Public groups and channels open read-only: the chat screen shows the
+      // history with a Join action, so nobody is subscribed just for tapping
+      // a row in discovery.
       if (row.kind === "channel") {
         safeRouter.push({
           pathname: "/chat/[id]",
           params: {
             id: row.id,
             isChannel: "true",
-            channelRole: "member",
+            channelRole: "",
             chatName: row.title,
             chatAvatar: row.avatar_url || "",
           },
@@ -530,6 +516,7 @@ export default function ChatSearchScreen() {
           otherHandle: row.handle || "",
           isGroup: row.is_group ? "true" : "false",
           isChannel: row.is_channel ? "true" : "false",
+          isMember: row.am_member === false ? "false" : "true",
           channelRole: row.is_channel
             ? row.created_by === user.id
               ? "owner"
@@ -560,7 +547,8 @@ export default function ChatSearchScreen() {
     closeSearch();
   }, [query.length, closeSearch]);
 
-  // Join label: public groups the user hasn't joined, shown in the Chats view only.
+  // View label: public groups the user hasn't joined (opening them stays
+  // read-only until they tap Join inside the chat), Chats view only.
   const showJoinLabel = useCallback(
     (row: SearchRow) =>
       activeTab === "chats" && row.kind === "chat" && !!row.is_group && row.am_member === false,
@@ -741,7 +729,7 @@ export default function ChatSearchScreen() {
                 <ActivityIndicator size="small" color={accent} />
               ) : showJoinLabel(item) ? (
                 <View style={[styles.joinLabel, { backgroundColor: `${accent}1A` }]}>
-                  <Text style={[styles.joinLabelText, { color: accent }]}>Join</Text>
+                  <Text style={[styles.joinLabelText, { color: accent }]}>View</Text>
                 </View>
               ) : (item.unread_count ?? 0) > 0 ? (
                 <View style={[styles.unreadBadge, { backgroundColor: accent }]}>
