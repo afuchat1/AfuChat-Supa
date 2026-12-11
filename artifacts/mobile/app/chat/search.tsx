@@ -13,12 +13,19 @@ import type { TextInputInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/lib/supabase";
+import { showAlert } from "@/lib/alert";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
 import { safeRouter } from "@/lib/navUtils";
 import { getRecentChatListRows } from "@/lib/chatListSnapshot";
 import { getLocalConversations } from "@/lib/storage/localConversations";
+import {
+  clearChatSearchHistory,
+  loadChatSearchHistory,
+  saveChatSearchHistory,
+  type ChatSearchHistoryEntry,
+} from "@/lib/storage/chatSearchHistory";
 
 type ChatSearchItem = {
   id: string;
@@ -32,6 +39,37 @@ type ChatSearchItem = {
   last_message: string;
   last_message_at: string;
   unread_count: number;
+};
+
+type SearchRow = {
+  key: string;
+  kind: ChatSearchHistoryEntry["kind"];
+  id: string;
+  title: string;
+  handle: string | null;
+  subtitle: string;
+  avatar_url: string | null;
+  is_group?: boolean;
+  is_channel?: boolean;
+  other_id?: string;
+  created_by?: string | null;
+  unread_count?: number;
+};
+
+type GlobalUser = {
+  id: string;
+  display_name: string | null;
+  handle: string | null;
+  avatar_url: string | null;
+  is_verified: boolean | null;
+};
+
+type GlobalChannel = {
+  id: string;
+  name: string | null;
+  handle: string | null;
+  avatar_url: string | null;
+  is_verified: boolean | null;
 };
 
 const TABS = [
@@ -92,17 +130,74 @@ function subtitleFor(item: ChatSearchItem): string {
   return "";
 }
 
+function chatToRow(chat: ChatSearchItem): SearchRow {
+  return {
+    key: `chat:${chat.id}`,
+    kind: "chat",
+    id: chat.id,
+    title: chat.title,
+    handle: chat.handle,
+    subtitle: subtitleFor(chat),
+    avatar_url: chat.avatar_url,
+    is_group: chat.is_group,
+    is_channel: chat.is_channel,
+    other_id: chat.other_id,
+    created_by: chat.created_by,
+    unread_count: chat.unread_count,
+  };
+}
+
+function historyToRow(entry: ChatSearchHistoryEntry): SearchRow {
+  return {
+    key: entry.key,
+    kind: entry.kind,
+    id: entry.id,
+    title: entry.title,
+    handle: entry.handle,
+    subtitle: entry.subtitle,
+    avatar_url: entry.avatar_url,
+    is_group: entry.is_group,
+    is_channel: entry.is_channel,
+  };
+}
+
+function rowToHistory(row: SearchRow): ChatSearchHistoryEntry {
+  return {
+    key: row.key,
+    kind: row.kind,
+    id: row.id,
+    title: row.title,
+    handle: row.handle,
+    subtitle: row.subtitle,
+    avatar_url: row.avatar_url,
+    is_group: row.is_group,
+    is_channel: row.is_channel,
+    searched_at: Date.now(),
+  };
+}
+
+function matchesTab(row: SearchRow, tab: TabKey): boolean {
+  if (tab === "groups") return row.kind === "chat" && !!row.is_group;
+  if (tab === "channels") return row.kind === "channel" || (row.kind === "chat" && !!row.is_channel);
+  return row.kind === "user" || (row.kind === "chat" && !row.is_group && !row.is_channel);
+}
+
 export default function ChatSearchScreen() {
   const { colors, accent } = useTheme();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInputInstance>(null);
+  const requestId = useRef(0);
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<TabKey>("chats");
-  const [recentCleared, setRecentCleared] = useState(false);
   const [chats, setChats] = useState<ChatSearchItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [history, setHistory] = useState<ChatSearchHistoryEntry[]>([]);
+  const [globalUsers, setGlobalUsers] = useState<GlobalUser[]>([]);
+  const [globalChannels, setGlobalChannels] = useState<GlobalChannel[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [startingKey, setStartingKey] = useState<string | null>(null);
 
+  // ── Conversations already on the device / server ──────────────────────────
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
@@ -110,7 +205,6 @@ export default function ChatSearchScreen() {
     const snapshot = getRecentChatListRows(user.id);
     if (snapshot?.length) {
       setChats(mapRows(snapshot, user.id));
-      setLoading(false);
     }
 
     (async () => {
@@ -147,8 +241,6 @@ export default function ChatSearchScreen() {
         }
       } catch {
         // Keep whatever was painted from the snapshot.
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     })();
 
@@ -157,35 +249,207 @@ export default function ChatSearchScreen() {
     };
   }, [user]);
 
-  const normalizedQuery = query.trim().toLowerCase();
-  const searching = normalizedQuery.length > 0;
+  // ── Recent searches (only what the user actually opened from search) ──────
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    loadChatSearchHistory(user.id).then((entries) => {
+      if (!cancelled) setHistory(entries);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
-  const tabChats = useMemo(() => {
-    if (activeTab === "groups") return chats.filter((chat) => chat.is_group);
-    if (activeTab === "channels") return chats.filter((chat) => chat.is_channel);
-    return chats;
-  }, [chats, activeTab]);
+  const normalizedQuery = query.trim().replace(/^@/, "").toLowerCase();
+  const searchingNow = normalizedQuery.length > 0;
 
-  const results = useMemo(() => {
-    if (!searching) return tabChats;
-    return tabChats.filter((chat) =>
-      [chat.title, chat.handle].filter(Boolean).join(" ").toLowerCase().includes(normalizedQuery),
+  // ── Global search: users by @handle/name + public channels ────────────────
+  useEffect(() => {
+    const q = query.trim().replace(/^@/, "");
+    if (!q) {
+      requestId.current += 1;
+      setGlobalUsers([]);
+      setGlobalChannels([]);
+      setSearching(false);
+      return;
+    }
+
+    const safe = q.replace(/[,%()]/g, "").trim();
+    if (!safe) return;
+
+    setSearching(true);
+    const id = ++requestId.current;
+    const timer = setTimeout(async () => {
+      try {
+        const [peopleRes, channelRes] = await Promise.all([
+          supabase
+            .from("profiles")
+            .select("id, display_name, handle, avatar_url, is_verified")
+            .or(`handle.ilike.%${safe}%,display_name.ilike.%${safe}%`)
+            .neq("id", user?.id ?? "")
+            .limit(20),
+          supabase
+            .from("channels")
+            .select("id, name, handle, avatar_url, is_verified")
+            .eq("is_public", true)
+            .or(`handle.ilike.%${safe}%,name.ilike.%${safe}%`)
+            .limit(20),
+        ]);
+        if (requestId.current !== id) return;
+        setGlobalUsers((peopleRes.data as GlobalUser[]) || []);
+        setGlobalChannels((channelRes.data as GlobalChannel[]) || []);
+      } catch {
+        if (requestId.current === id) {
+          setGlobalUsers([]);
+          setGlobalChannels([]);
+        }
+      } finally {
+        if (requestId.current === id) setSearching(false);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [query, user?.id]);
+
+  // ── Result rows: your chats first, then people, then public channels ──────
+  const resultRows = useMemo<SearchRow[]>(() => {
+    if (!searchingNow) return [];
+    const chatMatches = chats
+      .filter((chat) =>
+        [chat.title, chat.handle].filter(Boolean).join(" ").toLowerCase().includes(normalizedQuery),
+      )
+      .map(chatToRow);
+
+    // Skip people/channels already listed as one of your chats.
+    const directChatUserIds = new Set(
+      chats.filter((chat) => !chat.is_group && !chat.is_channel).map((chat) => chat.other_id),
     );
-  }, [tabChats, normalizedQuery, searching]);
+    const channelChatIds = new Set(
+      chats.filter((chat) => chat.is_channel).map((chat) => chat.id),
+    );
 
-  const data = !searching && recentCleared ? [] : results;
+    const userRows: SearchRow[] = globalUsers.filter((item) => !directChatUserIds.has(item.id)).map((item) => ({
+      key: `user:${item.id}`,
+      kind: "user",
+      id: item.id,
+      title: item.display_name || (item.handle ? `@${item.handle}` : "Unknown"),
+      handle: item.handle,
+      subtitle: item.handle ? `@${item.handle}` : "user",
+      avatar_url: item.avatar_url,
+    }));
 
-  // Telegram keeps a strip of recent conversations above the list.
-  const recentPeople = useMemo(
-    () => (searching || recentCleared ? [] : chats.slice(0, 12)),
-    [chats, searching, recentCleared],
+    const channelRows: SearchRow[] = globalChannels.filter((item) => !channelChatIds.has(item.id)).map((item) => ({
+      key: `channel:${item.id}`,
+      kind: "channel",
+      id: item.id,
+      title: item.name || (item.handle ? `@${item.handle}` : "Channel"),
+      handle: item.handle,
+      subtitle: item.handle ? `@${item.handle}` : "public channel",
+      avatar_url: item.avatar_url,
+    }));
+
+    return [...chatMatches, ...userRows, ...channelRows].filter((row) => matchesTab(row, activeTab));
+  }, [activeTab, chats, globalChannels, globalUsers, normalizedQuery, searchingNow]);
+
+  // ── Recent rows when nothing is typed ─────────────────────────────────────
+  const recentRows = useMemo<SearchRow[]>(
+    () => history.map(historyToRow).filter((row) => matchesTab(row, activeTab)),
+    [activeTab, history],
   );
+
+  const stripItems = useMemo(() => (searchingNow ? [] : history.slice(0, 12)), [history, searchingNow]);
+
+  const recordHistory = useCallback(
+    (row: SearchRow) => {
+      if (!user) return;
+      const entry = rowToHistory(row);
+      setHistory((prev) => {
+        const next = [entry, ...prev.filter((item) => item.key !== entry.key)].slice(0, 40);
+        void saveChatSearchHistory(user.id, next);
+        return next;
+      });
+    },
+    [user],
+  );
+
+  const openRow = useCallback(
+    async (row: SearchRow) => {
+      if (!user) return;
+
+      if (row.kind === "user") {
+        setStartingKey(row.key);
+        const { data: chatId, error } = await supabase.rpc("get_or_create_direct_chat", {
+          other_user_id: row.id,
+        });
+        setStartingKey(null);
+        if (error || !chatId) {
+          showAlert("Error", "Could not start conversation. Please try again.");
+          return;
+        }
+        recordHistory(row);
+        safeRouter.push({
+          pathname: "/chat/[id]",
+          params: {
+            id: chatId,
+            otherName: row.title,
+            otherAvatar: row.avatar_url || "",
+            otherId: row.id,
+            otherHandle: row.handle || "",
+          },
+        } as any);
+        return;
+      }
+
+      recordHistory(row);
+
+      if (row.kind === "channel") {
+        safeRouter.push({
+          pathname: "/chat/[id]",
+          params: {
+            id: row.id,
+            isChannel: "true",
+            channelRole: "member",
+            chatName: row.title,
+            chatAvatar: row.avatar_url || "",
+          },
+        } as any);
+        return;
+      }
+
+      safeRouter.push({
+        pathname: "/chat/[id]",
+        params: {
+          id: row.id,
+          otherName: row.title,
+          otherAvatar: row.avatar_url || "",
+          otherId: row.other_id || "",
+          otherHandle: row.handle || "",
+          isGroup: row.is_group ? "true" : "false",
+          isChannel: row.is_channel ? "true" : "false",
+          channelRole: row.is_channel
+            ? row.created_by === user.id
+              ? "owner"
+              : "member"
+            : "",
+          chatName: row.title,
+          chatAvatar: row.avatar_url || "",
+        },
+      } as any);
+    },
+    [recordHistory, user],
+  );
+
+  const clearAll = useCallback(async () => {
+    setHistory([]);
+    if (user) await clearChatSearchHistory(user.id);
+  }, [user]);
 
   const closeSearch = useCallback(() => {
     safeRouter.back("/(tabs)/chats");
   }, []);
 
-  const onPressClear = useCallback(() => {
+  const onPressClearField = useCallback(() => {
     if (query.length > 0) {
       setQuery("");
       return;
@@ -193,41 +457,19 @@ export default function ChatSearchScreen() {
     closeSearch();
   }, [query.length, closeSearch]);
 
-  const openChat = useCallback(
-    (item: ChatSearchItem) => {
-      safeRouter.push({
-        pathname: "/chat/[id]",
-        params: {
-          id: item.id,
-          otherName: item.title,
-          otherAvatar: item.avatar_url || "",
-          otherId: item.other_id || "",
-          otherHandle: item.handle || "",
-          isGroup: item.is_group ? "true" : "false",
-          isChannel: item.is_channel ? "true" : "false",
-          channelRole: item.is_channel
-            ? item.created_by === user?.id
-              ? "owner"
-              : "member"
-            : "",
-          chatName: item.title,
-          chatAvatar: item.avatar_url || "",
-        },
-      } as any);
-    },
-    [user?.id],
-  );
+  const rows = searchingNow ? resultRows : recentRows;
+  const showSpinner = searchingNow && searching && rows.length === 0;
 
-  const emptyTitle = searching
-    ? "No chats found"
-    : recentCleared
-      ? "No recent chats"
-      : "No chats yet";
-  const emptySubtitle = searching
-    ? "Try a different name or @handle"
-    : recentCleared
-      ? "Search to find a chat"
-      : "Start a conversation from Contacts";
+  const emptyTitle = searchingNow
+    ? "No results found"
+    : history.length > 0
+      ? "No results in this tab"
+      : "No recent searches";
+  const emptySubtitle = searchingNow
+    ? "Try a username, channel name or chat"
+    : history.length > 0
+      ? "Try another filter"
+      : "Search people, public channels or your chats";
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 6 }]}>
@@ -251,7 +493,7 @@ export default function ChatSearchScreen() {
             testID="chat-search-input"
           />
           <TouchableOpacity
-            onPress={onPressClear}
+            onPress={onPressClearField}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={query.length > 0 ? "Clear search" : "Close search"}
@@ -277,21 +519,13 @@ export default function ChatSearchScreen() {
               key={tab.key}
               onPress={() => setActiveTab(tab.key)}
               activeOpacity={0.7}
-              style={[
-                styles.tabPill,
-                active && { backgroundColor: `${accent}26` },
-              ]}
+              style={[styles.tabPill, active && { backgroundColor: `${accent}26` }]}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               accessibilityLabel={tab.label}
               testID={`chat-search-tab-${tab.key}`}
             >
-              <Text
-                style={[
-                  styles.tabLabel,
-                  { color: active ? accent : colors.textSecondary },
-                ]}
-              >
+              <Text style={[styles.tabLabel, { color: active ? accent : colors.textSecondary }]}>
                 {tab.label}
               </Text>
             </TouchableOpacity>
@@ -299,8 +533,8 @@ export default function ChatSearchScreen() {
         })}
       </ScrollView>
 
-      {/* Recent conversations strip */}
-      {recentPeople.length > 0 && (
+      {/* Most recent clicked search results */}
+      {stripItems.length > 0 && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -308,16 +542,21 @@ export default function ChatSearchScreen() {
           style={styles.peopleScroll}
           contentContainerStyle={styles.peopleRow}
         >
-          {recentPeople.map((item) => (
+          {stripItems.map((item) => (
             <TouchableOpacity
-              key={`person-${item.id}`}
+              key={`recent-${item.key}`}
               style={styles.personItem}
               activeOpacity={0.7}
-              onPress={() => openChat(item)}
+              onPress={() => openRow(historyToRow(item))}
               accessibilityRole="button"
-              accessibilityLabel={`Open chat with ${item.title}`}
+              accessibilityLabel={`Open ${item.title}`}
             >
-              <Avatar uri={item.avatar_url} name={item.title} size={54} />
+              <Avatar
+                uri={item.avatar_url}
+                name={item.title}
+                size={54}
+                square={item.kind === "channel"}
+              />
               <Text style={[styles.personName, { color: colors.textSecondary }]} numberOfLines={1}>
                 {item.title}
               </Text>
@@ -329,14 +568,14 @@ export default function ChatSearchScreen() {
       {/* Section header */}
       <View style={styles.sectionHeader}>
         <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-          {searching ? "Results" : "Recent"}
+          {searchingNow ? "Results" : "Recent"}
         </Text>
-        {!searching && !recentCleared && (
+        {!searchingNow && history.length > 0 && (
           <TouchableOpacity
-            onPress={() => setRecentCleared(true)}
+            onPress={clearAll}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Clear recent chats"
+            accessibilityLabel="Clear recent searches"
             testID="chat-search-clear-all"
           >
             <Text style={[styles.clearAll, { color: accent }]}>Clear All</Text>
@@ -344,11 +583,11 @@ export default function ChatSearchScreen() {
         )}
       </View>
 
-      {loading ? (
+      {showSpinner ? (
         <View style={styles.center}>
           <ActivityIndicator color={accent} />
         </View>
-      ) : data.length === 0 ? (
+      ) : rows.length === 0 ? (
         <View style={styles.center}>
           <Ionicons name="search" size={28} color={colors.textMuted} />
           <Text style={[styles.emptyTitle, { color: colors.text }]}>{emptyTitle}</Text>
@@ -358,8 +597,8 @@ export default function ChatSearchScreen() {
         </View>
       ) : (
         <FlatList
-          data={data}
-          keyExtractor={(item) => item.id}
+          data={rows}
+          keyExtractor={(item) => item.key}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
           ItemSeparatorComponent={() => (
@@ -369,28 +608,35 @@ export default function ChatSearchScreen() {
             <TouchableOpacity
               style={styles.row}
               activeOpacity={0.7}
-              onPress={() => openChat(item)}
+              onPress={() => openRow(item)}
               accessibilityRole="button"
-              accessibilityLabel={`Open chat with ${item.title}`}
+              accessibilityLabel={`Open ${item.title}`}
             >
-              <Avatar uri={item.avatar_url} name={item.title} size={54} />
+              <Avatar
+                uri={item.avatar_url}
+                name={item.title}
+                size={54}
+                square={item.kind === "channel"}
+              />
               <View style={styles.rowText}>
                 <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={1}>
                   {item.title}
                 </Text>
-                {subtitleFor(item) ? (
+                {item.subtitle ? (
                   <Text style={[styles.rowSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                    {subtitleFor(item)}
+                    {item.subtitle}
                   </Text>
                 ) : null}
               </View>
-              {item.unread_count > 0 && (
+              {startingKey === item.key ? (
+                <ActivityIndicator size="small" color={accent} />
+              ) : (item.unread_count ?? 0) > 0 ? (
                 <View style={[styles.unreadBadge, { backgroundColor: accent }]}>
                   <Text style={styles.unreadBadgeText}>
-                    {item.unread_count > 99 ? "99+" : item.unread_count}
+                    {(item.unread_count ?? 0) > 99 ? "99+" : item.unread_count}
                   </Text>
                 </View>
-              )}
+              ) : null}
             </TouchableOpacity>
           )}
         />
