@@ -33,6 +33,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { showAlert } from "@/lib/alert";
 import { showToast } from "@/lib/toast";
 import * as Haptics from "@/lib/haptics";
+import * as Clipboard from "expo-clipboard";
 import { getPrestigeTier } from "@/lib/prestige";
 import { openExternalLink } from "@/lib/openExternalLink";
 import { ProfileCover } from "@/components/profile/ProfileCover";
@@ -157,6 +158,8 @@ export default function ContactScreen() {
   const [followLoading, setFollowLoading] = useState(false);
   const [aliases,       setAliases]       = useState<string[]>([]);
   const [ownershipHandle, setOwnershipHandle] = useState<string | null>(null);
+  const [mainPurchased,   setMainPurchased]   = useState(false);
+  const [ownershipFor,    setOwnershipFor]    = useState<string | null>(null);
   const [mutuals,         setMutuals]         = useState<MutualUser[]>([]);
   const [mutualTotal,     setMutualTotal]     = useState(0);
   const [mutualDismissed, setMutualDismissed] = useState(false);
@@ -196,6 +199,30 @@ export default function ContactScreen() {
       setLoading(false);
     })().catch(() => setLoading(false));
   }, [id, user?.id]);
+
+  // ── Is the profile's main handle a marketplace purchase? ──────────────────
+  // Drives the collectible badge and whether tapping the handle opens the
+  // ownership sheet or copies it.
+  const mainHandle = profile?.handle ?? null;
+  // Never carry an open ownership sheet over to another profile.
+  useEffect(() => {
+    setOwnershipHandle(null);
+  }, [id]);
+  useEffect(() => {
+    setOwnershipFor(null);
+    setMainPurchased(false);
+    if (!mainHandle) return;
+    let active = true;
+    (async () => {
+      const { data } = await supabase.rpc("get_username_ownership", { p_handle: mainHandle });
+      if (!active) return;
+      setMainPurchased((data as { price?: number | null } | null)?.price != null);
+      setOwnershipFor(mainHandle);
+    })().catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [mainHandle]);
 
   // ── Load the profile's favorite song (only when one is saved) ─────────────
   const favoriteTrackId = profile?.favorite_track_id ?? null;
@@ -378,6 +405,33 @@ export default function ContactScreen() {
     } catch {}
   }, [profile, id]);
 
+  // ── Tap on the profile's main handle ──────────────────────────────────────
+  // Marketplace-bought handles open the ownership sheet; everything else is
+  // simply copied to the clipboard.
+  const handleHandlePress = useCallback(async () => {
+    const handle = profile?.handle;
+    if (!handle) return;
+    Haptics.selectionAsync().catch(() => {});
+    // Resolve on tap when the prefetch has not landed yet, so a fast tap can
+    // never copy a handle that was actually bought on the marketplace.
+    let purchased = mainPurchased;
+    if (ownershipFor !== handle) {
+      const { data } = await supabase.rpc("get_username_ownership", { p_handle: handle });
+      purchased = (data as { price?: number | null } | null)?.price != null;
+      setMainPurchased(purchased);
+      setOwnershipFor(handle);
+    }
+    if (purchased) {
+      setOwnershipHandle(handle);
+      return;
+    }
+    try {
+      await Clipboard.setStringAsync(`@${handle}`);
+    } catch {}
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    showToast("Username copied", { type: "success" });
+  }, [profile?.handle, mainPurchased, ownershipFor]);
+
   // ── Add to device contacts ────────────────────────────────────────────────
   const handleAddToContacts = useCallback(async () => {
     try {
@@ -543,9 +597,16 @@ export default function ContactScreen() {
           )}
         </View>
         <View style={s.handleRow}>
-          <Text style={[s.handle, { color: secondaryColor }]} numberOfLines={1}>
-            @{profile.handle}
-          </Text>
+          <TouchableOpacity
+            onPress={handleHandlePress}
+            activeOpacity={0.7}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}
+          >
+            <Text style={[s.handle, { color: secondaryColor }]} numberOfLines={1}>
+              @{profile.handle}
+            </Text>
+            {mainPurchased && <Ionicons name="diamond-outline" size={11} color={accent} />}
+          </TouchableOpacity>
           {ls.online && (
             <>
               <View style={[s.statusDot, { backgroundColor: "#34C759" }]} />
@@ -714,6 +775,7 @@ export default function ContactScreen() {
         <UsernameOwnershipSheet
           handle={ownershipHandle}
           visible={!!ownershipHandle}
+          owner={{ display_name: profile.display_name, avatar_url: profile.avatar_url }}
           onClose={() => setOwnershipHandle(null)}
         />
 

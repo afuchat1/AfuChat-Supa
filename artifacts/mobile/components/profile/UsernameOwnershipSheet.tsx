@@ -1,14 +1,16 @@
 // ─── UsernameOwnershipSheet ──────────────────────────────────────────────────
-// Small, content-first sheet shown when a purchased username on a public
-// profile is tapped: what was paid, when, and the marketplace it came from.
+// Focused sheet shown when a collectible (marketplace-purchased) username is
+// tapped on a public profile: what was paid, when, and the marketplace it came
+// from. Free handles never open this sheet — they copy instead.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import SwipeableBottomSheet from "@/components/SwipeableBottomSheet";
+import { Avatar } from "@/components/ui/Avatar";
 import { useTheme } from "@/hooks/useTheme";
 import { supabase } from "@/lib/supabase";
 import { showToast } from "@/lib/toast";
@@ -21,9 +23,15 @@ type Ownership = {
   source: string | null;
 };
 
+type Owner = {
+  display_name: string | null;
+  avatar_url: string | null;
+};
+
 type Props = {
   handle: string | null;
   visible: boolean;
+  owner?: Owner | null;
   onClose: () => void;
 };
 
@@ -31,15 +39,14 @@ function formatCoins(value: number): string {
   return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  const day = date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `${day}, ${time}`;
 }
 
-export function UsernameOwnershipSheet({ handle, visible, onClose }: Props) {
+export function UsernameOwnershipSheet({ handle, visible, owner, onClose }: Props) {
   const { colors, isDark } = useTheme();
   const [details, setDetails] = useState<Ownership | null>(null);
   const [loading, setLoading] = useState(false);
@@ -67,14 +74,14 @@ export function UsernameOwnershipSheet({ handle, visible, onClose }: Props) {
   }, [visible, handle]);
 
   const current = details?.handle ?? handle ?? "";
-  const rows = [
-    details?.price != null
-      ? { icon: "wallet-outline" as const, label: "Paid", value: `${formatCoins(details.price)} ACoin` }
-      : null,
-    details?.purchased_at
-      ? { icon: "calendar-outline" as const, label: "Bought", value: formatDate(details.purchased_at) }
-      : null,
-  ].filter(Boolean) as { icon: "wallet-outline" | "calendar-outline"; label: string; value: string }[];
+  const marketplace = details?.source ?? "Afu Usernames";
+  const purchased = details?.price != null;
+
+  const summary = purchased
+    ? `This username was purchased from the ${marketplace} marketplace on ${
+        details?.purchased_at ? formatDateTime(details.purchased_at) : "an earlier date"
+      } for ${formatCoins(details!.price!)} ACoin.`
+    : "This username is owned on AfuChat.";
 
   const handleCopy = async () => {
     if (!current) return;
@@ -93,90 +100,133 @@ export function UsernameOwnershipSheet({ handle, visible, onClose }: Props) {
     router.push("/app/afuusernames" as any);
   };
 
-  const hairline = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)";
+  const subtleBg = isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.045)";
 
   return (
-    <SwipeableBottomSheet visible={visible} onClose={onClose} maxHeight={360} backgroundColor={colors.surface}>
-      <View style={{ paddingHorizontal: 18, paddingTop: 2, paddingBottom: 16, gap: 14 }}>
-        {/* Handle + copy */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Text
-            style={{ flex: 1, minWidth: 0, color: colors.text, fontSize: 19, fontFamily: "Inter_700Bold", letterSpacing: -0.3 }}
-            numberOfLines={1}
-          >
-            @{current}
-          </Text>
-          <TouchableOpacity
-            onPress={handleCopy}
-            activeOpacity={0.8}
+    <SwipeableBottomSheet visible={visible} onClose={onClose} maxHeight={440} backgroundColor={colors.surface}>
+      <View style={{ paddingHorizontal: 22, paddingTop: 4, paddingBottom: 18, alignItems: "center" }}>
+        {/* Collectible mark */}
+        <View
+          style={{
+            width: 64,
+            height: 64,
+            borderRadius: 32,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: colors.accent + "1A",
+            marginBottom: 14,
+          }}
+        >
+          <Ionicons name="at" size={34} color={colors.accent} />
+        </View>
+
+        <Text
+          style={{
+            color: colors.text,
+            fontSize: 20,
+            fontFamily: "Inter_700Bold",
+            letterSpacing: -0.3,
+            textAlign: "center",
+          }}
+          numberOfLines={1}
+        >
+          @{current}
+        </Text>
+
+        <Text
+          style={{
+            marginTop: 4,
+            color: colors.textMuted,
+            fontSize: 13,
+            lineHeight: 18,
+            fontFamily: "Inter_400Regular",
+            textAlign: "center",
+          }}
+        >
+          {purchased ? "is a collectible username that belongs to" : "belongs to"}
+        </Text>
+
+        {!!owner?.display_name && (
+          <View
             style={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 5,
-              paddingHorizontal: 12,
-              paddingVertical: 7,
+              gap: 8,
+              marginTop: 10,
+              paddingLeft: 4,
+              paddingRight: 12,
+              paddingVertical: 4,
               borderRadius: 20,
-              backgroundColor: colors.accent + "18",
+              backgroundColor: subtleBg,
             }}
           >
-            <Ionicons name="copy-outline" size={14} color={colors.accent} />
-            <Text style={{ color: colors.accent, fontSize: 12.5, fontFamily: "Inter_600SemiBold" }}>Copy</Text>
-          </TouchableOpacity>
-        </View>
+            <Avatar uri={owner.avatar_url ?? undefined} name={owner.display_name} size={24} />
+            <Text
+              style={{ color: colors.text, fontSize: 13, fontFamily: "Inter_600SemiBold" }}
+              numberOfLines={1}
+            >
+              {owner.display_name}
+            </Text>
+          </View>
+        )}
 
         {loading ? (
-          <View style={{ paddingVertical: 18, alignItems: "center" }}>
+          <View style={{ paddingVertical: 26 }}>
             <ActivityIndicator color={colors.accent} />
           </View>
         ) : (
           <>
-            {rows.length > 0 && (
-              <View style={{ borderRadius: 14, backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.035)" }}>
-                {rows.map((row, i) => (
-                  <View
-                    key={row.label}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 9,
-                      paddingHorizontal: 12,
-                      paddingVertical: 10,
-                      borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth,
-                      borderTopColor: hairline,
-                    }}
-                  >
-                    <Ionicons name={row.icon} size={14} color={colors.textMuted} />
-                    <Text style={{ flex: 1, minWidth: 0, color: colors.textMuted, fontSize: 12.5, fontFamily: "Inter_400Regular" }}>
-                      {row.label}
-                    </Text>
-                    <Text style={{ color: colors.text, fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{row.value}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
+            <Text
+              style={{
+                marginTop: 16,
+                color: colors.textMuted,
+                fontSize: 13,
+                lineHeight: 19,
+                fontFamily: "Inter_400Regular",
+                textAlign: "center",
+              }}
+            >
+              {summary}
+            </Text>
 
-            {!!details?.source && (
-              <TouchableOpacity
-                onPress={openMarketplace}
-                activeOpacity={0.8}
-                style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 2 }}
-              >
-                <Ionicons name="storefront-outline" size={14} color={colors.textMuted} />
-                <Text style={{ flex: 1, minWidth: 0, color: colors.textMuted, fontSize: 12.5, fontFamily: "Inter_400Regular" }}>
-                  Bought on
-                </Text>
-                <Text style={{ color: colors.accent, fontSize: 13, fontFamily: "Inter_600SemiBold" }}>
-                  {details.source}
-                </Text>
-                <Ionicons name="open-outline" size={13} color={colors.accent} />
-              </TouchableOpacity>
-            )}
-
-            {rows.length === 0 && !details?.source && (
-              <Text style={{ color: colors.textMuted, fontSize: 12.5, fontFamily: "Inter_400Regular" }}>
-                Owned on AfuChat
+            <TouchableOpacity
+              onPress={openMarketplace}
+              activeOpacity={0.85}
+              style={{
+                marginTop: 18,
+                alignSelf: "stretch",
+                height: 46,
+                borderRadius: 14,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: colors.accent,
+              }}
+            >
+              <Text style={{ color: "#fff", fontSize: 14.5, fontFamily: "Inter_600SemiBold" }}>
+                View in marketplace
               </Text>
-            )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleCopy}
+              activeOpacity={0.85}
+              style={{
+                marginTop: 8,
+                alignSelf: "stretch",
+                height: 46,
+                borderRadius: 14,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                backgroundColor: subtleBg,
+              }}
+            >
+              <Ionicons name="copy-outline" size={15} color={colors.text} />
+              <Text style={{ color: colors.text, fontSize: 14.5, fontFamily: "Inter_600SemiBold" }}>
+                Copy username
+              </Text>
+            </TouchableOpacity>
           </>
         )}
       </View>
