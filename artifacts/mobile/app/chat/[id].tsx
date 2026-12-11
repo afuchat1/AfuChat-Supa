@@ -9786,19 +9786,20 @@ STRICT RULES:
             </AfuInputSurface>
           </View>
         ) : chatInfo?.is_group && chatInfo.group_is_member === false ? (
-          <View style={[st.channelJoinBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={[st.channelJoinTitle, { color: colors.text }]}>You're previewing this group</Text>
-              <Text style={[st.channelReadOnlyText, { color: colors.textMuted }]}>Join to send messages and take part.</Text>
+          // Clean floating join bar. Previewing stays read-only until Join.
+          <View style={[st.joinFloatOuter, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+            <View style={[st.joinFloatBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <TouchableOpacity
+                onPress={() => void joinCurrentGroup()}
+                disabled={joiningGroup}
+                style={[st.joinFloatButton, { backgroundColor: BRAND }]}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Join group"
+              >
+                {joiningGroup ? <ActivityIndicator size="small" color="#fff" /> : <Text style={st.joinFloatButtonText}>Join</Text>}
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              onPress={() => void joinCurrentGroup()}
-              disabled={joiningGroup}
-              style={[st.channelJoinButton, { backgroundColor: BRAND }]}
-              activeOpacity={0.8}
-            >
-              {joiningGroup ? <ActivityIndicator size="small" color="#fff" /> : <Text style={st.channelJoinButtonText}>Join</Text>}
-            </TouchableOpacity>
           </View>
         ) : chatInfo?.is_channel && !canPostToChannel ? (
           !channelMembershipKnown ? (
@@ -9807,36 +9808,35 @@ STRICT RULES:
             // once the result is known.
             null
           ) : !isChannelMember ? (
-            <View style={[st.channelJoinBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={[st.channelJoinTitle, { color: colors.text }]}>Join this channel</Text>
-                <Text style={[st.channelReadOnlyText, { color: colors.textMuted }]}>Join to receive channel updates.</Text>
+            <View style={[st.joinFloatOuter, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+              <View style={[st.joinFloatBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <TouchableOpacity
+                  onPress={() => void joinCurrentChannel()}
+                  disabled={joiningChannel}
+                  style={[st.joinFloatButton, { backgroundColor: BRAND }]}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Join channel"
+                >
+                  {joiningChannel ? <ActivityIndicator size="small" color="#fff" /> : <Text style={st.joinFloatButtonText}>Join</Text>}
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                onPress={() => void joinCurrentChannel()}
-                disabled={joiningChannel}
-                style={[st.channelJoinButton, { backgroundColor: BRAND }]}
-                activeOpacity={0.8}
-              >
-                {joiningChannel ? <ActivityIndicator size="small" color="#fff" /> : <Text style={st.channelJoinButtonText}>Join</Text>}
-              </TouchableOpacity>
             </View>
           ) : (
-            <View style={[st.channelReadOnlyBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-              <Ionicons name={isMuted ? "volume-mute" : "megaphone"} size={16} color={colors.textMuted} />
-              <Text style={[st.channelReadOnlyText, { color: colors.textMuted, flex: 1 }]}>
-                {isMuted ? "Channel muted" : "Channel updates"}
-              </Text>
-              <TouchableOpacity
-                onPress={() => void (isMuted ? handleUnmuteChat() : handleMuteChat(null))}
-                style={[st.channelMuteButton, { backgroundColor: colors.inputBg }]}
-                activeOpacity={0.7}
-              >
-                <Ionicons name={isMuted ? "notifications-outline" : "notifications-off-outline"} size={15} color={colors.textSecondary} />
-                <Text style={[st.channelMuteButtonText, { color: colors.textSecondary }]}>
-                  {isMuted ? "Unmute" : "Mute"}
-                </Text>
-              </TouchableOpacity>
+            <View style={[st.joinFloatOuter, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+              <View style={[st.joinFloatBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <TouchableOpacity
+                  onPress={() => void (isMuted ? handleUnmuteChat() : handleMuteChat(null))}
+                  style={[st.joinFloatButton, { backgroundColor: colors.inputBg }]}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={isMuted ? "Unmute channel" : "Mute channel"}
+                >
+                  <Text style={[st.joinFloatButtonText, { color: colors.text }]}>
+                    {isMuted ? "Unmute" : "Mute"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )
         ) : (
@@ -12202,54 +12202,24 @@ const st = StyleSheet.create({
     right: 12,
     bottom: 0,
   },
-  channelReadOnlyBar: {
-    flexDirection: "row",
+  joinFloatOuter: {
+    paddingTop: 4,
+    paddingHorizontal: 12,
+  },
+  joinFloatBar: {
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 6,
+  },
+  joinFloatButton: {
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  channelJoinBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  channelJoinTitle: {
-    fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
-  },
-  channelJoinButton: {
-    minWidth: 72,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 18,
-  },
-  channelJoinButtonText: {
+  joinFloatButtonText: {
     color: "#fff",
-    fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
-  },
-  channelReadOnlyText: {
-    fontSize: 13,
-    fontWeight: "500",
-  },
-  channelMuteButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 16,
-  },
-  channelMuteButtonText: {
-    fontSize: 12,
+    fontSize: 15,
     fontFamily: "Inter_600SemiBold",
   },
   inputFloatOuter: {

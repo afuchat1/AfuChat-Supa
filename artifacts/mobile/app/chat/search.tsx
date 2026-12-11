@@ -554,14 +554,6 @@ export default function ChatSearchScreen() {
     closeSearch();
   }, [query.length, closeSearch]);
 
-  // View label: public groups the user hasn't joined (opening them stays
-  // read-only until they tap Join inside the chat), Chats view only.
-  const showJoinLabel = useCallback(
-    (row: SearchRow) =>
-      activeTab === "chats" && row.kind === "chat" && !!row.is_group && row.am_member === false,
-    [activeTab],
-  );
-
   const rows = searchingNow ? resultRows : discoveryRows;
   const showSpinner = searchingNow
     ? searching && rows.length === 0
@@ -732,11 +724,7 @@ export default function ChatSearchScreen() {
                   </Text>
                 ) : null}
               </View>
-              {showJoinLabel(item) ? (
-                <View style={[styles.joinLabel, { backgroundColor: `${accent}1A` }]}>
-                  <Text style={[styles.joinLabelText, { color: accent }]}>View</Text>
-                </View>
-              ) : (item.unread_count ?? 0) > 0 ? (
+              {(item.unread_count ?? 0) > 0 ? (
                 <View style={[styles.unreadBadge, { backgroundColor: accent }]}>
                   <Text style={styles.unreadBadgeText}>
                     {(item.unread_count ?? 0) > 99 ? "99+" : item.unread_count}
@@ -816,13 +804,6 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   clearAll: { fontSize: 13, fontFamily: "Inter_500Medium" },
-  joinLabel: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    alignItems: "center",
-  },
-  joinLabelText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
   emptySubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" },
