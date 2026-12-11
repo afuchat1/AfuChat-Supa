@@ -1,8 +1,10 @@
 import React from "react";
-import { StyleSheet, Text, View, ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, View, ViewStyle } from "react-native";
+import { router } from "expo-router";
 import { CachedImage } from "./CachedImage";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { PremiumRing } from "./PremiumRing";
+import { useStoryAvailability } from "@/lib/storyAvailabilityStore";
 
 type Props = {
   uri?: string | null;
@@ -33,6 +35,8 @@ function hashColor(name?: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
+const VIEWED_STORY_RING = "#8E8E93";
+
 export function Avatar({ uri, name, size = 44, style, online, premium, square, userId }: Props) {
   const { accent } = useAppAccent();
   const initials = getInitials(name);
@@ -42,6 +46,13 @@ export function Avatar({ uri, name, size = 44, style, online, premium, square, u
   // Premium rings remain separate from Prestige rank labels. User-provided IDs
   // continue to suppress the fallback ring as before.
   const showRing = !userId && !!premium;
+
+  // Story ring: drawn inside the avatar bounds so no caller's layout shifts.
+  // Organizations use square avatars and never post stories.
+  const story = useStoryAvailability(userId);
+  const showStoryRing = !!story && !square;
+  const hasUnviewedStory = !!story && story.seenCount < story.storyCount;
+  const storyRingWidth = Math.max(2, Math.min(3.5, size * 0.055));
 
   const innerNode = (
     <View style={{ width: size, height: size }}>
@@ -77,6 +88,21 @@ export function Avatar({ uri, name, size = 44, style, online, premium, square, u
           ]}
         />
       )}
+      {showStoryRing && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            width: size,
+            height: size,
+            borderRadius: radius,
+            borderWidth: storyRingWidth,
+            borderColor: hasUnviewedStory ? accent : VIEWED_STORY_RING,
+          }}
+        />
+      )}
     </View>
   );
 
@@ -84,21 +110,43 @@ export function Avatar({ uri, name, size = 44, style, online, premium, square, u
   const gap = 2;
   const outerSize = size + (ring + gap) * 2;
 
+  let content: React.ReactNode;
   if (showRing) {
-    return (
+    content = (
       <View style={[{ width: outerSize, height: outerSize }, style]}>
         <PremiumRing size={size} square={square} ringType="premium">
           {innerNode}
         </PremiumRing>
       </View>
     );
+  } else {
+    content = (
+      <View style={[{ width: size, height: size }, style]}>
+        {innerNode}
+      </View>
+    );
   }
 
-  return (
-    <View style={[{ width: size, height: size }, style]}>
-      {innerNode}
-    </View>
-  );
+  // While a story is still unviewed, the avatar is its own tap target: it opens
+  // the story first, and the surrounding row keeps handling the profile once
+  // everything has been seen.
+  if (hasUnviewedStory && userId) {
+    return (
+      <Pressable
+        onPress={(event) => {
+          // Keep the surrounding row/card from also acting on this tap (web
+          // bubbles the click up to the parent's handler).
+          (event as any)?.stopPropagation?.();
+          router.push({ pathname: "/stories/view", params: { userId } } as any);
+        }}
+        hitSlop={4}
+      >
+        {content}
+      </Pressable>
+    );
+  }
+
+  return <>{content}</>;
 }
 
 const styles = StyleSheet.create({

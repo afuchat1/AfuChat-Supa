@@ -658,7 +658,7 @@ function PostChrome({
           activeOpacity={0.8}
           style={styles.authorInfo}
         >
-          <Avatar uri={meta.authorAvatar} name={meta.authorName} size={36} />
+          <Avatar uri={meta.authorAvatar} name={meta.authorName} size={36} userId={meta.authorId} />
           <View style={{ marginLeft: 10, flex: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <Text style={styles.authorName} numberOfLines={1}>{meta.authorName}</Text>
