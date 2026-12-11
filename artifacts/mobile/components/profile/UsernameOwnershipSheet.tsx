@@ -249,18 +249,16 @@ export function UsernameOwnershipSheet({ handle, visible, owner, onClose }: Prop
               activeOpacity={0.9}
               style={{
                 marginTop: 18,
-                alignSelf: "stretch",
-                height: 50,
+                alignSelf: "center",
+                height: 44,
+                paddingHorizontal: 26,
                 borderRadius: 999,
-                flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 8,
                 backgroundColor: colors.accent,
               }}
             >
-              <Ionicons name="storefront-outline" size={17} color="#fff" />
-              <Text style={{ color: "#fff", fontSize: 15, fontFamily: "Inter_600SemiBold" }}>
+              <Text style={{ color: "#fff", fontSize: 14.5, fontFamily: "Inter_600SemiBold" }}>
                 View in marketplace
               </Text>
             </TouchableOpacity>
@@ -269,19 +267,17 @@ export function UsernameOwnershipSheet({ handle, visible, owner, onClose }: Prop
               onPress={handleCopy}
               activeOpacity={0.9}
               style={{
-                marginTop: 10,
-                alignSelf: "stretch",
-                height: 50,
+                marginTop: 8,
+                alignSelf: "center",
+                height: 44,
+                paddingHorizontal: 26,
                 borderRadius: 999,
-                flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 8,
                 backgroundColor: subtleBg,
               }}
             >
-              <Ionicons name="link-outline" size={17} color={colors.text} />
-              <Text style={{ color: colors.text, fontSize: 15, fontFamily: "Inter_600SemiBold" }}>
+              <Text style={{ color: colors.text, fontSize: 14.5, fontFamily: "Inter_600SemiBold" }}>
                 Copy profile link
               </Text>
             </TouchableOpacity>
