@@ -54,6 +54,8 @@ type SearchRow = {
   other_id?: string;
   created_by?: string | null;
   unread_count?: number;
+  /** Discovery groups only: false when the user hasn't joined yet. */
+  am_member?: boolean;
 };
 
 type GlobalUser = {
@@ -176,6 +178,13 @@ function rowToHistory(row: SearchRow): ChatSearchHistoryEntry {
   };
 }
 
+/** Discovery subtitle: "1.2K subscribers", "84 members". */
+function formatCount(value: number, noun: "member" | "subscriber"): string {
+  if (!value) return noun === "member" ? "public group" : "public channel";
+  const shown = value >= 1000 ? `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}K` : `${value}`;
+  return `${shown} ${noun}${value === 1 ? "" : "s"}`;
+}
+
 function matchesTab(row: SearchRow, tab: TabKey): boolean {
   if (tab === "groups") return row.kind === "chat" && !!row.is_group;
   if (tab === "channels") return row.kind === "channel" || (row.kind === "chat" && !!row.is_channel);
@@ -196,6 +205,8 @@ export default function ChatSearchScreen() {
   const [globalChannels, setGlobalChannels] = useState<GlobalChannel[]>([]);
   const [searching, setSearching] = useState(false);
   const [startingKey, setStartingKey] = useState<string | null>(null);
+  const [discovery, setDiscovery] = useState<SearchRow[]>([]);
+  const [discoveryLoading, setDiscoveryLoading] = useState(true);
 
   // ── Conversations already on the device / server ──────────────────────────
   useEffect(() => {
@@ -256,6 +267,80 @@ export default function ChatSearchScreen() {
     loadChatSearchHistory(user.id).then((entries) => {
       if (!cancelled) setHistory(entries);
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  // ── Discovery: every public group and public channel ──────────────────────
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    setDiscoveryLoading(true);
+
+    (async () => {
+      try {
+        const [groupRes, channelRes, memberRes] = await Promise.all([
+          supabase
+            .from("chats")
+            .select("id, name, handle, avatar_url, is_group, chat_members(count)")
+            .eq("is_group", true)
+            .eq("is_private", false)
+            .order("updated_at", { ascending: false })
+            .limit(50),
+          supabase
+            .from("channels")
+            .select("id, name, handle, avatar_url, subscriber_count")
+            .eq("is_public", true)
+            .order("subscriber_count", { ascending: false })
+            .limit(60),
+          supabase.from("chat_members").select("chat_id").eq("user_id", user.id),
+        ]);
+        if (cancelled) return;
+
+        const myGroups = new Set(
+          ((memberRes.data as any[]) || []).map((row) => row.chat_id),
+        );
+
+        const groupRows: SearchRow[] = ((groupRes.data as any[]) || []).map((row) => {
+          const countArr = row.chat_members;
+          const memberCount =
+            Array.isArray(countArr) && countArr[0]?.count != null ? Number(countArr[0].count) : 0;
+          return {
+            key: `chat:${row.id}`,
+            kind: "chat",
+            id: row.id,
+            title: row.name || "Untitled group",
+            handle: row.handle || null,
+            subtitle: formatCount(memberCount, "member"),
+            avatar_url: row.avatar_url || null,
+            is_group: true,
+            is_channel: false,
+            other_id: "",
+            created_by: null,
+            am_member: myGroups.has(row.id),
+          };
+        });
+
+        const channelRows: SearchRow[] = ((channelRes.data as any[]) || []).map((row) => ({
+          key: `channel:${row.id}`,
+          kind: "channel",
+          id: row.id,
+          title: row.name || (row.handle ? `@${row.handle}` : "Channel"),
+          handle: row.handle || null,
+          subtitle: formatCount(Number(row.subscriber_count) || 0, "subscriber"),
+          avatar_url: row.avatar_url || null,
+          is_channel: true,
+        }));
+
+        setDiscovery([...groupRows, ...channelRows]);
+      } catch {
+        if (!cancelled) setDiscovery([]);
+      } finally {
+        if (!cancelled) setDiscoveryLoading(false);
+      }
+    })();
+
     return () => {
       cancelled = true;
     };
@@ -352,11 +437,12 @@ export default function ChatSearchScreen() {
     return [...chatMatches, ...userRows, ...channelRows].filter((row) => matchesTab(row, activeTab));
   }, [activeTab, chats, globalChannels, globalUsers, normalizedQuery, searchingNow]);
 
-  // ── Recent rows when nothing is typed ─────────────────────────────────────
-  const recentRows = useMemo<SearchRow[]>(
-    () => history.map(historyToRow).filter((row) => matchesTab(row, activeTab)),
-    [activeTab, history],
-  );
+  // ── Discovery rows when nothing is typed (groups + channels) ──────────────
+  const discoveryRows = useMemo<SearchRow[]>(() => {
+    if (activeTab === "groups") return discovery.filter((row) => row.kind === "chat");
+    if (activeTab === "channels") return discovery.filter((row) => row.kind === "channel");
+    return discovery;
+  }, [activeTab, discovery]);
 
   const stripItems = useMemo(() => (searchingNow ? [] : history.slice(0, 12)), [history, searchingNow]);
 
@@ -402,6 +488,23 @@ export default function ChatSearchScreen() {
       }
 
       recordHistory(row);
+
+      // Discovered group the user hasn't joined yet — join before opening,
+      // exactly like the communities screen does.
+      if (row.kind === "chat" && row.is_group && row.am_member === false) {
+        setStartingKey(row.key);
+        const { error } = await supabase
+          .from("chat_members")
+          .insert({ chat_id: row.id, user_id: user.id, is_admin: false });
+        setStartingKey(null);
+        if (error) {
+          showAlert("Error", "Could not join this group. Please try again.");
+          return;
+        }
+        setDiscovery((prev) =>
+          prev.map((item) => (item.key === row.key ? { ...item, am_member: true } : item)),
+        );
+      }
 
       if (row.kind === "channel") {
         safeRouter.push({
@@ -457,19 +560,15 @@ export default function ChatSearchScreen() {
     closeSearch();
   }, [query.length, closeSearch]);
 
-  const rows = searchingNow ? resultRows : recentRows;
-  const showSpinner = searchingNow && searching && rows.length === 0;
+  const rows = searchingNow ? resultRows : discoveryRows;
+  const showSpinner = searchingNow
+    ? searching && rows.length === 0
+    : discoveryLoading && rows.length === 0;
 
-  const emptyTitle = searchingNow
-    ? "No results found"
-    : history.length > 0
-      ? "No results in this tab"
-      : "No recent searches";
+  const emptyTitle = searchingNow ? "No results found" : "Nothing to discover yet";
   const emptySubtitle = searchingNow
     ? "Try a username, channel name or chat"
-    : history.length > 0
-      ? "Try another filter"
-      : "Search people, public channels or your chats";
+    : "Public groups and channels will show up here";
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 6 }]}>
@@ -535,6 +634,20 @@ export default function ChatSearchScreen() {
 
       {/* Most recent clicked search results */}
       {stripItems.length > 0 && (
+        <View style={styles.stripHeader}>
+          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Recent</Text>
+          <TouchableOpacity
+            onPress={clearAll}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Clear recent searches"
+            testID="chat-search-clear-all"
+          >
+            <Text style={[styles.clearAll, { color: accent }]}>Clear All</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {stripItems.length > 0 && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -568,18 +681,10 @@ export default function ChatSearchScreen() {
       {/* Section header */}
       <View style={styles.sectionHeader}>
         <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-          {searchingNow ? "Results" : "Recent"}
+          {searchingNow ? "Results" : "Discover"}
         </Text>
-        {!searchingNow && history.length > 0 && (
-          <TouchableOpacity
-            onPress={clearAll}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Clear recent searches"
-            testID="chat-search-clear-all"
-          >
-            <Text style={[styles.clearAll, { color: accent }]}>Clear All</Text>
-          </TouchableOpacity>
+        {!searchingNow && discovery.length > 0 && (
+          <Text style={[styles.sectionHint, { color: colors.textMuted }]}>Public groups & channels</Text>
         )}
       </View>
 
@@ -701,7 +806,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingBottom: 8,
   },
+  stripHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingBottom: 6,
+  },
   sectionTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  sectionHint: { fontSize: 12, fontFamily: "Inter_400Regular" },
   clearAll: { fontSize: 13, fontFamily: "Inter_500Medium" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
