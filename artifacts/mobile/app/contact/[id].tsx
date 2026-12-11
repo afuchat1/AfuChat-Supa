@@ -28,6 +28,7 @@ import { ProfileNotFoundView } from "@/app/profile-not-found";
 import { ProfilePrivateView } from "@/app/profile-private";
 import { ContactProfileSkeleton } from "@/components/ui/Skeleton";
 import { getProfileCache, setProfileCache } from "@/lib/profileCache";
+import { findDirectChatId } from "@/lib/directChat";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { showAlert } from "@/lib/alert";
 import { showToast } from "@/lib/toast";
@@ -338,12 +339,32 @@ export default function ContactScreen() {
   const handleMessage = useCallback(async () => {
     if (!user || !id) return;
     Haptics.selectionAsync();
-    try {
-      const { data: chatId, error } = await supabase.rpc("get_or_create_direct_chat", { other_user_id: id });
-      if (error || !chatId) throw new Error();
-      router.push({ pathname: "/chat/[id]", params: { id: chatId } });
-    } catch { showAlert("Error", "Could not start conversation. Please try again."); }
-  }, [user, id]);
+    // Existing conversations open normally; otherwise a local draft opens and
+    // the direct chat is only created once the user sends the first message,
+    // so visiting a profile and leaving writes nothing.
+    const existingChatId = await findDirectChatId(id);
+    router.push(
+      existingChatId
+        ? {
+            pathname: "/chat/[id]",
+            params: {
+              id: existingChatId,
+              otherName: profile?.display_name ?? "",
+              otherAvatar: profile?.avatar_url ?? "",
+              otherId: id,
+            },
+          }
+        : {
+            pathname: "/chat/[id]",
+            params: {
+              id: "draft",
+              contactId: id,
+              contactName: profile?.display_name ?? "",
+              contactAvatar: profile?.avatar_url ?? "",
+            },
+          },
+    );
+  }, [user, id, profile?.display_name, profile?.avatar_url]);
 
   // ── Share profile ─────────────────────────────────────────────────────────
   const handleShareProfile = useCallback(async () => {

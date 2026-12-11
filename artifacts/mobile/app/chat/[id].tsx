@@ -2639,7 +2639,11 @@ function ChatScreen() {
     messageId?: string;
     draftMusic?: string;
   }>();
-  const isDraft = id === "new";
+  // Opening a conversation from a profile, contact list or search opens a
+  // local draft. The direct chat (and its chat_members rows) is only created
+  // by getOrCreateChatId() once the user actually sends something, so viewing
+  // a chat and leaving never adds an empty conversation to either list.
+  const isDraft = id === "draft";
   const { user, session, profile, isPremium, subscription, refreshProfile } = useAuth();
   const { status: callStatus, isAvailable: callAvailable, startCall: callStart } = useCall();
   const callStartingRef = useRef(false);

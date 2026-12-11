@@ -13,13 +13,13 @@ import type { TextInputInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/lib/supabase";
-import { showAlert } from "@/lib/alert";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
 import { safeRouter } from "@/lib/navUtils";
 import { getRecentChatListRows } from "@/lib/chatListSnapshot";
 import { getLocalConversations } from "@/lib/storage/localConversations";
+import { findDirectChatId } from "@/lib/directChat";
 import {
   clearChatSearchHistory,
   loadChatSearchHistory,
@@ -204,7 +204,6 @@ export default function ChatSearchScreen() {
   const [globalUsers, setGlobalUsers] = useState<GlobalUser[]>([]);
   const [globalChannels, setGlobalChannels] = useState<GlobalChannel[]>([]);
   const [searching, setSearching] = useState(false);
-  const [startingKey, setStartingKey] = useState<string | null>(null);
   const [discovery, setDiscovery] = useState<SearchRow[]>([]);
   const [discoveryLoading, setDiscoveryLoading] = useState(true);
 
@@ -464,26 +463,34 @@ export default function ChatSearchScreen() {
       if (!user) return;
 
       if (row.kind === "user") {
-        setStartingKey(row.key);
-        const { data: chatId, error } = await supabase.rpc("get_or_create_direct_chat", {
-          other_user_id: row.id,
-        });
-        setStartingKey(null);
-        if (error || !chatId) {
-          showAlert("Error", "Could not start conversation. Please try again.");
-          return;
-        }
+        // Existing conversations open normally; otherwise a local draft opens
+        // and the direct chat is only created by the first message, so opening
+        // a person from search never creates one.
         recordHistory(row);
-        safeRouter.push({
-          pathname: "/chat/[id]",
-          params: {
-            id: chatId,
-            otherName: row.title,
-            otherAvatar: row.avatar_url || "",
-            otherId: row.id,
-            otherHandle: row.handle || "",
-          },
-        } as any);
+        const existingChatId = await findDirectChatId(row.id);
+        safeRouter.push(
+          existingChatId
+            ? {
+                pathname: "/chat/[id]",
+                params: {
+                  id: existingChatId,
+                  otherName: row.title,
+                  otherAvatar: row.avatar_url || "",
+                  otherId: row.id,
+                  otherHandle: row.handle || "",
+                },
+              }
+            : {
+                pathname: "/chat/[id]",
+                params: {
+                  id: "draft",
+                  contactId: row.id,
+                  contactName: row.title,
+                  contactAvatar: row.avatar_url || "",
+                  otherHandle: row.handle || "",
+                },
+              },
+        );
         return;
       }
 
@@ -725,9 +732,7 @@ export default function ChatSearchScreen() {
                   </Text>
                 ) : null}
               </View>
-              {startingKey === item.key ? (
-                <ActivityIndicator size="small" color={accent} />
-              ) : showJoinLabel(item) ? (
+              {showJoinLabel(item) ? (
                 <View style={[styles.joinLabel, { backgroundColor: `${accent}1A` }]}>
                   <Text style={[styles.joinLabelText, { color: accent }]}>View</Text>
                 </View>

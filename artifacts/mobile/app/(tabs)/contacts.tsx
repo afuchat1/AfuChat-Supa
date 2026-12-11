@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
-import { showAlert } from "@/lib/alert";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
@@ -28,6 +27,7 @@ import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { isOnline } from "@/lib/offlineStore";
 import { getLocalContacts, saveLocalContacts, getAllPhonebookNames } from "@/lib/storage/localContacts";
 import { createLocalNotesConversation } from "@/lib/storage/localNotes";
+import { findDirectChatId } from "@/lib/directChat";
 
 type Contact = {
   id: string;
@@ -60,14 +60,30 @@ function ContactRow({ item, phonebookName }: { item: Contact; phonebookName?: st
   async function startChat() {
     Haptics.selectionAsync();
     if (!user) return;
-    const { data: chatId, error } = await supabase.rpc("get_or_create_direct_chat", {
-      other_user_id: item.id,
-    });
-    if (error || !chatId) {
-      showAlert("Error", "Could not start conversation. Please try again.");
-      return;
-    }
-    safeRouter.push({ pathname: "/chat/[id]", params: { id: chatId } });
+    // Existing conversations open normally; otherwise a draft is opened and
+    // the chat row is created by the first message the user sends.
+    const existingChatId = await findDirectChatId(item.id);
+    safeRouter.push(
+      existingChatId
+        ? {
+            pathname: "/chat/[id]",
+            params: {
+              id: existingChatId,
+              otherName: item.display_name,
+              otherAvatar: item.avatar_url || "",
+              otherId: item.id,
+            },
+          }
+        : {
+            pathname: "/chat/[id]",
+            params: {
+              id: "draft",
+              contactId: item.id,
+              contactName: item.display_name,
+              contactAvatar: item.avatar_url || "",
+            },
+          },
+    );
   }
 
   const savedAs = phonebookName && phonebookName !== item.display_name ? phonebookName : null;
