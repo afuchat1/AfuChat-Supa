@@ -9027,10 +9027,12 @@ STRICT RULES:
       ? "My Notes"
       : (phonebookName || chatInfo?.other_name || "Chat");
   const headerAvatar = chatInfo?.is_group || chatInfo?.is_channel ? chatInfo?.avatar_url : isSelfChat ? null : chatInfo?.other_avatar;
-  // A draft chat has no messages yet, so name the person the composer will
-  // message once the first message is sent.
-  const draftPeerName = isDraft ? (chatInfo?.other_name || chatInfo?.name || "").trim() : "";
-  const composerPlaceholder = draftPeerName ? `Message ${draftPeerName}` : "Message";
+  // Name the person this direct chat is with (draft chats included, since the
+  // participant comes from the navigation params before any message exists).
+  const directPeerName = !chatInfo?.is_group && !chatInfo?.is_channel && !isSelfChat && !isNotificationsChat
+    ? (chatInfo?.other_name || chatInfo?.name || "").trim()
+    : "";
+  const composerPlaceholder = directPeerName ? `Message ${directPeerName}` : "Message";
   const isChannelOwner =
     !!chatInfo?.is_channel &&
     !!user?.id &&
