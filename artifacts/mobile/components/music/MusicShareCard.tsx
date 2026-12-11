@@ -118,44 +118,47 @@ export function MusicShareCard({ trackId, track: provided, label, compact = fals
   if (!trackId && !provided) return null;
 
   return (
-    <Pressable
-      onPress={onOpen}
-      disabled={!onOpen}
-      accessibilityRole={onOpen ? "button" : undefined}
-      style={[styles.card, { backgroundColor: background }, compact && styles.cardCompact]}
-    >
-      <View style={[styles.artWrap, { backgroundColor: track?.coverColor || accent }]}>
-        {track?.coverUrl ? (
-          <Image source={{ uri: track.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
-        ) : (
-          <Ionicons name="musical-notes" size={compact ? 16 : 20} color={track?.accentColor || "#FFFFFF"} />
-        )}
-      </View>
+    // A View (not a Pressable) so the play control below is never a nested
+    // button on web; the open action lives on its own sibling area.
+    <View style={[styles.card, { backgroundColor: background }, compact && styles.cardCompact]}>
+      <Pressable
+        onPress={onOpen}
+        disabled={!onOpen}
+        accessibilityRole={onOpen ? "button" : undefined}
+        style={[styles.openArea, compact && styles.openAreaCompact]}
+      >
+        <View style={[styles.artWrap, { backgroundColor: track?.coverColor || accent }]}>
+          {track?.coverUrl ? (
+            <Image source={{ uri: track.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+          ) : (
+            <Ionicons name="musical-notes" size={compact ? 16 : 20} color={track?.accentColor || "#FFFFFF"} />
+          )}
+        </View>
 
-      <View style={styles.copy}>
-        {label ? (
-          <Text numberOfLines={1} style={[styles.label, { color: colors.textMuted }]}>{label}</Text>
-        ) : null}
-        {loading && !track ? (
-          <ActivityIndicator size="small" color={accent} style={styles.loader} />
-        ) : (
-          <>
-            <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
-              {track?.title ?? "Song unavailable"}
-            </Text>
-            <Text numberOfLines={1} style={[styles.meta, { color: colors.textMuted }]}>
-              {track ? `${track.artist}${compact ? "" : ` · ${formatPlays(track.plays)}`}` : "This song was removed"}
-            </Text>
-          </>
-        )}
-      </View>
+        <View style={styles.copy}>
+          {label ? (
+            <Text numberOfLines={1} style={[styles.label, { color: colors.textMuted }]}>{label}</Text>
+          ) : null}
+          {loading && !track ? (
+            <ActivityIndicator size="small" color={accent} style={styles.loader} />
+          ) : (
+            <>
+              <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
+                {track?.title ?? "Song unavailable"}
+              </Text>
+              <Text numberOfLines={1} style={[styles.meta, { color: colors.textMuted }]}>
+                {track ? `${track.artist}${compact ? "" : ` · ${formatPlays(track.plays)}`}` : "This song was removed"}
+              </Text>
+            </>
+          )}
+        </View>
+      </Pressable>
 
       {track ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
-          onPress={(event) => {
-            event.stopPropagation?.();
+          onPress={() => {
             void onPlay();
           }}
           hitSlop={8}
@@ -168,7 +171,7 @@ export function MusicShareCard({ trackId, track: provided, label, compact = fals
           )}
         </Pressable>
       ) : null}
-    </Pressable>
+    </View>
   );
 }
 
@@ -189,6 +192,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     gap: 9,
   },
+  openArea: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  openAreaCompact: { gap: 9 },
   artWrap: {
     width: 44,
     height: 44,
