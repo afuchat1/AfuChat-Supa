@@ -361,9 +361,11 @@ export default function OnboardingScreen() {
       if (match) { setSelectedCountry(match); return true; }
       return false;
     };
+    // ipapi.co sends no CORS headers, so browsers block it. ipwho.is and
+    // ipinfo.io both allow cross-origin reads.
     const ipEndpoints = [
-      { url: "https://ipwho.is/",    field: "country_code" },
-      { url: "https://ipapi.co/json/", field: "country"     },
+      { url: "https://ipwho.is/",      field: "country_code" },
+      { url: "https://ipinfo.io/json", field: "country"      },
     ];
     for (const { url, field } of ipEndpoints) {
       try {
