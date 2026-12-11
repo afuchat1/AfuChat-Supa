@@ -14,6 +14,7 @@
 
 import { safeRouter } from "@/lib/navUtils";
 import { navigateToProfile } from "@/lib/navigateToProfile";
+import { postKey } from "@/lib/postSlug";
 
 // ─── Param shapes ──────────────────────────────────────────────────────────────
 
@@ -87,7 +88,7 @@ export const Navigate = {
   // ── Content ──────────────────────────────────────────────────────────────────
 
   toPost(params: PostParams) {
-    safeRouter.push({ pathname: "/post/[id]" as any, params: { id: params.postId } });
+    safeRouter.push({ pathname: "/post/[id]" as any, params: { id: postKey({ id: params.postId }) } });
   },
 
   toVideo(params: VideoParams) {

@@ -148,7 +148,7 @@ function ProfilePreviewCard({
 
   return (
     <TouchableOpacity
-      onPress={() => router.push({ pathname: "/contact/[id]", params: { id: card.id } })}
+      onPress={() => router.push(`/@${card.handle}` as any)}
       activeOpacity={0.8}
       style={[st.card, { backgroundColor: bg, borderColor }]}
     >

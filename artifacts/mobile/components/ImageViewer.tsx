@@ -23,6 +23,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 import { supabase } from "@/lib/supabase";
+import { postKey } from "@/lib/postSlug";
 import { useAuth } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 
@@ -866,7 +867,7 @@ function AnimatedImageViewer({ images, initialIndex = 0, visible, onClose, meta 
   const navigateToPost = useCallback(() => {
     if (!meta?.postId) return;
     onClose();
-    setTimeout(() => router.push({ pathname: "/post/[id]", params: { id: meta.postId } } as any), 120);
+    setTimeout(() => router.push({ pathname: "/post/[id]", params: { id: postKey({ id: meta.postId }) } } as any), 120);
   }, [meta?.postId, onClose]);
 
   const openVisualSearch = useCallback(() => {
@@ -989,7 +990,7 @@ function SimpleImageViewer({ images, initialIndex = 0, visible, onClose, meta }:
   const navigateToPost = useCallback(() => {
     if (!meta?.postId) return;
     onClose();
-    setTimeout(() => router.push({ pathname: "/post/[id]", params: { id: meta.postId } } as any), 120);
+    setTimeout(() => router.push({ pathname: "/post/[id]", params: { id: postKey({ id: meta.postId }) } } as any), 120);
   }, [meta?.postId, onClose]);
 
   const openVisualSearch = useCallback(() => {

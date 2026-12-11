@@ -29,6 +29,7 @@
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { decodeId } from "./shortId";
+import { postKey } from "./postSlug";
 import { parsePaymentReturnParams } from "./paymentReturn";
 
 export const PENDING_JOIN_KEY = "pending_join_group_id";
@@ -276,7 +277,13 @@ export async function handleIncomingUrl(
       } else if (isShortCode(code)) {
         try { const d = decodeId(code); if (isUUID(d)) postId = d; } catch {}
       }
-      if (postId) return { type: "navigate", path: "/post/[id]", params: { id: postId } };
+      if (postId) {
+        return {
+          type: "navigate",
+          path: "/post/[id]",
+          params: { id: isUUID(code) ? postKey({ id: postId }) : code },
+        };
+      }
     }
 
     // 2c. /video/:id -- video detail (UUID or base-62 shortId)
@@ -288,7 +295,13 @@ export async function handleIncomingUrl(
       } else if (isShortCode(code)) {
         try { const d = decodeId(code); if (isUUID(d)) videoId = d; } catch {}
       }
-      if (videoId) return { type: "navigate", path: "/video/[id]", params: { id: videoId } };
+      if (videoId) {
+        return {
+          type: "navigate",
+          path: "/video/[id]",
+          params: { id: isUUID(code) ? postKey({ id: videoId }) : code },
+        };
+      }
     }
 
     // 2d. /article/:id -- article detail
@@ -300,7 +313,13 @@ export async function handleIncomingUrl(
       } else if (isShortCode(articleId)) {
         try { const d = decodeId(articleId); if (isUUID(d)) resolvedId = d; } catch {}
       }
-      if (resolvedId) return { type: "navigate", path: "/article/[id]", params: { id: resolvedId } };
+      if (resolvedId) {
+        return {
+          type: "navigate",
+          path: "/article/[id]",
+          params: { id: isUUID(articleId) ? postKey({ id: resolvedId }) : articleId },
+        };
+      }
     }
 
     // 2e. /channel/:id -- legacy channel link; the route bridges into chat

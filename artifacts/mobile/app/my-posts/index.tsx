@@ -14,6 +14,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/lib/supabase";
+import { postKey } from "@/lib/postSlug";
 import { sharePost, shareVideo } from "@/lib/share";
 import { GlassHeader } from "@/components/ui/GlassHeader";
 import { useAuth } from "@/context/AuthContext";
@@ -57,7 +58,7 @@ function MyPostCard({ item, profile, onDelete }: { item: PostItem; profile: any;
       onPress={() => {
         if (item.post_type === "video")   return router.push({ pathname: "/video/[id]",   params: { id: item.id } } as any);
         if (item.post_type === "article") return router.push({ pathname: "/article/[id]", params: { id: item.id } } as any);
-        router.push({ pathname: "/post/[id]", params: { id: item.id } } as any);
+        router.push({ pathname: "/post/[id]", params: { id: postKey(item) } } as any);
       }}
       activeOpacity={0.85}
     >
@@ -123,7 +124,7 @@ export default function MyPostsScreen() {
     if (!user) { setLoading(false); return; }
     const { data } = await supabase
       .from("posts")
-      .select(`id, content, image_url, post_type, created_at, view_count, visibility, post_images(image_url, display_order)`)
+      .select(`id, slug, content, image_url, post_type, created_at, view_count, visibility, post_images(image_url, display_order)`)
       .eq("author_id", user.id)
       .order("created_at", { ascending: false })
       .limit(50);

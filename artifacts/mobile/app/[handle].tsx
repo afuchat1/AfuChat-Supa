@@ -16,6 +16,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { ContactProfileSkeleton } from "@/components/ui/Skeleton";
+import { ProfileScreen } from "@/components/profile/ProfileScreen";
 import { logHandleLeak } from "@/lib/deepLinkVerifier";
 import * as Haptics from "@/lib/haptics";
 
@@ -235,10 +236,12 @@ export default function HandleScreen() {
     if (RESERVED_ROUTES.has(cleanHandle)) return;
     if (targetNotFound || !isValidHandle || !target) return;
 
+    // A profile is rendered in place so the URL stays /@username and never
+    // reveals the profile's user id.
+    if (target.kind === "profile") return;
+
     hasNavigated.current = true;
-    if (target.kind === "profile") {
-      safeNavigate("/contact/[id]", { id: target.id });
-    } else if (target.kind === "channel") {
+    if (target.kind === "channel") {
       safeNavigate("/channel/[id]", {
         id: target.id,
         isChannel: "true",
@@ -264,6 +267,10 @@ export default function HandleScreen() {
     target,
     targetNotFound,
   ]);
+
+  if (dataReady && target?.kind === "profile") {
+    return <ProfileScreen profileId={target.id} />;
+  }
 
   if (!dataReady) {
     return (

@@ -239,7 +239,7 @@ export default function MiniProfilePopup({ userId, visible, onClose, currentChat
               )}
               <TouchableOpacity
                 style={[st.pill, { backgroundColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.07)" }]}
-                onPress={() => { onClose(); router.push({ pathname: "/contact/[id]", params: { id: profile.id } }); }}
+                onPress={() => { onClose(); router.push(`/@${profile.handle}` as any); }}
                 activeOpacity={0.78}>
                 <Ionicons name="person" size={17} color={colors.text} />
               </TouchableOpacity>

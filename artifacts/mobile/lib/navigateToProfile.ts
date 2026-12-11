@@ -29,6 +29,12 @@ type KnownProfilePreview = Pick<CachedProfile, "id" | "display_name" | "handle" 
 export function navigateToKnownProfile(profile: KnownProfilePreview): void {
   if (!profile.id) return;
   setProfileCache(profile.id, profile);
+  // Public profile URLs are handles. Only fall back to the legacy id route
+  // when the caller genuinely has no handle for this profile.
+  if (profile.handle) {
+    router.push(`/@${profile.handle}` as any);
+    return;
+  }
   router.push({ pathname: "/contact/[id]", params: { id: profile.id } } as any);
 }
 

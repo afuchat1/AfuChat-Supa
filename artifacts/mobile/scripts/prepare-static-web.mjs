@@ -206,7 +206,9 @@ ${audioUrl ? `<audio controls preload="none" src="${escapeHtml(audioUrl)}">Your 
    const posts = await publicPostPages();
    const postTemplates = new Map();
    for (const item of Array.isArray(posts) ? posts : []) {
-     const id = String(item?.id || "").trim();
+     // Public post URLs are readable slugs; fall back to the row id only when a
+     // legacy row has no slug yet.
+     const id = String(item?.slug || item?.id || "").trim();
      if (!/^[a-zA-Z0-9-]{8,100}$/.test(id) || !["post", "article", "video"].includes(item.kind)) continue;
      const route = `/${item.kind}/${encodeURIComponent(id)}`;
      if (!postTemplates.has(item.kind)) {

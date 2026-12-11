@@ -31,6 +31,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/context/AuthContext";
 import { useOpenLink } from "@/lib/useOpenLink";
 import { supabase } from "@/lib/supabase";
+import { postKey } from "@/lib/postSlug";
 import { getEdgeFnBase, edgeHeadersWithAuth } from "@/lib/aiHelper";
 import { getEngagera } from "@/lib/engagera";
 import { buildNavigationContext, detectNavIntent } from "@/lib/platformKnowledge";
@@ -727,7 +728,7 @@ export function SearchScreen({
   async function loadTrendingHashtags() {
     try {
       const { data } = await supabase.from("posts")
-        .select("id, content, article_title, post_type, view_count, image_url, author_id, created_at")
+        .select("id, slug, content, article_title, post_type, view_count, image_url, author_id, created_at")
         .eq("visibility", "public")
         .order("created_at", { ascending: false })
         .limit(80);
@@ -900,7 +901,7 @@ export function SearchScreen({
             ? idsFor("post").length
               ? (() => {
                 let pq = supabase.from("posts")
-                  .select("id, content, image_url, author_id, view_count, created_at, post_type, article_title")
+                  .select("id, slug, content, image_url, author_id, view_count, created_at, post_type, article_title")
                   .in("id", idsFor("post"))
                   .eq("visibility", "public")
                   .or("is_blocked.is.null,is_blocked.eq.false")
@@ -1937,7 +1938,7 @@ export function SearchScreen({
               if (p.post_type === "video") {
                 router.push({ pathname: "/video/[id]", params: { id: p.id } } as any);
               } else {
-                router.push((p.post_type === "article" ? `/article/${p.id}` : `/post/${p.id}`) as any);
+                router.push((p.post_type === "article" ? `/article/${postKey(p)}` : `/post/${postKey(p)}`) as any);
               }
           }}
         >
@@ -2007,7 +2008,7 @@ export function SearchScreen({
   function DiscoveryVideoRow({ video }: { video: VideoResult }) {
     return (
       <TouchableOpacity
-        onPress={() => router.push(`/video/${video.id}` as any)}
+        onPress={() => router.push(`/video/${postKey(video)}` as any)}
         activeOpacity={0.78}
         accessibilityRole="button"
         accessibilityLabel={`Open video by ${video.author_name || video.author_handle}`}
@@ -2104,7 +2105,7 @@ export function SearchScreen({
     return (
       <TouchableOpacity
         style={{ width: VID_W, height: VID_H, borderRadius: 12, overflow: "hidden", backgroundColor: isDark ? "#1a1a2e" : "#f0f0f0" }}
-        onPress={() => { trackSearchClick(); router.push(`/video/${v.id}` as any); }}
+        onPress={() => { trackSearchClick(); router.push(`/video/${postKey(v)}` as any); }}
         activeOpacity={0.88}
       >
         {/* Gradient background always present as base layer */}
@@ -2416,7 +2417,7 @@ export function SearchScreen({
           if (post.post_type === "video") {
             router.push({ pathname: "/video/[id]", params: { id: post.id } } as any);
           } else {
-            router.push((post.post_type === "article" ? `/article/${post.id}` : `/post/${post.id}`) as any);
+            router.push((post.post_type === "article" ? `/article/${postKey(post)}` : `/post/${postKey(post)}`) as any);
           }
         },
       }));
@@ -2446,7 +2447,7 @@ export function SearchScreen({
     const openMatch = (match: VisualMatch) => {
       trackSearchClick();
       if (!match.sourceType || match.sourceType === "post" || match.sourceType === "video") {
-        router.push({ pathname: "/post/[id]", params: { id: match.postId } } as any);
+        router.push({ pathname: "/post/[id]", params: { id: postKey({ id: match.postId }) } } as any);
       } else {
         router.push({ pathname: "/app/afusearch", params: { q: match.content.slice(0, 100) } } as any);
       }
@@ -3278,7 +3279,7 @@ export function SearchScreen({
                   <View key={v.id} >
                     <TouchableOpacity
                       style={{ width: vw, backgroundColor: colors.surface, borderRadius: 22, overflow: "hidden", borderWidth: isAfuSearch ? 0 : 0.5, borderColor: colors.border }}
-                      onPress={() => router.push(`/video/${v.id}` as any)}
+                      onPress={() => router.push(`/video/${postKey(v)}` as any)}
                       activeOpacity={0.82}
                     >
                       {/* Thumbnail */}

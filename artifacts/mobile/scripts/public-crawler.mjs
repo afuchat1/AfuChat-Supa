@@ -140,7 +140,7 @@ async function getProfile(id) {
       ["author_id", `eq.${id}`],
       ["or", "(visibility.eq.public,visibility.is.null)"],
     ]),
-    rows("posts", "id,content,image_url,article_cover_url,video_url,post_type,article_title,created_at", [
+    rows("posts", "id,slug,content,image_url,article_cover_url,video_url,post_type,article_title,created_at", [
       ["author_id", `eq.${id}`],
       ["or", "(visibility.eq.public,visibility.is.null)"],
       ["order", "created_at.desc"],
@@ -175,7 +175,7 @@ export function profileContent(data) {
     const kind = text(post.post_type || "post");
     const title = text(post.article_title || post.content || `${kind} shared on AfuChat`);
     const media = publicMedia([{ image_url: post.image_url }, { image_url: post.article_cover_url }]);
-    return `<a href="/post/${encodeURIComponent(post.id)}">${escapeHtml(title)}${media.length ? ` (${media.length} public image${media.length === 1 ? "" : "s"})` : ""} — ${escapeHtml(formatDate(post.created_at))}</a>`;
+    return `<a href="/post/${encodeURIComponent(post.slug || post.id)}">${escapeHtml(title)}${media.length ? ` (${media.length} public image${media.length === 1 ? "" : "s"})` : ""} — ${escapeHtml(formatDate(post.created_at))}</a>`;
   });
   const stats = [
     data.followers !== null && `Followers: ${data.followers ?? 0}`,
@@ -271,7 +271,7 @@ export async function publicPostPages() {
   // followers-only, group-only, or otherwise restricted posts.
   const posts = await rows(
     "posts",
-    "id,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
+    "id,slug,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
     [
       ["or", "(visibility.eq.public,visibility.is.null)"],
       ["order", "created_at.desc"],
@@ -286,6 +286,7 @@ export async function publicPostPages() {
         : (post.post_type === "video" && post.video_url ? "video" : "post");
       return {
         id: String(post.id),
+        slug: post.slug ? String(post.slug) : null,
         kind,
         createdAt: post.created_at || null,
         videoUrl: post.video_url || null,
@@ -294,11 +295,13 @@ export async function publicPostPages() {
     });
 }
 
-async function postById(id, requiredType = null) {
+async function postById(idOrSlug, requiredType = null) {
+  // Public post URLs carry a readable slug; older links carry the UUID.
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(idOrSlug || ""));
   const post = await first("posts",
-    "id,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
+    "id,slug,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
     [
-      ["id", `eq.${id}`],
+      [isUuid ? "id" : "slug", `eq.${idOrSlug}`],
       ["or", "(visibility.eq.public,visibility.is.null)"],
       ...(requiredType === "video" ? [["video_url", "not.is.null"]] : []),
     ],

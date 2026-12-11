@@ -39,6 +39,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "@/lib/haptics";
 import { ImageViewer, useImageViewer, type PostViewerMeta } from "@/components/ImageViewer";
 import { supabase } from "@/lib/supabase";
+import { postKey } from "@/lib/postSlug";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
@@ -723,7 +724,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
       return;
     }
     // All other post types (text, image, etc.) → dedicated post detail page.
-    safeRouter.push({ pathname: "/post/[id]", params: { id: item.id, ...(item.org_page_id ? { org: "1" } : {}) } } as any);
+    safeRouter.push({ pathname: "/post/[id]", params: { id: postKey(item), ...(item.org_page_id ? { org: "1" } : {}) } } as any);
   }
 
   function capturePostImage() {
@@ -790,7 +791,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
             ) : (
               <View style={{ position: "relative" }}>
                 <TouchableOpacity
-                  onPress={() => safeRouter.push({ pathname: "/contact/[id]", params: { id: item.author_id, init_name: item.profile.display_name, init_handle: item.profile.handle, init_avatar: item.profile.avatar_url ?? "", init_verified: item.is_verified ? "1" : "0", init_org_verified: item.is_organization_verified ? "1" : "0" } } as any)}
+                  onPress={() => safeRouter.push(`/@${item.profile.handle}` as any)}
                   activeOpacity={0.8}
                 >
                   <Avatar uri={item.profile.avatar_url} name={item.profile.display_name} size={40} square={!!(item.is_organization_verified)} userId={item.author_id} />
@@ -947,7 +948,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
           {item.post_type === "music" && item.music_track_id && (
             <MusicShareCard
               trackId={item.music_track_id}
-              onOpen={() => safeRouter.push({ pathname: "/post/[id]", params: { id: item.id } })}
+              onOpen={() => safeRouter.push({ pathname: "/post/[id]", params: { id: postKey(item) } })}
             />
           )}
 
@@ -1842,7 +1843,7 @@ export default function DiscoverScreen() {
       const buildFollowBaseQuery = () => supabase
         .from("posts")
         .select(`
-          id, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
+          id, slug, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
           post_type, article_title, article_body, video_url, music_track_id,
           profiles!posts_author_id_fkey(display_name, handle, avatar_url, bio, is_verified, is_organization_verified),
           post_images(image_url, display_order),
@@ -2006,7 +2007,7 @@ export default function DiscoverScreen() {
         : null;
 
     const fySelect = `
-      id, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
+      id, slug, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
       post_type, article_title, article_body, video_url, music_track_id,
       profiles!posts_author_id_fkey(display_name, handle, avatar_url, bio, is_verified, is_organization_verified, country, interests, hide_posts_non_followers),
       post_images(image_url, display_order),
@@ -2751,7 +2752,7 @@ export default function DiscoverScreen() {
       try {
       const activeTab = feedTabRef.current;
       const fySelect = `
-        id, author_id, content, image_url, created_at, view_count, like_count, visibility,
+        id, slug, author_id, content, image_url, created_at, view_count, like_count, visibility,
         post_type, article_title, article_body, video_url, music_track_id,
         profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified),
         post_images(image_url, display_order),
