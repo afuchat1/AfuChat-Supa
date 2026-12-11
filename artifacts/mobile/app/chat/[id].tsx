@@ -9027,6 +9027,10 @@ STRICT RULES:
       ? "My Notes"
       : (phonebookName || chatInfo?.other_name || "Chat");
   const headerAvatar = chatInfo?.is_group || chatInfo?.is_channel ? chatInfo?.avatar_url : isSelfChat ? null : chatInfo?.other_avatar;
+  // A draft chat has no messages yet, so name the person the composer will
+  // message once the first message is sent.
+  const draftPeerName = isDraft ? (chatInfo?.other_name || chatInfo?.name || "").trim() : "";
+  const composerPlaceholder = draftPeerName ? `Message ${draftPeerName}` : "Message";
   const isChannelOwner =
     !!chatInfo?.is_channel &&
     !!user?.id &&
@@ -10027,7 +10031,7 @@ STRICT RULES:
                               includeFontPadding: false,
                             },
                           ]}
-                          placeholder="Message"
+                          placeholder={composerPlaceholder}
                           placeholderTextColor={colors.textMuted}
                           value={input}
                           onChangeText={(t) => {
