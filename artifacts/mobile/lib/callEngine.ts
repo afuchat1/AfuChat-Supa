@@ -1,7 +1,7 @@
 import { NativeModules, Platform, TurboModuleRegistry } from "react-native";
 import { supabase } from "@/lib/supabase";
 import { isExpoGo } from "@/lib/expoEnvironment";
-import { notifyCallRecipient } from "@/lib/pushNotifications";
+import { notifyCallRecipient, notifyMissedCall } from "@/lib/pushNotifications";
 import { setNativeSpeakerphone } from "@/lib/nativeShareShortcuts";
 import { getCallIceServers, type CallIceServer } from "@/lib/callIceServers";
 import { audioFocus } from "@/lib/audioFocus";
@@ -240,6 +240,18 @@ async function finishCall(sendEnd: boolean, finalStatus?: CallSessionStatus) {
     } catch (error) {
       if (__DEV__) console.warn("[calls] status update failed", error);
     }
+  }
+  // A ringing call is silent, so an unanswered call is the only moment the
+  // recipient learns about it. The caller reports it once the call is missed.
+  if (oldInfo && finalStatus === "missed" && oldInfo.isCaller) {
+    void notifyMissedCall({
+      recipientId: oldInfo.calleeId,
+      callerId: oldInfo.callerId,
+      callerName: oldInfo.callerName,
+      callerAvatar: oldInfo.callerAvatar,
+      callId: oldInfo.callId,
+      chatId: oldInfo.chatId,
+    });
   }
   info = null;
   setStatus("ended");

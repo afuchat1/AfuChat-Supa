@@ -1530,12 +1530,14 @@ function MediaUploadIndicator({ kind, isMe }: { kind: "image" | "video"; isMe: b
   );
 }
 
-function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled }: {
+function MessageBubble({ msg, isMe, isChannel, showTail, showName, avatarSlot, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled }: {
   msg: Message;
   isMe: boolean;
   isChannel?: boolean;
   showTail: boolean;
   showName: boolean;
+  /** Group chats keep a column beside incoming bubbles for the sender avatar. */
+  avatarSlot?: boolean;
   onLongPress: (msg: Message) => void;
   onReply: (msg: Message) => void;
   replyPreview?: string | null;
@@ -1797,18 +1799,15 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, 
 
   const displayText = msg.encrypted_content ?? "";
   const senderName = msg.sender?.display_name?.trim() ?? "";
-  const senderIdentity = (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 4 }}>
-      <Avatar uri={msg.sender?.avatar_url} name={senderName} size={16} userId={msg.sender_id} />
-      {senderName ? (
-        <UserName
-          userId={msg.sender_id}
-          name={senderName}
-          style={[st.senderName, { color: BRAND, marginBottom: 0, lineHeight: 16 }]}
-        />
-      ) : null}
+  const senderIdentity = senderName ? (
+    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 3 }}>
+      <UserName
+        userId={msg.sender_id}
+        name={senderName}
+        style={[st.senderName, { color: BRAND, marginBottom: 0, lineHeight: 16 }]}
+      />
     </View>
-  );
+  ) : null;
   const useSelectablePlainText = Boolean(isTextSelectionEnabled)
     && !/(?<![A-Za-z0-9._%+-])@[A-Za-z0-9_]{1,30}\b/.test(displayText);
 
@@ -1886,6 +1885,19 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, 
         </Animated.View>
       )}
       <Animated.View style={[{ flex: 1, flexDirection: "row", justifyContent: isMe ? "flex-end" : "flex-start", minWidth: 0 }, { transform: [{ translateX: swipeX }] }]}>
+      {avatarSlot && (
+        <View style={st.msgAvatarColumn}>
+          {showTail && !flatSurface && (
+            onSenderPress ? (
+              <TouchableOpacity onPress={() => onSenderPress(msg.sender_id)} activeOpacity={0.7} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
+                <Avatar uri={msg.sender?.avatar_url} name={senderName} size={28} userId={msg.sender_id} />
+              </TouchableOpacity>
+            ) : (
+              <Avatar uri={msg.sender?.avatar_url} name={senderName} size={28} userId={msg.sender_id} />
+            )
+          )}
+        </View>
+      )}
       <View style={[
         st.bubbleContainer,
         isMe ? st.bubbleContainerMe : st.bubbleContainerOther,
@@ -9207,6 +9219,7 @@ STRICT RULES:
             isChannel={!!chatInfo?.is_channel}
             showTail={shouldShowTail(index)}
             showName={shouldShowName(index) && !chatInfo?.is_channel}
+            avatarSlot={!isMe && !!chatInfo?.is_group && !chatInfo?.is_channel}
             onLongPress={(m) => {
               if (chatPrefs.send_haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               setTextSelectionMessageId(null);
@@ -12080,6 +12093,8 @@ const st = StyleSheet.create({
   msgRowMe: { justifyContent: "flex-end" },
   msgRowOther: { justifyContent: "flex-start" },
 
+  // Group chats render the sender avatar in this column, outside the bubble.
+  msgAvatarColumn: { width: 30, marginRight: 6, alignItems: "center", justifyContent: "flex-end", paddingBottom: 1 },
   bubbleContainer: { maxWidth: "78%", position: "relative", flexShrink: 1, minWidth: 0, alignSelf: "flex-start" },
   bubbleContainerMe: { alignItems: "flex-end" },
   bubbleContainerOther: { alignItems: "flex-start" },
