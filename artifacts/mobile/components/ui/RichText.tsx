@@ -20,10 +20,11 @@ import { useOpenLink, useOpenLinkActions } from "@/lib/useOpenLink";
 import { useAuth } from "@/context/AuthContext";
 import { navigateToProfile } from "@/lib/navigateToProfile";
 import {
-  getCachedMentionOwner,
-  resolveMentionOwner,
-  type MentionOwner,
+  getCachedMentionTarget,
+  resolveMentionTarget,
+  type MentionTarget,
 } from "@/lib/mentionProfiles";
+import { useTheme } from "@/hooks/useTheme";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -141,9 +142,11 @@ function extractColor(style: any, fallback: string): string {
 // ─── Mention avatar ───────────────────────────────────────────────────────────
 
 /**
- * Renders a tagged @handle with the owning account's avatar.
- * In posts the label is the owner's display name; in chats it stays the
- * real @username that was typed, which remains tappable to that owner.
+ * Renders a tagged @handle with the avatar of whatever owns it — a profile,
+ * a public channel, or a group chat. In posts the label is the owner's name;
+ * in chats it stays the real @username that was typed. Both remain tappable to
+ * that exact destination. A handle that resolves to nothing renders inactive:
+ * plain, not bold, not tappable.
  */
 function MentionAvatar({
   handle,
@@ -156,30 +159,37 @@ function MentionAvatar({
   mentionColor: string;
   display: "handle" | "name";
 }) {
+  const { colors } = useTheme();
   const raw = handle.replace("@", "").toLowerCase();
-  const [owner, setOwner] = useState<MentionOwner | null | undefined>(getCachedMentionOwner(raw));
+  const [target, setTarget] = useState<MentionTarget | null | undefined>(getCachedMentionTarget(raw));
 
   useEffect(() => {
-    if (getCachedMentionOwner(raw) !== undefined) return;   // already resolved
+    if (getCachedMentionTarget(raw) !== undefined) return;   // already resolved
     let cancelled = false;
-    resolveMentionOwner(raw).then((resolved) => {
-      if (!cancelled) setOwner(resolved);
+    resolveMentionTarget(raw).then((resolved) => {
+      if (!cancelled) setTarget(resolved);
     });
     return () => { cancelled = true; };
   }, [raw]);
 
-  const ownerName = owner?.displayName?.trim() || "";
+  // Unresolved (still loading or unknown) renders as inactive text.
+  if (!target) {
+    return (
+      <Text style={[styles.mentionInactive, { color: colors.textMuted }]}>@{raw}</Text>
+    );
+  }
+
+  const ownerName = target.displayName?.trim() || "";
   const label = display === "name" && ownerName ? ownerName : `@${raw}`;
   const initial = (display === "name" && ownerName ? ownerName : raw).charAt(0).toUpperCase() || "?";
   const avatarBackground = /^#[\da-f]{6}$/i.test(mentionColor)
     ? `${mentionColor}22`
     : "rgba(127,127,127,0.18)";
 
-  // Keep a consistent inline avatar/name while loading or if the profile is unavailable.
   return (
     <Text onPress={onPress} suppressHighlighting>
-      {owner?.avatarUrl ? (
-        <Image source={{ uri: owner.avatarUrl }} style={styles.mentionAvatar} />
+      {target.avatarUrl ? (
+        <Image source={{ uri: target.avatarUrl }} style={styles.mentionAvatar} />
       ) : (
         <Text style={[styles.mentionAvatarPlaceholder, { color: mentionColor, backgroundColor: avatarBackground }]}>
           {initial}
@@ -448,6 +458,9 @@ const styles = StyleSheet.create({
   },
   mention: {
     fontFamily: "Inter_600SemiBold",
+  },
+  mentionInactive: {
+    fontFamily: "Inter_400Regular",
   },
   mentionAvatar: {
     width: 16,

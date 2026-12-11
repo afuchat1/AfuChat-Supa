@@ -16,6 +16,7 @@ export type UsernameTarget =
       id: string;
       name: string;
       handle: string;
+      avatarUrl: string | null;
     };
 
 /**
@@ -51,7 +52,7 @@ export async function resolveUsernameTarget(handle: string): Promise<UsernameTar
     signedIn
       ? supabase
           .from("chats")
-          .select("id, name, handle, is_group, is_channel")
+          .select("id, name, handle, avatar_url, is_group, is_channel")
           .ilike("handle", cleanHandle)
           .eq("is_group", true)
           .eq("is_channel", false)
@@ -97,6 +98,7 @@ export async function resolveUsernameTarget(handle: string): Promise<UsernameTar
       id: group.id,
       name: group.name || "Group",
       handle: group.handle || cleanHandle,
+      avatarUrl: group.avatar_url || null,
     };
   }
 
@@ -141,6 +143,7 @@ export function navigateToUsernameTarget(target: UsernameTarget): void {
         id: target.id,
         chatName: target.name,
         chatHandle: target.handle,
+        chatAvatar: target.avatarUrl || "",
         isGroup: "true",
         isChannel: "false",
       },

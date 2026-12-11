@@ -1,74 +1,124 @@
 /**
- * mentionProfiles — resolves a tagged @handle to the account that owns it.
+ * mentionProfiles — resolves a tagged @handle to whatever owns it.
  *
- * A handle can be owned either as the account's primary handle (profiles.handle)
- * or as a purchased/acquired username (owned_usernames). Both must resolve to
- * the same owner so mentions always show that owner's avatar and display name,
- * and taps open that owner's profile.
+ * A handle can belong to a profile (primary handle or purchased username), a
+ * public channel, or a group chat. Mentions must show that owner's avatar and
+ * open exactly that destination; a handle that resolves to nothing renders as
+ * inactive text.
  */
 import { supabase } from "@/lib/supabase";
 
-export type MentionOwner = {
+export type MentionTarget = {
+  kind: "profile" | "channel" | "group";
   id: string;
-  /** Owner's primary handle — the account identity, not the tagged alias. */
-  handle: string | null;
   displayName: string | null;
   avatarUrl: string | null;
 };
 
-const cache = new Map<string, MentionOwner | null>();
+const cache = new Map<string, MentionTarget | null>();
 
 function cleanHandle(handle: string): string {
   return handle.replace(/^@/, "").trim().toLowerCase();
 }
 
 /** Cached lookup: undefined = not resolved yet, null = no owner. */
-export function getCachedMentionOwner(handle: string): MentionOwner | null | undefined {
+export function getCachedMentionTarget(handle: string): MentionTarget | null | undefined {
   return cache.get(cleanHandle(handle));
 }
 
-export async function resolveMentionOwner(handle: string): Promise<MentionOwner | null> {
+export async function resolveMentionTarget(handle: string): Promise<MentionTarget | null> {
   const clean = cleanHandle(handle);
-  if (!clean) return null;
+  if (!/^[a-z0-9_]{1,30}$/.test(clean)) return null;
 
   const cached = cache.get(clean);
   if (cached !== undefined) return cached;
 
-  const toOwner = (row: any): MentionOwner => ({
-    id: row.id,
-    handle: row.handle ?? null,
-    displayName: row.display_name ?? null,
-    avatarUrl: row.avatar_url ?? null,
-  });
-
-  let owner: MentionOwner | null = null;
+  let target: MentionTarget | null = null;
   try {
-    const { data: profile } = await supabase
+    const { data: profiles } = await supabase
       .from("profiles")
-      .select("id, handle, display_name, avatar_url")
+      .select("id, display_name, avatar_url")
       .ilike("handle", clean)
-      .maybeSingle();
-    if (profile?.id) owner = toOwner(profile);
+      .limit(1);
+    const profile = (profiles as any[] | null)?.[0];
+    if (profile?.id) {
+      target = {
+        kind: "profile",
+        id: profile.id,
+        displayName: profile.display_name ?? null,
+        avatarUrl: profile.avatar_url ?? null,
+      };
+    }
 
-    if (!owner) {
+    // Channels and chats are readable only by signed-in users.
+    if (!target) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        const { data: channels } = await supabase
+          .from("channels")
+          .select("id, name, avatar_url")
+          .ilike("handle", clean)
+          .eq("is_public", true)
+          .limit(1);
+        const channel = (channels as any[] | null)?.[0];
+        if (channel?.id) {
+          target = {
+            kind: "channel",
+            id: channel.id,
+            displayName: channel.name ?? null,
+            avatarUrl: channel.avatar_url ?? null,
+          };
+        }
+
+        if (!target) {
+          const { data: groups } = await supabase
+            .from("chats")
+            .select("id, name, avatar_url")
+            .ilike("handle", clean)
+            .eq("is_group", true)
+            .eq("is_channel", false)
+            .limit(1);
+          const group = (groups as any[] | null)?.[0];
+          if (group?.id) {
+            target = {
+              kind: "group",
+              id: group.id,
+              displayName: group.name ?? null,
+              avatarUrl: group.avatar_url ?? null,
+            };
+          }
+        }
+      }
+    }
+
+    // A purchased username points at the profile that owns it.
+    if (!target) {
       const { data: owned } = await supabase
         .from("owned_usernames")
         .select("owner_id")
         .ilike("handle", clean)
-        .maybeSingle();
-      if (owned?.owner_id) {
+        .limit(1);
+      const alias = (owned as any[] | null)?.[0];
+      if (alias?.owner_id) {
         const { data: aliasOwner } = await supabase
           .from("profiles")
-          .select("id, handle, display_name, avatar_url")
-          .eq("id", owned.owner_id)
+          .select("id, display_name, avatar_url")
+          .eq("id", alias.owner_id)
           .maybeSingle();
-        if (aliasOwner?.id) owner = toOwner(aliasOwner);
+        if (aliasOwner?.id) {
+          target = {
+            kind: "profile",
+            id: aliasOwner.id,
+            displayName: aliasOwner.display_name ?? null,
+            avatarUrl: aliasOwner.avatar_url ?? null,
+          };
+        }
       }
     }
   } catch {
-    owner = null;
+    target = null;
   }
 
-  cache.set(clean, owner);
-  return owner;
+  cache.set(clean, target);
+  return target;
 }
