@@ -54,16 +54,15 @@ export type ChatPrefs = {
 };
 
 export const CHAT_THEME_COLORS: Record<string, { bubble: string; bubbleText: string; accent: string }> = {
-  Teal:     { bubble: "#258FE5", bubbleText: "#fff", accent: "#258FE5" },
+  Teal:     { bubble: "#3934A3", bubbleText: "#fff", accent: "#3934A3" },
   Purple:   { bubble: "#7B2FBE", bubbleText: "#fff", accent: "#7B2FBE" },
-  Indigo:   { bubble: "#3835A3", bubbleText: "#fff", accent: "#3835A3" },
+  Indigo:   { bubble: "#3934A3", bubbleText: "#fff", accent: "#3934A3" },
   Emerald:  { bubble: "#198A3E", bubbleText: "#fff", accent: "#198A3E" },
 };
 
 export const ACCENT_SWATCHES: { key: ChatTheme; label: string }[] = [
-  { key: "Teal",    label: "AfuChat Blue" },
-  { key: "Indigo",  label: "Indigo"  },
-  { key: "Emerald", label: "Emerald" },
+  { key: "Teal",    label: "AfuChat Purple" },
+  { key: "Emerald", label: "Green"   },
   { key: "Purple",  label: "Purple"  },
 ];
 

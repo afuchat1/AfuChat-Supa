@@ -689,7 +689,7 @@ export default function CreateStoryScreen() {
               ]}
             >
               <LinearGradient
-                colors={[accent, "#1D73B7"]}
+                colors={[accent, "#2B2780"]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.shareBtnGradient}

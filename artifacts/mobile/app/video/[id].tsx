@@ -920,7 +920,7 @@ const VideoItem = React.memo(function VideoItem({
                 <RichText
                   style={vStyles.caption}
                   numberOfLines={expanded ? undefined : 1}
-                  linkColor="#258FE5"
+                  linkColor="#3934A3"
                   mentionDisplay="name"
                 >
                   {item.content}

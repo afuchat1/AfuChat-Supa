@@ -874,7 +874,7 @@ function BootstrapErrorFallback({
           paddingHorizontal: 18,
           paddingVertical: 12,
           borderRadius: 12,
-          backgroundColor: "#258FE5",
+          backgroundColor: "#3934A3",
         }}
       >
         <Text style={{ color: "#fff", fontWeight: "600" }}>Try again</Text>

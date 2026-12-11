@@ -13,7 +13,7 @@
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon.png",
-        "backgroundColor": "#258FE5"
+        "backgroundColor": "#3934A3"
       },
       "permissions": [
         "android.permission.INTERNET",

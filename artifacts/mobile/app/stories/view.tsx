@@ -877,7 +877,7 @@ export default function ViewStoryScreen() {
             onPress={() => { try { inPip ? storyVideoRef.current?.stopPictureInPicture() : storyVideoRef.current?.startPictureInPicture(); } catch {} }}
             activeOpacity={0.8}
           >
-            <Ionicons name={inPip ? "contract" : "expand"} size={20} color={inPip ? "#258FE5" : "#fff"} />
+            <Ionicons name={inPip ? "contract" : "expand"} size={20} color={inPip ? "#3934A3" : "#fff"} />
           </TouchableOpacity>
         )}
         <TouchableOpacity
@@ -1438,7 +1438,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#258FE5",
+    backgroundColor: "#3934A3",
     alignItems: "center",
     justifyContent: "center",
   },

@@ -28,7 +28,8 @@ export function AppAccentProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (preferencesLoading) return;
-    const savedTheme = prefs.chat_theme;
+    // "Indigo" was the old name for the brand accent; it is now the default.
+    const savedTheme = prefs.chat_theme === "Indigo" ? "Teal" : prefs.chat_theme;
     if (savedTheme in CHAT_THEME_COLORS) {
       setAppThemeState(savedTheme);
       AsyncStorage.setItem(APP_ACCENT_KEY, savedTheme).catch(() => {});

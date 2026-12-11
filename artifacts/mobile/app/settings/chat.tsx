@@ -49,7 +49,8 @@ export default function ChatSettingsScreen() {
   const [clearing, setClearing] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
 
-  const activeChatTheme: ChatTheme = isPremium ? prefs.chat_theme : "Teal";
+  const storedTheme: ChatTheme = isPremium ? prefs.chat_theme : "Teal";
+  const activeChatTheme: ChatTheme = storedTheme === "Indigo" ? "Teal" : storedTheme;
   const activeChatThemeName = ACCENT_SWATCHES.find(({ key }) => key === activeChatTheme)?.label ?? activeChatTheme;
   const themeColor = CHAT_THEME_COLORS[activeChatTheme]?.accent ?? accent;
   const bubbleRadius = BUBBLE_RADIUS[prefs.bubble_style] ?? 18;
