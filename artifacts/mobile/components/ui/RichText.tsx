@@ -19,7 +19,11 @@ import { useAppAccent } from "@/context/AppAccentContext";
 import { useOpenLink, useOpenLinkActions } from "@/lib/useOpenLink";
 import { useAuth } from "@/context/AuthContext";
 import { navigateToProfile } from "@/lib/navigateToProfile";
-import { supabase } from "@/lib/supabase";
+import {
+  getCachedMentionOwner,
+  resolveMentionOwner,
+  type MentionOwner,
+} from "@/lib/mentionProfiles";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -136,56 +140,37 @@ function extractColor(style: any, fallback: string): string {
 
 // ─── Mention avatar ───────────────────────────────────────────────────────────
 
-type MentionProfile = { avatarUrl: string | null; handle: string };
-
-/** Simple module-level cache: handle (no @) → public profile details. */
-const _mentionProfileCache = new Map<string, MentionProfile | null>();
-
 /**
- * Renders a resolved @mention as an inline profile picture and @handle.
+ * Renders a tagged @handle with the owning account's avatar.
+ * In posts the label is the owner's display name; in chats it stays the
+ * real @username that was typed, which remains tappable to that owner.
  */
 function MentionAvatar({
   handle,
   onPress,
   mentionColor,
+  display,
 }: {
   handle: string;       // includes the leading @
   onPress?: () => void;
   mentionColor: string;
+  display: "handle" | "name";
 }) {
   const raw = handle.replace("@", "").toLowerCase();
-  const [profile, setProfile] = useState<MentionProfile | null | undefined>(
-    _mentionProfileCache.has(raw) ? _mentionProfileCache.get(raw) : undefined
-  );
+  const [owner, setOwner] = useState<MentionOwner | null | undefined>(getCachedMentionOwner(raw));
 
   useEffect(() => {
-    if (_mentionProfileCache.has(raw)) return;   // already resolved
+    if (getCachedMentionOwner(raw) !== undefined) return;   // already resolved
     let cancelled = false;
-    (async () => {
-      try {
-        const { data } = await supabase
-          .from("profiles")
-          .select("avatar_url,handle")
-          .eq("handle", raw)
-          .maybeSingle();
-        if (cancelled) return;
-        const resolved = data
-          ? {
-              avatarUrl: (data as any).avatar_url ?? null,
-              handle: (data as any).handle?.trim().replace(/^@/, "") || raw,
-            }
-          : null;
-        _mentionProfileCache.set(raw, resolved);
-        setProfile(resolved);
-      } catch {
-        if (!cancelled) { _mentionProfileCache.set(raw, null); setProfile(null); }
-      }
-    })();
+    resolveMentionOwner(raw).then((resolved) => {
+      if (!cancelled) setOwner(resolved);
+    });
     return () => { cancelled = true; };
   }, [raw]);
 
-  const resolvedHandle = profile?.handle?.replace(/^@/, "").trim() || raw;
-  const label = `@${resolvedHandle}`;
+  const ownerName = owner?.displayName?.trim() || "";
+  const label = display === "name" && ownerName ? ownerName : `@${raw}`;
+  const initial = (display === "name" && ownerName ? ownerName : raw).charAt(0).toUpperCase() || "?";
   const avatarBackground = /^#[\da-f]{6}$/i.test(mentionColor)
     ? `${mentionColor}22`
     : "rgba(127,127,127,0.18)";
@@ -193,11 +178,11 @@ function MentionAvatar({
   // Keep a consistent inline avatar/name while loading or if the profile is unavailable.
   return (
     <Text onPress={onPress} suppressHighlighting>
-      {profile?.avatarUrl ? (
-        <Image source={{ uri: profile.avatarUrl }} style={styles.mentionAvatar} />
+      {owner?.avatarUrl ? (
+        <Image source={{ uri: owner.avatarUrl }} style={styles.mentionAvatar} />
       ) : (
         <Text style={[styles.mentionAvatarPlaceholder, { color: mentionColor, backgroundColor: avatarBackground }]}>
-          {resolvedHandle.charAt(0).toUpperCase() || "?"}
+          {initial}
         </Text>
       )}
       <Text style={[styles.mention, { color: mentionColor }]}> {label}</Text>
@@ -250,6 +235,9 @@ type RichTextProps = {
   /** When true, @mentions show the same avatar and @handle without
    *  navigating when tapped. */
   plainMentions?: boolean;
+  /** "name" labels a mention with the owner's display name (posts);
+   *  "handle" keeps the real @username that was typed (chats). */
+  mentionDisplay?: "handle" | "name";
   /** Transparent inline spacer appended after all spans — used for the
    *  WhatsApp-style timestamp ghost: reserves horizontal space on the last
    *  line so the real (absolute-positioned) timestamp never overlaps text. */
@@ -263,6 +251,7 @@ export function RichText({
   numberOfLines,
   selectable,
   plainMentions,
+  mentionDisplay = "handle",
   tail,
 }: RichTextProps) {
   const { accent } = useAppAccent();
@@ -404,6 +393,7 @@ export function RichText({
                 handle={span.text}
                 onPress={plainMentions ? undefined : () => handlePress(span)}
                 mentionColor={effectiveLinkColor}
+                display={mentionDisplay}
               />
             );
           case "email":

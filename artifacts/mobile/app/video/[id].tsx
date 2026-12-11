@@ -915,13 +915,13 @@ const VideoItem = React.memo(function VideoItem({
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => hasMoreLines && setExpanded((e) => !e)}
-                disabled={!hasMoreLines && !expanded}
                 style={vStyles.captionWrap}
               >
                 <RichText
                   style={vStyles.caption}
                   numberOfLines={expanded ? undefined : 1}
                   linkColor="#258FE5"
+                  mentionDisplay="name"
                 >
                   {item.content}
                 </RichText>

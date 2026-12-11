@@ -1952,7 +1952,7 @@ export function SearchScreen({
                   <Text style={{ color: colors.textMuted, fontSize: 10 }}>{timeAgo(p.created_at)}</Text>
                 </View>
                 {p.article_title && <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.text, marginBottom: 4 }} numberOfLines={2}>{p.article_title}</Text>}
-                <RichText style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 18 }} numberOfLines={3} plainMentions>{p.content}</RichText>
+                <RichText style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 18 }} numberOfLines={3} plainMentions mentionDisplay="name">{p.content}</RichText>
               </View>
               <ExpoImage source={{ uri: p.image_url! }} style={{ width: 88, height: 88, borderRadius: 10, backgroundColor: colors.inputBg }} contentFit="cover" cachePolicy="memory-disk" />
             </View>
@@ -1966,7 +1966,7 @@ export function SearchScreen({
                 <Text style={{ color: colors.textMuted, fontSize: 11 }}>{timeAgo(p.created_at)}</Text>
               </View>
               {p.article_title && <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: colors.text, marginBottom: 5 }} numberOfLines={2}>{p.article_title}</Text>}
-              <RichText style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 19 }} numberOfLines={3} plainMentions>{p.content}</RichText>
+              <RichText style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 19 }} numberOfLines={3} plainMentions mentionDisplay="name">{p.content}</RichText>
               {p.image_url && <ExpoImage source={{ uri: p.image_url }} style={ss.postImage} contentFit="cover" cachePolicy="memory-disk" />}
             </>
           )}

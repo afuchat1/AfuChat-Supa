@@ -347,7 +347,7 @@ export default function ArticleDetailScreen() {
 
               {/* Body */}
               {bodyText.trim().length > 0 ? (
-                <RichText style={[st.bodyText, { color: colors.text }]} linkColor={accent}>
+                <RichText style={[st.bodyText, { color: colors.text }]} linkColor={accent} mentionDisplay="name">
                   {bodyText}
                 </RichText>
               ) : (

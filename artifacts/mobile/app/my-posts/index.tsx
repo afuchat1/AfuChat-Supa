@@ -82,7 +82,7 @@ function MyPostCard({ item, profile, onDelete }: { item: PostItem; profile: any;
           <Ionicons name="trash" size={18} color={colors.textMuted} />
         </TouchableOpacity>
       </View>
-      <RichText style={[styles.cardContent, { color: colors.text }]} numberOfLines={4}>{displayText}</RichText>
+      <RichText style={[styles.cardContent, { color: colors.text }]} numberOfLines={4} mentionDisplay="name">{displayText}</RichText>
       {allImages.length > 0 && (
         <View style={styles.images}>
           {allImages.slice(0, 2).map((uri, i) => (

@@ -892,6 +892,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
                     <RichText
                       style={[styles.cardContent, { color: colors.text, fontSize: 15, lineHeight: 23 }]}
                       linkColor={colors.accent}
+                      mentionDisplay="name"
                     >
                       {isTruncated ? shown + "…" : shown}
                     </RichText>

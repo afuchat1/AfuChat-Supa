@@ -935,7 +935,7 @@ export default function PostDetailScreen() {
       {/* Content */}
       {(post.content || "").trim().length > 0 && (
         <View style={st.contentWrap}>
-          <RichText style={[st.content, { color: colors.text }]} linkColor={accent}>
+          <RichText style={[st.content, { color: colors.text }]} linkColor={accent} mentionDisplay="name">
             {post.content}
           </RichText>
         </View>
