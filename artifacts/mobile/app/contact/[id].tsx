@@ -40,6 +40,7 @@ import { PROFILE_COVER_DISPLAY_HEIGHT } from "@/lib/profileCoverCrop";
 import Colors from "@/constants/colors";
 import { useProfileCoverTone } from "@/hooks/useProfileCoverTone";
 import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
+import { UsernameOwnershipSheet } from "@/components/profile/UsernameOwnershipSheet";
 import { getFavoriteMusicTrack } from "@/lib/afuMusic";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 
@@ -155,6 +156,7 @@ export default function ContactScreen() {
   const [theyFollowMe,  setTheyFollowMe]  = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [aliases,       setAliases]       = useState<string[]>([]);
+  const [ownershipHandle, setOwnershipHandle] = useState<string | null>(null);
   const [mutuals,         setMutuals]         = useState<MutualUser[]>([]);
   const [mutualTotal,     setMutualTotal]     = useState(0);
   const [mutualDismissed, setMutualDismissed] = useState(false);
@@ -709,6 +711,12 @@ export default function ContactScreen() {
           </TouchableOpacity>
         </Modal>
 
+        <UsernameOwnershipSheet
+          handle={ownershipHandle}
+          visible={!!ownershipHandle}
+          onClose={() => setOwnershipHandle(null)}
+        />
+
         {/* ══════════════════════════════════════════════════════════════ */}
         {/* STATS CARD                                                     */}
         {/* ══════════════════════════════════════════════════════════════ */}
@@ -884,7 +892,15 @@ export default function ContactScreen() {
             <Text style={[s.metaBodyText, { color: colors.textMuted }]}>
               {"Also known as  "}
               {aliases.map((a, i) => (
-                <Text key={a} style={{ color: accent, fontFamily: "Inter_500Medium" }}>
+                <Text
+                  key={a}
+                  suppressHighlighting
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setOwnershipHandle(a);
+                  }}
+                  style={{ color: accent, fontFamily: "Inter_600SemiBold" }}
+                >
                   @{a}{i < aliases.length - 1 ? "  " : ""}
                 </Text>
               ))}
