@@ -178,7 +178,7 @@ export default function SettingsScreen() {
             <Text style={[s.profileHandle, { color: colors.textMuted }]} numberOfLines={1}>
               @{profile?.handle ?? "handle"}
             </Text>
-            {user?.email && (
+            {!!user?.email && (
               <Text style={[s.profileEmail, { color: colors.textMuted }]} numberOfLines={1}>
                 {user.email}
               </Text>
