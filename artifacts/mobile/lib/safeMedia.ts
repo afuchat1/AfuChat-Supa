@@ -44,8 +44,20 @@ function clearPauseWaiter(state: WebMediaState) {
   }
 }
 
+// Browsers reject an unmuted play() until the page has had a user gesture.
+// expo-video's web adapter drops the returned promise, so the rejection
+// surfaces as a global NotAllowedError. Skip the doomed attempt instead;
+// the next gesture (or the same tap that opened the screen) enables playback.
+function webPlaybackAllowed(): boolean {
+  if (typeof navigator === "undefined") return true;
+  const activation = (navigator as { userActivation?: { hasBeenActive?: boolean } }).userActivation;
+  if (!activation || typeof activation.hasBeenActive !== "boolean") return true;
+  return activation.hasBeenActive;
+}
+
 export function safePlay(player: MediaPlayer | null | undefined) {
   if (Platform.OS === "web" && player) {
+    if (!webPlaybackAllowed()) return;
     const state = getWebMediaState(player);
     clearPauseWaiter(state);
     state.playRequested = true;

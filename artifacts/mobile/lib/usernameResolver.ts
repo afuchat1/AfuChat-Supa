@@ -27,36 +27,47 @@ export async function resolveUsernameTarget(handle: string): Promise<UsernameTar
   const cleanHandle = handle.replace(/^@/, "").trim().toLowerCase();
   if (!/^[a-z0-9_]{1,30}$/.test(cleanHandle)) return null;
 
-  const [
-    { data: profiles, error: profileError },
-    { data: channels, error: channelError },
-    { data: groups, error: groupError },
-    { data: aliases, error: aliasError },
-  ] = await Promise.all([
+  // Channels and chats are readable only by signed-in users; anonymous visitors
+  // only resolve profiles and reserved usernames. Querying them without a
+  // session would run as the `anon` role and fail with a permission error.
+  const { data: { session } } = await supabase.auth.getSession();
+  const signedIn = Boolean(session);
+  const noRows = Promise.resolve({ data: null, error: null });
+
+  const [profileResult, channelResult, groupResult, aliasResult] = await Promise.all([
     supabase
       .from("profiles")
       .select("id")
       .ilike("handle", cleanHandle)
       .limit(1),
-    supabase
-      .from("channels")
-      .select("id, name, handle, description, avatar_url, is_public")
-      .ilike("handle", cleanHandle)
-      .eq("is_public", true)
-      .limit(1),
-    supabase
-      .from("chats")
-      .select("id, name, handle, is_group, is_channel")
-      .ilike("handle", cleanHandle)
-      .eq("is_group", true)
-      .eq("is_channel", false)
-      .limit(1),
+    signedIn
+      ? supabase
+          .from("channels")
+          .select("id, name, handle, description, avatar_url, is_public")
+          .ilike("handle", cleanHandle)
+          .eq("is_public", true)
+          .limit(1)
+      : noRows,
+    signedIn
+      ? supabase
+          .from("chats")
+          .select("id, name, handle, is_group, is_channel")
+          .ilike("handle", cleanHandle)
+          .eq("is_group", true)
+          .eq("is_channel", false)
+          .limit(1)
+      : noRows,
     supabase
       .from("owned_usernames")
       .select("owner_id")
       .ilike("handle", cleanHandle)
       .limit(1),
   ]);
+
+  const { data: profiles, error: profileError } = profileResult;
+  const { data: channels, error: channelError } = channelResult;
+  const { data: groups, error: groupError } = groupResult;
+  const { data: aliases, error: aliasError } = aliasResult;
 
   const queryError = profileError || channelError || groupError || aliasError;
   if (queryError) {
