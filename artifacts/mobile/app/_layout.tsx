@@ -11,7 +11,7 @@ markStartupPhase("primary");
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { AppState, BackHandler, I18nManager, Image, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, BackHandler, Image, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
@@ -92,12 +92,6 @@ import { getNativeShareChatId } from "@/lib/nativeShareShortcuts";
   ...((TextInput as any).defaultProps ?? {}),
   includeFontPadding: false,
 };
-
-// AfuChat uses one consistent left-to-right interface. The selected language
-// changes translated copy only; Arabic must not mirror navigation, spacing, or
-// the placement of controls across the app.
-I18nManager.allowRTL(false);
-I18nManager.forceRTL(false);
 
 function ActivityTrackerSync() {
   const { user, isAuthenticated } = useAuth();
@@ -431,21 +425,9 @@ function WebGlobalStyles() {
       body {
         overflow: hidden;
         font-family: "Inter_400Regular", sans-serif;
-        direction: ltr;
-        text-align: left;
       }
       *, *::before, *::after {
         box-sizing: border-box;
-        direction: ltr;
-      }
-      /* AfuChat is a left-to-right interface only. React Native Web writes a
-         direction class on the root when I18nManager reports RTL, and a class
-         outranks the plain wildcard rule above, so text-align: start can resolve to
-         the right edge and push labels off-centre across every screen. Pin the
-         direction with enough weight that no direction class, browser locale or
-         inherited dir attribute can flip it. */
-      html, body, #root, #root * {
-        direction: ltr !important;
       }
       button, input, textarea, select {
         font-family: inherit;

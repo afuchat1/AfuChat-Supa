@@ -11088,7 +11088,6 @@ STRICT RULES:
                 fontFamily: "Inter_400Regular",
                 lineHeight: 18,
                 textAlign: "left",
-                writingDirection: "ltr",
                 flexShrink: 1,
               }}
               numberOfLines={3}
@@ -11110,7 +11109,6 @@ STRICT RULES:
                 fontFamily: "Inter_400Regular",
                 lineHeight: 21,
                 textAlign: "left",
-                writingDirection: "ltr",
                 flexShrink: 1,
               }}
             >
