@@ -658,7 +658,16 @@ export default function GroupManageScreen() {
 
           <TouchableOpacity
             style={s.actionBtn}
-            onPress={() => router.push({ pathname: "/chat/[id]", params: { id } })}
+            onPress={() => router.push({
+              pathname: "/chat/[id]",
+              params: {
+                id,
+                isGroup: isChannel ? "false" : "true",
+                isChannel: isChannel ? "true" : "false",
+                chatName: group?.name ?? "",
+                chatAvatar: group?.avatar_url ?? "",
+              },
+            })}
             activeOpacity={0.7}
           >
             <View style={[s.actionIconWrap, { backgroundColor: "#34C75918" }]}>

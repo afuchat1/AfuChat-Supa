@@ -226,6 +226,7 @@ export default function CommunitiesScreen() {
     safeRouter.push({ pathname: "/chat/[id]", params: {
       id: item.id,
       isChannel: "true",
+      isMember: item.am_subscriber ? "true" : "false",
       chatName: item.name,
       chatAvatar: item.avatar_url || "",
       channelHandle: item.handle || "",

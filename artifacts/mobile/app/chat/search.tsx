@@ -279,7 +279,7 @@ export default function ChatSearchScreen() {
 
     (async () => {
       try {
-        const [groupRes, channelRes, memberRes] = await Promise.all([
+        const [groupRes, channelRes, memberRes, subscriptionRes] = await Promise.all([
           supabase
             .from("chats")
             .select("id, name, handle, avatar_url, is_group, chat_members(count)")
@@ -294,11 +294,15 @@ export default function ChatSearchScreen() {
             .order("subscriber_count", { ascending: false })
             .limit(60),
           supabase.from("chat_members").select("chat_id").eq("user_id", user.id),
+          supabase.from("channel_subscriptions").select("channel_id").eq("user_id", user.id),
         ]);
         if (cancelled) return;
 
         const myGroups = new Set(
           ((memberRes.data as any[]) || []).map((row) => row.chat_id),
+        );
+        const myChannels = new Set(
+          ((subscriptionRes.data as any[]) || []).map((row) => row.channel_id),
         );
 
         const groupRows: SearchRow[] = ((groupRes.data as any[]) || []).map((row) => {
@@ -330,6 +334,7 @@ export default function ChatSearchScreen() {
           subtitle: formatCount(Number(row.subscriber_count) || 0, "subscriber"),
           avatar_url: row.avatar_url || null,
           is_channel: true,
+          am_member: myChannels.has(row.id),
         }));
 
         setDiscovery([...groupRows, ...channelRows]);
@@ -506,6 +511,8 @@ export default function ChatSearchScreen() {
             id: row.id,
             isChannel: "true",
             channelRole: "",
+            // Known membership keeps the Join/Mute bar correct on the first frame.
+            ...(row.am_member === undefined ? {} : { isMember: row.am_member ? "true" : "false" }),
             chatName: row.title,
             chatAvatar: row.avatar_url || "",
           },

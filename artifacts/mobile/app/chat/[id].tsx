@@ -117,6 +117,7 @@ import {
 import { LinkPreview } from "@/components/ui/LinkPreview";
 import { getPhonebookName } from "@/lib/storage/localContacts";
 import { clearUnread, getLocalConversation } from "@/lib/storage/localConversations";
+import { getPreloadedConversations } from "@/lib/conversationsPreload";
 import { getLocalAttachmentUri, getCachedChatAttachmentUri, ensureChatAttachmentDownloaded, autoDownloadChatAttachments, openChatFile, saveChatAttachmentToDevice, downloadChatAttachmentInBrowser, saveAttachmentToGallery } from "@/lib/storage/chatAttachmentCache";
 import { formatBytes, uploadChatMedia } from "@/lib/mediaUpload";
 import {
@@ -2624,7 +2625,7 @@ function ChatScreen() {
     isGroup?: string;
     isChannel?: string;
     channelRole?: "owner" | "member";
-    /** Caller already knows the viewer is not a member of this group. */
+    /** Caller already knows whether the viewer is a member ("true"/"false"). */
     isMember?: string;
     chatName?: string;
     chatAvatar?: string;
@@ -2767,6 +2768,10 @@ function ChatScreen() {
 
   // Build initial chatInfo from navigation params so the header renders instantly.
   const buildInitialChatInfo = (): ChatInfo | null => {
+    // A conversation already stored on this device means the viewer is in it, so
+    // membership-driven actions (Join / Mute) are correct on the first frame
+    // instead of waiting for a network round-trip.
+    const knownLocalChat = !isDraft && getPreloadedConversations().some((c) => c.id === id);
     if (otherName || chatName) {
       return {
         is_group: isGroup === "true",
@@ -2780,8 +2785,20 @@ function ChatScreen() {
         channel_description: channelDescription || null,
         channel_owner_id: channelRole === "owner" ? (user?.id ?? null) : null,
         channel_role: channelRole,
-        channel_is_member: channelRole ? true : undefined,
-        group_is_member: isGroup === "true" && isMember === "false" ? false : undefined,
+        channel_is_member: isChannel !== "true"
+          ? undefined
+          : isMember === "false"
+            ? false
+            : isMember === "true" || !!channelRole || knownLocalChat
+              ? true
+              : undefined,
+        group_is_member: isGroup !== "true"
+          ? undefined
+          : isMember === "false"
+            ? false
+            : isMember === "true" || knownLocalChat
+              ? true
+              : undefined,
         member_ids: otherId ? [otherId] : [],
         avatar_url: chatAvatar || null,
       };
@@ -3000,6 +3017,7 @@ function ChatScreen() {
           ? (local.created_by === user?.id ? "owner" : "member")
           : undefined,
         channel_is_member: local.is_channel ? true : undefined,
+        group_is_member: local.is_group ? true : undefined,
         other_last_seen: local.other_last_seen,
         other_show_online_status: local.other_show_online,
       });
@@ -5752,11 +5770,28 @@ function ChatScreen() {
       AsyncStorage.getItem(`afu_disappearing_timer_${chatId}`).then((v) => { if (v) setDisappearingTimer(parseInt(v, 10)); }).catch(() => {});
       return;
     }
-    supabase.from("chat_mutes").select("muted_until").eq("user_id", user.id).eq("chat_id", chatId).maybeSingle()
-      .then(({ data }) => {
-        if (!data) { setMuteUntil(undefined); return; }
-        setMuteUntil(data.muted_until ?? null);
-      }, () => {});
+    // Paint the last known mute state from the device first so the Mute/Unmute
+    // action never flips after the network reply, then reconcile with the server.
+    const muteCacheKey = `afu_mute_${user.id}_${chatId}`;
+    void (async () => {
+      try {
+        const cachedMute = await AsyncStorage.getItem(muteCacheKey);
+        if (cachedMute !== null) setMuteUntil(cachedMute === "forever" ? null : cachedMute);
+      } catch {}
+      const { data } = await supabase
+        .from("chat_mutes")
+        .select("muted_until")
+        .eq("user_id", user.id)
+        .eq("chat_id", chatId)
+        .maybeSingle()
+        .then((res) => res, () => ({ data: undefined } as any));
+      if (data === undefined) return;
+      setMuteUntil(data?.muted_until ?? undefined);
+      try {
+        if (data) await AsyncStorage.setItem(muteCacheKey, data.muted_until ?? "forever");
+        else await AsyncStorage.removeItem(muteCacheKey);
+      } catch {}
+    })();
     AsyncStorage.getItem(`afu_disappearing_${chatId}`).then((v) => setDisappearingEnabled(v === "1")).catch(() => {});
     AsyncStorage.getItem(`afu_disappearing_timer_${chatId}`).then((v) => { if (v) setDisappearingTimer(parseInt(v, 10)); }).catch(() => {});
     if (chatInfo?.other_id && !chatInfo.is_group && !chatInfo.is_channel) {
@@ -5784,6 +5819,7 @@ function ChatScreen() {
     const muteUntilVal = hours === null ? null : new Date(Date.now() + hours * 3600_000).toISOString();
     setMuteUntil(muteUntilVal);
     setShowMutePicker(false);
+    AsyncStorage.setItem(`afu_mute_${user.id}_${chatId}`, muteUntilVal ?? "forever").catch(() => {});
     await supabase.from("chat_mutes").upsert(
       { user_id: user.id, chat_id: chatId, muted_until: muteUntilVal, created_at: new Date().toISOString() },
       { onConflict: "user_id,chat_id" },
@@ -5797,6 +5833,7 @@ function ChatScreen() {
     if (isLocalNotesId(chatId)) return;
     setMuteUntil(undefined);
     setShowMutePicker(false);
+    AsyncStorage.removeItem(`afu_mute_${user.id}_${chatId}`).catch(() => {});
     await supabase.from("chat_mutes").delete().eq("user_id", user.id).eq("chat_id", chatId);
     Haptics.selectionAsync();
   }

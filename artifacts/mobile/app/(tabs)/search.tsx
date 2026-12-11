@@ -2187,6 +2187,7 @@ export function SearchScreen({
                 id: ch.id,
                 isChannel: "true",
                 channelRole: ch.is_subscriber ? "member" : "",
+                isMember: ch.is_subscriber ? "true" : "false",
                 chatName: ch.name,
                 chatAvatar: ch.avatar_url || "",
                 channelHandle: ch.handle || "",
