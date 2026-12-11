@@ -186,6 +186,8 @@ export function profileContent(data) {
   return {
     title: `${displayName} (@${text(p.handle)}) on AfuChat`,
     description: text(p.bio || `${displayName}'s public AfuChat profile.`),
+    schemaType: "ProfilePage",
+    image: typeof p.avatar_url === "string" && /^https:\/\//i.test(p.avatar_url) ? p.avatar_url : null,
     html: `
       <h1>${escapeHtml(displayName)}</h1>
       <p>Public AfuChat profile: @${escapeHtml(p.handle)}</p>
@@ -288,6 +290,7 @@ function postContent(post, kind = "post") {
   return {
     title: `${title} — AfuChat`,
     description: body || `${kind} shared by @${text(author.handle)}`,
+    schemaType: kind === "article" ? "Article" : kind === "video" ? "VideoObject" : "SocialMediaPosting",
     image: images.find((url) => typeof url === "string" && /^https:\/\//i.test(url)) || null,
     html: `
       <h1>${escapeHtml(title)}</h1>
@@ -332,6 +335,8 @@ function channelContent(channel) {
   return {
     title: `${name} (@${text(channel.handle)}) — AfuChat`,
     description: text(channel.description || `${name} is a public AfuChat channel.`),
+    schemaType: "WebPage",
+    image: typeof channel.avatar_url === "string" && /^https:\/\//i.test(channel.avatar_url) ? channel.avatar_url : null,
     html: `
       <h1>${escapeHtml(name)}</h1>
       <p>Public AfuChat channel: @${escapeHtml(channel.handle)}</p>
@@ -359,6 +364,8 @@ function companyContent(company) {
   return {
     title: `${name} — AfuChat`,
     description: text(company.tagline || company.description || `${name}'s public AfuChat company page.`),
+    schemaType: "Organization",
+    image: typeof company.logo_url === "string" && /^https:\/\//i.test(company.logo_url) ? company.logo_url : null,
     html: `
       <h1>${escapeHtml(name)}</h1>
       <p>Public AfuChat company page: ${escapeHtml(company.slug)}</p>
@@ -425,6 +432,66 @@ async function contentForPath(pathname) {
   return null;
 }
 
+// Search engines, social link unfurlers and AI agents that do not execute
+// JavaScript. They get a fully server-rendered public document instead of the
+// app shell. In-app browsers (TikTok/Facebook/Instagram/Telegram webviews) are
+// deliberately NOT matched so real visitors still get the app.
+const CRAWLER_PATTERN = /(googlebot|google-inspectiontool|googleother|adsbot-google|mediapartners-google|bingbot|bingpreview|msnbot|yandexbot|yandeximages|duckduckbot|baiduspider|applebot|slurp|sogou|exabot|facebookexternalhit|facebookcatalog|meta-externalagent|facebot|twitterbot|linkedinbot|slackbot|discordbot|pinterestbot|embedly|iframely|redditbot|tumblr|skypeuripreview|vkshare|w3c_validator|bytespider|gptbot|oai-searchbot|chatgpt-user|claudebot|claude-web|anthropic-ai|perplexitybot|perplexity-user|ccbot|amazonbot|cohere-ai|youbot|diffbot|ai2bot|omgili|omgilibot|semrushbot|ahrefsbot|mj12bot|dotbot|rogerbot|screaming frog|sitebulb|scrapy|crawler|spider)/i;
+
+export function isCrawler(userAgent) {
+  return CRAWLER_PATTERN.test(String(userAgent || ""));
+}
+
+/**
+ * A complete, dependency-free HTML document for one public URL: readable
+ * content plus the metadata and structured data crawlers and unfurlers read.
+ */
+export function renderContentDocument(pathname, content) {
+  const canonicalUrl = `https://afuchat.com${pathname === "/" ? "" : pathname}`;
+  const title = escapeHtml(content.title);
+  const description = escapeHtml(content.description);
+  const image = typeof content.image === "string" && /^https:\/\//i.test(content.image) ? content.image : "";
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": content.schemaType || "WebPage",
+    name: content.title,
+    description: content.description,
+    url: canonicalUrl,
+    ...(image ? { image } : {}),
+    isPartOf: { "@type": "WebSite", name: "AfuChat", url: "https://afuchat.com/" },
+    publisher: { "@type": "Organization", name: "AfuChat", url: "https://afuchat.com/" },
+  };
+  const safeSchema = JSON.stringify(schema).replaceAll("<", "\\u003c");
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><meta name="description" content="${description}">
+<link rel="canonical" href="${escapeHtml(canonicalUrl)}">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta property="og:site_name" content="AfuChat"><meta property="og:type" content="website">
+<meta property="og:title" content="${title}"><meta property="og:description" content="${description}">
+<meta property="og:url" content="${escapeHtml(canonicalUrl)}">
+${image ? `<meta property="og:image" content="${escapeHtml(image)}"><meta name="twitter:image" content="${escapeHtml(image)}">` : ""}
+<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">
+<meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">
+<script type="application/ld+json">${safeSchema}</script>
+<style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172033;font:16px/1.65 system-ui,-apple-system,sans-serif}header{padding:18px 22px;background:#fff;border-bottom:1px solid #e5e9f0}header a{color:#3934A3;text-decoration:none;font-weight:800;font-size:20px}main{max-width:780px;margin:30px auto;padding:28px;background:#fff;border:1px solid #e5e9f0;border-radius:16px;overflow-wrap:anywhere}h1{line-height:1.25}p{color:#374151}a{color:#2458d3}img,video{max-width:100%;height:auto;border-radius:12px}@media(max-width:600px){main{margin:16px;padding:20px;border-radius:12px}}</style>
+</head><body><header><a href="/">AfuChat</a></header><main>${content.html}<p><a href="${escapeHtml(pathname)}">Open AfuChat</a></p></main></body></html>`;
+}
+
+export async function publicContentForPath(pathname) {
+  if (!isConfigured()) return null;
+  const key = pathname.toLowerCase();
+  const cached = cacheGet(key);
+  if (cached !== null) return cached;
+  try {
+    return cacheSet(key, await contentForPath(pathname));
+  } catch (error) {
+    console.warn("[public-crawler] content generation failed:", error?.message || error);
+    cacheSet(key, null);
+    return null;
+  }
+}
+
 export function injectMeta(html, content) {
   const title = escapeHtml(content.title);
   const description = escapeHtml(content.description);
@@ -442,16 +509,6 @@ export function injectMeta(html, content) {
 
 export async function decoratePublicHtml(pathname, html) {
   if (!isConfigured() || !html || !/^\/?[^?]*$/i.test(pathname)) return html;
-  const key = pathname.toLowerCase();
-  let content = cacheGet(key);
-  if (content === null) {
-    try {
-      content = await contentForPath(pathname);
-      cacheSet(key, content);
-    } catch (error) {
-      console.warn("[public-crawler] content generation failed:", error?.message || error);
-      cacheSet(key, null);
-    }
-  }
+  const content = await publicContentForPath(pathname);
   return content ? injectMeta(html, content) : html;
 }
