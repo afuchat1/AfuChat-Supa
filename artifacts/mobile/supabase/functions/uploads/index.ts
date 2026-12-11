@@ -19,6 +19,12 @@
 //
 // R2 key structure: {logical-bucket}/{user-id}/{filename}
 // CDN URL:          {R2_PUBLIC_BASE_URL}/{logical-bucket}/{user-id}/{filename}
+//
+// Auth has two tiers:
+//   - Signed-in callers (current builds) own their paths and get every route.
+//   - Older installed builds only send the public anon key, so they upload from
+//     a small daily quota into {logical-bucket}/legacy/{client-hash}/... — they
+//     never write into a real user's folder.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
@@ -145,6 +151,100 @@ function ownsPath(userId: string, callerPath: string): boolean {
   return firstSegment === userId;
 }
 
+// ── Legacy tier (older installed builds) ──────────────────────────────────────
+
+/** Anonymous (legacy build) uploads allowed per client address per UTC day. */
+const LEGACY_DAILY_LIMIT = 40;
+/** Legacy uploads also draw from a daily byte budget so storage stays bounded. */
+const LEGACY_DAILY_BYTE_LIMIT = 500 * 1024 * 1024; // 500 MB
+/** Legacy files live under their own prefix, never inside a real user's folder. */
+const LEGACY_PREFIX = "legacy";
+/** Logical bucket names are flat keys; anything else is not a real bucket. */
+const LEGACY_BUCKET = /^[a-z0-9][a-z0-9-]{0,40}$/;
+
+const LEGACY_LIMIT_ERROR =
+  "Upload limit reached for this network today. Please update AfuChat or try again tomorrow.";
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function clientAddress(req: Request): string {
+  // Cloudflare's header is authoritative; otherwise take the last proxy-appended
+  // hop so a caller cannot rotate a spoofed first entry to reset its quota.
+  const cf = (req.headers.get("cf-connecting-ip") ?? "").trim();
+  if (cf) return cf;
+  const forwarded = (req.headers.get("x-forwarded-for") ?? "").split(",").map((p) => p.trim());
+  return forwarded.filter(Boolean).pop() || "unknown";
+}
+
+/** Reads the role claim from a JWT the gateway has already verified. */
+function jwtRole(token: string): string | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof payload?.role === "string" ? payload.role : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Returns the client hash for a legacy caller, or null for anything else.
+ *
+ * The gateway has already verified the token's signature and expiry
+ * (`verify_jwt`), so its role claim is trustworthy. Only the public anon role
+ * gets the legacy tier; a user token whose session no longer resolves stays
+ * unauthorized instead of silently becoming anonymous.
+ */
+async function legacyClientHash(req: Request): Promise<string | null> {
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (jwtRole(token) !== "anon") return null;
+  return await sha256Hex(`${clientAddress(req)}:${token}`);
+}
+
+/**
+ * Legacy writes are namespaced under legacy/{client-hash}/..., so they cannot
+ * overwrite anyone's media and stay easy to audit or clean up.
+ */
+function legacyPath(clientHash: string, callerPath: string): string {
+  const clean = callerPath.replace(/^\/+/, "");
+  return `${LEGACY_PREFIX}/${clientHash}/${clean}`;
+}
+
+/** Returns a 429 response when the legacy caller is over quota, else null. */
+async function legacyQuotaResponse(
+  cfg: Config,
+  clientHash: string,
+  bytes: number,
+): Promise<Response | null> {
+  // Never break released builds because the counter is unavailable.
+  if (!cfg.serviceRoleKey) {
+    console.error("[uploads] SUPABASE_SERVICE_ROLE_KEY is not configured");
+    return null;
+  }
+
+  const admin = createClient(cfg.supabaseUrl, cfg.serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data, error } = await admin.rpc("consume_legacy_upload_quota", {
+    p_client_hash: clientHash,
+    p_bytes: Math.max(0, Math.floor(bytes)),
+    p_limit: LEGACY_DAILY_LIMIT,
+    p_byte_limit: LEGACY_DAILY_BYTE_LIMIT,
+  });
+  if (error) {
+    console.error("[uploads] legacy quota check failed:", error.message);
+    return null;
+  }
+  if (!data?.allowed) return json({ error: LEGACY_LIMIT_ERROR }, 429);
+  return null;
+}
+
 // ── Handler ───────────────────────────────────────────────────────────────────
 
 Deno.serve(async (req: Request) => {
@@ -170,9 +270,15 @@ Deno.serve(async (req: Request) => {
   const segments = url.pathname.split("/").filter(Boolean);
   const action = segments[segments.length - 1]; // last non-empty segment
 
-  // Verify caller JWT for every route.
+  // A real session gets the full tier. Older builds that only hold the public
+  // anon key are served from the bounded legacy tier instead of being refused.
   const userId = await verifyAuth(req, cfg);
-  if (!userId) return json({ error: "Unauthorized" }, 401);
+  const legacyHash = userId ? null : await legacyClientHash(req);
+  if (!userId && !legacyHash) return json({ error: "Unauthorized" }, 401);
+  // Older builds only ever uploaded; every other route needs a real session.
+  if (legacyHash && action !== "sign" && action !== "upload") {
+    return json({ error: "Unauthorized" }, 401);
+  }
 
   const s3 = getS3Client(cfg);
 
@@ -185,13 +291,24 @@ Deno.serve(async (req: Request) => {
       try { body = await req.json(); } catch { /* empty body is fine */ }
 
       const logicalBucket = (body.bucket ?? "uploads").trim();
-      const callerPath = (body.path ?? `${userId}/${Date.now()}`).trim();
+      const rawPath = (body.path ?? "").trim();
+      const callerPath = legacyHash
+        ? legacyPath(legacyHash, rawPath || `${Date.now()}`)
+        : rawPath || `${userId}/${Date.now()}`;
       const contentType = safeContentType(body.contentType ?? "application/octet-stream");
       if (!contentType) return json({ error: "Unsupported content type" }, 400);
 
-      if (!ownsPath(userId, callerPath)) {
+      if (legacyHash && !LEGACY_BUCKET.test(logicalBucket)) {
+        return json({ error: "Invalid bucket" }, 400);
+      }
+      if (!legacyHash && !ownsPath(userId!, callerPath)) {
         console.warn(`[uploads/sign] Forbidden path: userId=${userId} path=${callerPath}`);
         return json({ error: "Forbidden" }, 403);
+      }
+
+      if (legacyHash) {
+        const denied = await legacyQuotaResponse(cfg, legacyHash, 0);
+        if (denied) return denied;
       }
 
       const key = buildKey(logicalBucket, callerPath);
@@ -206,7 +323,7 @@ Deno.serve(async (req: Request) => {
       // Presigned URL valid for 5 minutes — plenty for large video uploads.
       const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 300 });
 
-      console.log(`[uploads/sign] userId=${userId} key=${key}`);
+      console.log(`[uploads/sign] caller=${userId ?? `legacy:${legacyHash}`} key=${key}`);
       return json({ uploadUrl, publicUrl: cdnUrl, key });
     }
 
@@ -282,11 +399,17 @@ Deno.serve(async (req: Request) => {
     // Used as fallback when direct presigned PUT is unavailable (e.g. web).
     if (action === "upload" && req.method === "POST") {
       const logicalBucket = (url.searchParams.get("bucket") ?? "uploads").trim();
-      const callerPath = (url.searchParams.get("path") ?? `${userId}/${Date.now()}`).trim();
+      const rawPath = (url.searchParams.get("path") ?? "").trim();
+      const callerPath = legacyHash
+        ? legacyPath(legacyHash, rawPath || `${Date.now()}`)
+        : rawPath || `${userId}/${Date.now()}`;
       const contentType = safeContentType(req.headers.get("content-type") ?? "application/octet-stream");
       if (!contentType) return json({ error: "Unsupported content type" }, 400);
 
-      if (!ownsPath(userId, callerPath)) {
+      if (legacyHash && !LEGACY_BUCKET.test(logicalBucket)) {
+        return json({ error: "Invalid bucket" }, 400);
+      }
+      if (!legacyHash && !ownsPath(userId!, callerPath)) {
         console.warn(`[uploads/upload] Forbidden path: userId=${userId} path=${callerPath}`);
         return json({ error: "Forbidden" }, 403);
       }
@@ -297,6 +420,11 @@ Deno.serve(async (req: Request) => {
       const declaredLength = Number(req.headers.get("content-length") ?? 0);
       if (declaredLength > MAX_PROXIED_UPLOAD_BYTES) {
         return json({ error: "File is too large" }, 413);
+      }
+
+      if (legacyHash) {
+        const denied = await legacyQuotaResponse(cfg, legacyHash, declaredLength);
+        if (denied) return denied;
       }
 
       const bodyBytes = await req.arrayBuffer();
@@ -315,7 +443,7 @@ Deno.serve(async (req: Request) => {
         ContentLength: bodyBytes.byteLength,
       }));
 
-      console.log(`[uploads/upload] userId=${userId} key=${key} bytes=${bodyBytes.byteLength}`);
+      console.log(`[uploads/upload] caller=${userId ?? `legacy:${legacyHash}`} key=${key} bytes=${bodyBytes.byteLength}`);
       return json({ publicUrl: cdnUrl, key });
     }
 
