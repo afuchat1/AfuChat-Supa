@@ -65,6 +65,7 @@ import ChatFileAttachmentCard from "@/components/chat/ChatFileAttachmentCard";
 import { MusicShareCard } from "@/components/music/MusicShareCard";
 import * as Speech from "expo-speech";
 import * as Clipboard from "expo-clipboard";
+import { getChannelPostUrl } from "@/lib/share";
 import AudioPlayer from "@/components/AudioPlayer";
 import { ChatLoadingSkeleton, ChatBubbleSkeleton } from "@/components/ui/Skeleton";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -332,6 +333,8 @@ type Message = {
   attachment_mime_type?: string | null;
   attachment_size?: number | null;
   music_track_id?: string | null;
+  /** Short numeric id used by the public link /<channel-handle>/<number>. */
+  public_number?: number | null;
   edited_at?: string | null;
   _pending?: boolean;
   _uploadProgress?: number | null;
@@ -4001,6 +4004,7 @@ function ChatScreen() {
           attachment_name: m.attachment_name,
           attachment_mime_type: m.attachment_mime_type,
           attachment_size: m.attachment_size,
+          public_number: m.public_number ?? null,
           edited_at: m.edited_at,
           sender,
           reactions: [],
@@ -4363,6 +4367,7 @@ function ChatScreen() {
             attachment_name: m.attachment_name,
             attachment_mime_type: m.attachment_mime_type,
             attachment_size: m.attachment_size,
+            public_number: m.public_number ?? null,
             edited_at: m.edited_at,
             sender, reactions: reactionMap[m.id] || [],
             status: m.sender_id === user.id
@@ -10855,6 +10860,42 @@ STRICT RULES:
             </TouchableOpacity>
           );
         })()}
+
+         {/* Copy Link — a public channel post opens for anyone holding the link */}
+         {!isLocalNotes && !!chatInfo?.is_channel && !!chatInfo?.channel_is_public && !!chatInfo?.channel_handle && !!showReactions && (
+           <TouchableOpacity
+             style={st.reactRow}
+             activeOpacity={0.65}
+             onPress={async () => {
+               const message = showReactions;
+               const channelHandle = chatInfo?.channel_handle;
+               if (!message || !channelHandle) return;
+               // Cached history predates the short number, so resolve it from
+               // the row itself when the loaded message doesn't carry one.
+               let publicNumber = message.public_number ?? null;
+               if (!publicNumber) {
+                 const { data } = await supabase
+                   .from("messages")
+                   .select("public_number")
+                   .eq("id", message.id)
+                   .maybeSingle();
+                 publicNumber = (data as any)?.public_number ?? null;
+               }
+               if (!publicNumber) {
+                 showAlert("Link unavailable", "This post can't be shared as a link yet.");
+                 return;
+               }
+               try {
+                 await Clipboard.setStringAsync(getChannelPostUrl(channelHandle, publicNumber));
+               } catch (_) {}
+               setShowReactions(null);
+               showAlert("Link copied", "Anyone with this link can open this post.");
+             }}
+           >
+             <Ionicons name="link" size={24} color={colors.text} style={st.reactRowIcon} />
+             <Text style={[st.reactRowLabel, { color: colors.text }]}>Copy Link</Text>
+           </TouchableOpacity>
+         )}
 
          {/* Forward — online chats only */}
          {!isLocalNotes && (

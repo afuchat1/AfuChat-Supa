@@ -294,7 +294,7 @@ export function ProfileScreen({
     }
     setGridLoading(true);
     supabase.from("posts")
-      .select("id,slug,image_url,article_cover_url,video_url,post_type,content,article_title")
+      .select("id,slug,public_number,image_url,article_cover_url,video_url,post_type,content,article_title")
       .eq("author_id", id)
       .or("visibility.eq.public,visibility.eq.followers,visibility.is.null")
       .order("created_at", { ascending: false })

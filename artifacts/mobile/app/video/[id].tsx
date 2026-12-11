@@ -131,7 +131,7 @@ const SOCIAL_PLATFORMS = [
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type VideoPost = {
-  id: string; slug?: string | null; author_id: string; content: string; video_url: string;
+  id: string; slug?: string | null; public_number?: number | null; author_id: string; content: string; video_url: string;
   image_url: string | null; created_at: string; view_count: number;
   audio_name: string | null;
   music_track_id: string | null;
@@ -1419,7 +1419,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
 
     let query = supabase
       .from("posts")
-      .select(`id, author_id, content, video_url, image_url, created_at, like_count, audio_name, overlay_metadata, profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified)`)
+      .select(`id, slug, public_number, author_id, content, video_url, image_url, created_at, like_count, audio_name, overlay_metadata, profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified)`)
       .not("video_url", "is", null)
       .or("post_type.eq.video,post_type.is.null")
       .order("created_at", { ascending: false });
@@ -1510,7 +1510,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
           likeSnapshotStartedAt,
         );
         return ({
-        id: p.id, slug: p.slug ?? null, author_id: p.author_id, content: p.content || "",
+        id: p.id, slug: p.slug ?? null, public_number: (p as any).public_number ?? null, author_id: p.author_id, content: p.content || "",
         video_url: p.video_url, image_url: p.image_url || null, created_at: p.created_at,
         view_count: viewMap[p.id] || 0, audio_name: p.audio_name || null, music_track_id: readMusicTrackId(p.overlay_metadata),
         profile: { display_name: p.profiles?.display_name || "User", handle: p.profiles?.handle || "user", avatar_url: p.profiles?.avatar_url || null, is_verified: !!p.profiles?.is_verified || verifiedPlanAuthorIds.has(p.author_id), is_organization_verified: !!p.profiles?.is_organization_verified },
@@ -1620,7 +1620,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
           } else if (existingIdx === -1) {
             const { data: tRow } = await supabase
               .from("posts")
-              .select(`id, author_id, content, video_url, image_url, created_at, audio_name, overlay_metadata, profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified)`)
+              .select(`id, slug, public_number, author_id, content, video_url, image_url, created_at, audio_name, overlay_metadata, profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified)`)
               .eq("id", id).not("video_url", "is", null).maybeSingle();
             if (tRow) {
               const targetLikeStartedAt = Date.now();
@@ -1649,7 +1649,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
                 targetLikeStartedAt,
               );
               newVideos = [{
-                id: tRow.id, slug: (tRow as any).slug ?? null, author_id: tRow.author_id, content: tRow.content || "",
+                id: tRow.id, slug: (tRow as any).slug ?? null, public_number: (tRow as any).public_number ?? null, author_id: tRow.author_id, content: tRow.content || "",
                 video_url: tRow.video_url, image_url: tRow.image_url || null, created_at: tRow.created_at,
                 view_count: 0, audio_name: tRow.audio_name || null, music_track_id: readMusicTrackId(tRow.overlay_metadata),
                 profile: { display_name: (tRow.profiles as any)?.display_name || "User", handle: (tRow.profiles as any)?.handle || "user", avatar_url: (tRow.profiles as any)?.avatar_url || null, is_verified: !!(tRow.profiles as any)?.is_verified, is_organization_verified: !!(tRow.profiles as any)?.is_organization_verified },

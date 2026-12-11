@@ -728,7 +728,7 @@ export function SearchScreen({
   async function loadTrendingHashtags() {
     try {
       const { data } = await supabase.from("posts")
-        .select("id, slug, content, article_title, post_type, view_count, image_url, author_id, created_at")
+        .select("id, slug, public_number, content, article_title, post_type, view_count, image_url, author_id, created_at")
         .eq("visibility", "public")
         .order("created_at", { ascending: false })
         .limit(80);
@@ -901,7 +901,7 @@ export function SearchScreen({
             ? idsFor("post").length
               ? (() => {
                 let pq = supabase.from("posts")
-                  .select("id, slug, content, image_url, author_id, view_count, created_at, post_type, article_title")
+                  .select("id, slug, public_number, content, image_url, author_id, view_count, created_at, post_type, article_title")
                   .in("id", idsFor("post"))
                   .eq("visibility", "public")
                   .or("is_blocked.is.null,is_blocked.eq.false")

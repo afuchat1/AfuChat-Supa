@@ -77,6 +77,7 @@ function BookmarkButton({ bookmarked, onPress }: { bookmarked: boolean; onPress:
 type Article = {
   id: string;
   slug?: string | null;
+  public_number?: number | null;
   author_id: string;
   content: string;
   article_title: string | null;
@@ -141,7 +142,7 @@ export default function ArticleDetailScreen() {
       const { data } = await supabase
         .from("posts")
         .select(`
-          id, slug, author_id, content, article_title, article_body, image_url, created_at, view_count, like_count,
+          id, slug, public_number, author_id, content, article_title, article_body, image_url, created_at, view_count, like_count,
           profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified),
           post_images(image_url, display_order)
         `)
@@ -158,6 +159,7 @@ export default function ArticleDetailScreen() {
       setArticle({
         id: data.id,
         slug: (data as any).slug ?? null,
+        public_number: (data as any).public_number ?? null,
         author_id: data.author_id,
         content: (data as any).content ?? "",
         article_title: (data as any).article_title ?? null,
@@ -317,7 +319,7 @@ export default function ArticleDetailScreen() {
               <View style={[st.heroActions, { paddingTop: insets.top + 8 }]}>
                 <GlassBackButton onPress={() => router.back()} style={st.heroBtn} />
                 <TouchableOpacity
-                  onPress={() => sharePost({ postId: article.id, slug: article.slug, authorName: article.profile.display_name, content: article.article_title || article.content })}
+                  onPress={() => sharePost({ postId: article.id, slug: article.slug, publicNumber: article.public_number, authorName: article.profile.display_name, content: article.article_title || article.content })}
                   hitSlop={10}
                   style={st.heroBtn}
                 >
@@ -400,7 +402,7 @@ export default function ArticleDetailScreen() {
             {/* Share */}
             <TouchableOpacity
               style={st.footerBtn}
-              onPress={() => sharePost({ postId: article.id, slug: article.slug, authorName: article.profile.display_name, content: article.article_title || article.content })}
+              onPress={() => sharePost({ postId: article.id, slug: article.slug, publicNumber: article.public_number, authorName: article.profile.display_name, content: article.article_title || article.content })}
               activeOpacity={0.7}
             >
               <Ionicons name="arrow-redo" size={22} color="#888" />

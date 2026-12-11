@@ -29,6 +29,8 @@ import { useUserContentTranslation } from "@/context/LanguageContext";
 
 type PostItem = {
   id: string;
+  slug?: string | null;
+  public_number?: number | null;
   content: string;
   image_url: string | null;
   images: string[];
@@ -104,7 +106,7 @@ function MyPostCard({ item, profile, onDelete }: { item: PostItem; profile: any;
           <Ionicons name="eye" size={16} color={colors.textMuted} />
           <Text style={[styles.statText, { color: colors.textMuted }]}>{item.view_count}</Text>
         </View>
-        <TouchableOpacity style={styles.stat} onPress={() => item.post_type === "video" ? shareVideo({ postId: item.id, authorName: profile?.display_name || "Me", caption: item.content }) : sharePost({ postId: item.id, authorName: profile?.display_name || "Me", content: item.content })}>
+        <TouchableOpacity style={styles.stat} onPress={() => item.post_type === "video" ? shareVideo({ postId: item.id, slug: item.slug, publicNumber: item.public_number, authorName: profile?.display_name || "Me", caption: item.content }) : sharePost({ postId: item.id, slug: item.slug, publicNumber: item.public_number, authorName: profile?.display_name || "Me", content: item.content })}>
           <Ionicons name="share" size={16} color={colors.textMuted} />
         </TouchableOpacity>
       </View>
@@ -124,7 +126,7 @@ export default function MyPostsScreen() {
     if (!user) { setLoading(false); return; }
     const { data } = await supabase
       .from("posts")
-      .select(`id, slug, content, image_url, post_type, created_at, view_count, visibility, post_images(image_url, display_order)`)
+      .select(`id, slug, public_number, content, image_url, post_type, created_at, view_count, visibility, post_images(image_url, display_order)`)
       .eq("author_id", user.id)
       .order("created_at", { ascending: false })
       .limit(50);
@@ -143,6 +145,8 @@ export default function MyPostsScreen() {
 
       setPosts(data.map((p: any) => ({
         id: p.id,
+        slug: p.slug ?? null,
+        public_number: p.public_number ?? null,
         content: p.content || "",
         image_url: p.image_url,
         images: (p.post_images || []).sort((a: any, b: any) => a.display_order - b.display_order).map((i: any) => i.image_url),

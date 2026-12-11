@@ -1,10 +1,11 @@
 /**
  * Public post links.
  *
- * Every public post, article and video is addressed by its readable slug
- * (e.g. /post/how-i-started-my-business-3f9a1c2b) instead of its UUID.
- * Older links that carry an encoded id or a raw UUID keep working: the
- * resolvers below accept all three forms.
+ * A post is addressed by a short sequential number (e.g. /post/1080) so a long
+ * post never turns into a long link. Rows that do not carry a number (older
+ * cached payloads) fall back to their slug, then to an encoded id. The
+ * resolvers below accept numbers, slugs, encoded ids and raw UUIDs, so every
+ * link already shared keeps working.
  */
 
 import { supabase } from "@/lib/supabase";
@@ -12,33 +13,38 @@ import { decodeId, encodeId, isUuid } from "@/lib/shortId";
 
 export const PUBLIC_WEB_BASE = "https://afuchat.com";
 
-type PostLike = { id: string; slug?: string | null };
+type PostLike = { id: string; slug?: string | null; public_number?: number | null };
 
-/**
- * Path for a post. Falls back to the encoded id when a caller only has the
- * row id, so no URL ever contains a raw UUID.
- */
-/**
- * The URL segment for a post: its readable slug, or an encoded id when the
- * caller only has the row id (never a raw UUID).
- */
-export function postKey(post: PostLike): string {
+function postNumber(post: PostLike): string | null {
+  const value = post.public_number;
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return String(value);
+  return null;
+}
+
+/** Slug-based key, kept for content that has no short number yet. */
+function slugKey(post: PostLike): string {
   const slug = (post.slug ?? "").trim();
   return slug || encodeId(post.id);
 }
 
-const contentKey = postKey;
+/**
+ * The URL segment for a post: its short number, then its slug, then an encoded
+ * id when the caller only has the row id (never a raw UUID).
+ */
+export function postKey(post: PostLike): string {
+  return postNumber(post) ?? slugKey(post);
+}
 
 export function postPath(post: PostLike): string {
-  return `/post/${contentKey(post)}`;
+  return `/post/${postKey(post)}`;
 }
 
 export function articlePath(post: PostLike): string {
-  return `/article/${contentKey(post)}`;
+  return `/article/${postKey(post)}`;
 }
 
 export function videoPath(post: PostLike): string {
-  return `/video/${contentKey(post)}`;
+  return `/video/${postKey(post)}`;
 }
 
 /** Absolute, shareable URL for a post. */
@@ -47,13 +53,24 @@ export function postShareUrl(post: PostLike): string {
 }
 
 /**
- * Resolves whatever a public link carries — a slug, a legacy encoded id, or a
- * raw UUID — into the post's UUID. Returns null when nothing matches.
+ * Resolves whatever a public link carries — a short number, a slug, a legacy
+ * encoded id, or a raw UUID — into the post's UUID. Returns null when nothing
+ * matches.
  */
 export async function resolvePostId(param: string): Promise<string | null> {
   const value = (param ?? "").trim();
   if (!value) return null;
   if (isUuid(value)) return value;
+
+  // Short public links are plain digits (e.g. /post/1080).
+  if (/^\d+$/.test(value)) {
+    const { data } = await supabase
+      .from("posts")
+      .select("id")
+      .eq("public_number", Number(value))
+      .maybeSingle();
+    return data?.id ?? null;
+  }
 
   // Encoded ids are base62 with no dashes; slugs are dash-separated words.
   if (!value.includes("-")) {

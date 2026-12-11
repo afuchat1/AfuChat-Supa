@@ -249,6 +249,7 @@ function PostImageCarousel({ images, width, onPress, onDoubleTap }: {
 type Post = {
   id: string;
   slug?: string | null;
+  public_number?: number | null;
   author_id: string;
   content: string;
   image_url: string | null;
@@ -440,7 +441,7 @@ export default function PostDetailScreen() {
           const result = await supabase
             .from("posts")
             .select(`
-              id, slug, author_id, content, image_url, created_at, view_count, like_count, post_type, music_track_id,
+              id, slug, public_number, author_id, content, image_url, created_at, view_count, like_count, post_type, music_track_id,
               profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified),
               post_images(image_url, display_order)
             `)
@@ -467,6 +468,7 @@ export default function PostDetailScreen() {
           setPost({
             id: data.id,
             slug: (data as any).slug ?? null,
+            public_number: (data as any).public_number ?? null,
             author_id: data.author_id,
             content: data.content ?? "",
             image_url: (data as any).image_url ?? null,
@@ -1037,6 +1039,7 @@ export default function PostDetailScreen() {
             void sharePost({
               postId: post.id,
               slug: post.slug,
+              publicNumber: post.public_number,
               authorName: post.profile.display_name || post.profile.handle || "AfuChat user",
               content: post.content || "",
             });

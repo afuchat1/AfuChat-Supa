@@ -6,15 +6,21 @@ import { postPath } from "./postSlug";
 const APP_BASE_URL = "https://afuchat.com";
 const WATERMARK = "AfuChat · Connect Everyone, Everywhere";
 
-type ShareablePost = { id: string; slug?: string | null };
+type ShareablePost = { id: string; slug?: string | null; public_number?: number | null };
 
-/** Readable public URL for a post, article or video. */
+/** Short public URL for a post, article or video. */
 export function getPostUrl(post: ShareablePost): string {
   return `${APP_BASE_URL}${postPath(post)}`;
 }
 
 export function getVideoUrl(post: ShareablePost): string {
   return `${APP_BASE_URL}${postPath(post)}`;
+}
+
+/** Short public link for one post inside a public channel (/<handle>/12399). */
+export function getChannelPostUrl(handle: string, publicNumber: number | string): string {
+  const clean = String(handle || "").trim().replace(/^@/, "");
+  return `${APP_BASE_URL}/${encodeURIComponent(clean)}/${publicNumber}`;
 }
 
 export function getProfileUrl(handle: string): string {
@@ -24,10 +30,11 @@ export function getProfileUrl(handle: string): string {
 export async function sharePost(params: {
   postId: string;
   slug?: string | null;
+  publicNumber?: number | null;
   authorName: string;
   content: string;
 }) {
-  const url = getPostUrl({ id: params.postId, slug: params.slug });
+  const url = getPostUrl({ id: params.postId, slug: params.slug, public_number: params.publicNumber });
   const preview = params.content.length > 120 ? params.content.slice(0, 117) + "..." : params.content;
   const message =
     `${params.authorName} on AfuChat:\n"${preview}"\n\n${WATERMARK}\n${url}`;
@@ -45,10 +52,11 @@ export async function sharePost(params: {
 export async function shareVideo(params: {
   postId: string;
   slug?: string | null;
+  publicNumber?: number | null;
   authorName: string;
   caption?: string;
 }) {
-  const url = getVideoUrl({ id: params.postId, slug: params.slug });
+  const url = getVideoUrl({ id: params.postId, slug: params.slug, public_number: params.publicNumber });
   const preview = params.caption
     ? (params.caption.length > 120 ? params.caption.slice(0, 117) + "..." : params.caption)
     : "";
@@ -89,11 +97,12 @@ export async function shareProfile(params: {
 export async function shareArticle(params: {
   postId: string;
   slug?: string | null;
+  publicNumber?: number | null;
   authorName: string;
   title: string;
   excerpt?: string;
 }) {
-  const url = getPostUrl({ id: params.postId, slug: params.slug });
+  const url = getPostUrl({ id: params.postId, slug: params.slug, public_number: params.publicNumber });
   const body = params.excerpt
     ? `"${params.excerpt.slice(0, 120)}${params.excerpt.length > 120 ? "..." : ""}"`
     : "";
