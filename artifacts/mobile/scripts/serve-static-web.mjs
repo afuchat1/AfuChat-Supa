@@ -9,12 +9,7 @@ import {
   createBrotliCompress,
   createGzip,
 } from "node:zlib";
-import {
-  decoratePublicHtml,
-  isCrawler,
-  publicContentForPath,
-  renderContentDocument,
-} from "./public-crawler.mjs";
+import { decoratePublicHtml } from "./public-crawler.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "dist");
 const port = Number(process.env.PORT || 5000);
@@ -215,20 +210,9 @@ createServer(async (request, response) => {
 
     const fileType = contentTypes[extname(filePath)] || "application/octet-stream";
     if (filePath.endsWith(".html")) {
-      // Crawlers, link unfurlers and AI agents that do not run JavaScript get a
-      // server-rendered public document; browsers still get the Expo app.
-      if (isCrawler(request.headers["user-agent"])) {
-        const publicContent = await publicContentForPath(pathname);
-        if (publicContent) {
-          sendContent(request, response, {
-            cacheControl: "public, max-age=300",
-            contentType: "text/html; charset=utf-8",
-            body: renderContentDocument(pathname, publicContent),
-          });
-          return;
-        }
-      }
-
+      // Every visitor — browser, search engine or AI agent — gets the real Expo
+      // document, so public pages keep the app's exact layout and can be
+      // rendered and screenshotted by crawlers. Only metadata is injected.
       const html = await readFile(filePath, "utf8");
       const enhancedHtml = await decoratePublicHtml(pathname, html);
       sendContent(request, response, {

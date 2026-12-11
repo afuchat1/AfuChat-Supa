@@ -184,14 +184,40 @@ export function profileContent(data) {
   ].filter(Boolean);
 
   const handle = text(p.handle);
+  const canonicalPath = handle ? `/@${encodeURIComponent(handle)}` : undefined;
+  const image = typeof p.avatar_url === "string" && /^https:\/\//i.test(p.avatar_url) ? p.avatar_url : null;
+  const followerLabel = data.followers === null || data.followers === undefined
+    ? ""
+    : `${Number(data.followers).toLocaleString("en-US")} followers`;
   return {
     title: `${displayName} (@${handle}) on AfuChat`,
-    description: text(p.bio || `${displayName}'s public AfuChat profile.`),
+    // Followers are part of the description so a search result states the same
+    // audience size the app shows on the profile.
+    description: text(
+      [p.bio, followerLabel && `${followerLabel} on AfuChat`].filter(Boolean).join(" · ")
+      || `${displayName}'s public AfuChat profile.`,
+    ),
     // Every profile URL (/handle, /@handle, /contact/:id) canonicalises to one
     // address so search engines index a single page instead of duplicates.
-    canonicalPath: handle ? `/@${encodeURIComponent(handle)}` : undefined,
+    canonicalPath,
     schemaType: "ProfilePage",
-    image: typeof p.avatar_url === "string" && /^https:\/\//i.test(p.avatar_url) ? p.avatar_url : null,
+    image,
+    schema: {
+      mainEntity: {
+        "@type": "Person",
+        name: displayName,
+        ...(handle ? { alternateName: `@${handle}` } : {}),
+        ...(canonicalPath ? { url: `https://afuchat.com${canonicalPath}` } : {}),
+        ...(image ? { image } : {}),
+        ...(followerLabel ? {
+          interactionStatistic: {
+            "@type": "InteractionCounter",
+            interactionType: "https://schema.org/FollowAction",
+            userInteractionCount: Number(data.followers),
+          },
+        } : {}),
+      },
+    },
     html: `
       <h1>${escapeHtml(displayName)}</h1>
       <p>Public AfuChat profile: @${escapeHtml(p.handle)}</p>
@@ -500,23 +526,55 @@ export async function publicContentForPath(pathname) {
   }
 }
 
-export function injectMeta(html, content) {
+export function injectMeta(html, content, pathname = "/") {
   const title = escapeHtml(content.title);
   const description = escapeHtml(content.description);
-  const metadata = `
-    <title>${title}</title>
-    <meta name="description" content="${description}">
-    <meta property="og:title" content="${title}">
-    <meta property="og:description" content="${description}">
-  `;
-  return html
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`)
-    .replace(/<meta\s+name=["']description["'][^>]*>/i, `<meta name="description" content="${description}">`)
-    .replace("</head>", `${metadata}</head>`);
+  const canonicalPath = content.canonicalPath || pathname;
+  const canonicalUrl = `https://afuchat.com${canonicalPath === "/" ? "" : canonicalPath}`;
+  const image = typeof content.image === "string" && /^https:\/\//i.test(content.image) ? content.image : "";
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": content.schemaType || "WebPage",
+    name: content.title,
+    description: content.description,
+    url: canonicalUrl,
+    ...(image ? { image } : {}),
+    ...(content.schema || {}),
+  };
+  const metadata = [
+    `<meta name="description" content="${description}">`,
+    `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">`,
+    `<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="AfuChat">`,
+    `<meta property="og:title" content="${title}">`,
+    `<meta property="og:description" content="${description}">`,
+    `<meta property="og:url" content="${escapeHtml(canonicalUrl)}">`,
+    image ? `<meta property="og:image" content="${escapeHtml(image)}">` : "",
+    `<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">`,
+    `<meta name="twitter:title" content="${title}">`,
+    `<meta name="twitter:description" content="${description}">`,
+    image ? `<meta name="twitter:image" content="${escapeHtml(image)}">` : "",
+    `<script type="application/ld+json">${JSON.stringify(schema).replaceAll("<", "\\u003c")}</script>`,
+  ].filter(Boolean).join("\n    ");
+
+  // Replace in place so repeated builds and requests never stack duplicate tags.
+  const cleaned = html
+    .replace(/<title>[\s\S]*?<\/title>\s*/gi, "")
+    .replace(/<meta\s+name=["']description["'][^>]*>\s*/gi, "")
+    .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, "")
+    .replace(/<meta\s+property=["']og:[^"']*["'][^>]*>\s*/gi, "")
+    .replace(/<meta\s+name=["']twitter:[^"']*["'][^>]*>\s*/gi, "")
+    .replace(/<meta\s+name=["']robots["'][^>]*>\s*/gi, "")
+    .replace(/<script\s+type=["']application\/ld\+json["']>[\s\S]*?<\/script>\s*/gi, "");
+
+  const withTitle = cleaned.replace("</head>", `<title>${title}</title></head>`);
+
+  return withTitle.replace("</head>", `${metadata}\n</head>`);
 }
 
 export async function decoratePublicHtml(pathname, html) {
   if (!isConfigured() || !html || !/^\/?[^?]*$/i.test(pathname)) return html;
   const content = await publicContentForPath(pathname);
-  return content ? injectMeta(html, content) : html;
+  return content ? injectMeta(html, content, pathname) : html;
 }

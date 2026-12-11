@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { publicChannels, publicProfileSummaries, profileContent, publicMusicTracks, publicPostPages } from "./public-crawler.mjs";
+import { injectMeta, publicChannels, publicProfileSummaries, profileContent, publicMusicTracks, publicPostPages } from "./public-crawler.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "dist");
 
@@ -75,17 +75,13 @@ try {
       posts: null,
       grid: [],
     });
-    const title = content.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-    const description = content.description.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-    const canonicalUrl = `https://afuchat.com/@${encodeURIComponent(handle)}`;
     // Start from Expo's real [handle] route document so browsers load the
     // existing React Native profile screen and its original styles/scripts.
-    const profileMetadata = `\n<title>${title}</title>\n<meta name="description" content="${description}">\n<link rel="canonical" href="${canonicalUrl}">\n<meta property="og:type" content="profile">\n<meta property="og:site_name" content="AfuChat">\n<meta property="og:title" content="${title}">\n<meta property="og:description" content="${description}">\n<meta property="og:url" content="${canonicalUrl}">\n<meta name="robots" content="index,follow">\n`;
-    const profilePage = template.replace("</head>", `${profileMetadata}</head>`);
+    const profilePage = injectMeta(template, content, `/@${handle}`);
     await writeFile(join(root, `@${handle}.html`), profilePage);
     // Keep the legacy /handle URL resolving to the same profile document.
     await writeFile(join(root, `${handle}.html`), profilePage);
-    profileUrls.push(canonicalUrl);
+    profileUrls.push(`https://afuchat.com/@${encodeURIComponent(handle)}`);
     generatedProfiles += 1;
   }
 } catch (error) {
@@ -105,7 +101,6 @@ for (const filePath of files) {
   const description = escapeAttribute(copy.description);
   const canonicalUrl = `https://afuchat.com${route === "/" ? "" : route}`;
   const metadata = `
-    <title>${title}</title>
     <meta name="description" content="${description}">
     <meta property="og:title" content="${title}">
     <meta property="og:description" content="${description}">
@@ -113,7 +108,15 @@ for (const filePath of files) {
     <meta property="og:url" content="${escapeAttribute(canonicalUrl)}">
   `;
 
-  const enhanced = html.replace("</head>", `${metadata}</head>`);
+  // Replace the existing tags instead of stacking new ones, so running the
+  // build twice never leaves duplicate titles or canonical links.
+  const cleaned = html
+    .replace(/<title>[\s\S]*?<\/title>\s*/gi, "")
+    .replace(/<meta\s+name=["']description["'][^>]*>\s*/gi, "")
+    .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, "")
+    .replace(/<meta\s+property=["']og:[^"']*["'][^>]*>\s*/gi, "");
+  const withTitle = cleaned.replace("</head>", `<title>${title}</title></head>`);
+  const enhanced = withTitle.replace("</head>", `${metadata}</head>`);
   await writeFile(filePath, enhanced);
   updated += 1;
 }
@@ -173,94 +176,53 @@ ${audioUrl ? `<audio controls preload="none" src="${escapeHtml(audioUrl)}">Your 
 
 
  // Public channels are indexed only when their database record explicitly sets is_public=true.
+ // Each page is the app's own channel document, so visitors and crawlers see the
+ // exact AfuChat layout; only metadata and structured data are injected.
  let generatedPublicChannels = 0;
  const publicChannelUrls = [];
  try {
    const channels = await publicChannels();
    const channelRoot = join(root, "channel");
-   await (await import("node:fs/promises")).mkdir(channelRoot, { recursive: true });
-   const escapeChannel = (value) => String(value ?? "")
-     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+   const channelTemplate = await readFile(join(channelRoot, "[id].html"), "utf8");
    for (const channel of Array.isArray(channels) ? channels : []) {
      const id = String(channel?.id || "").trim();
      if (!/^[a-zA-Z0-9-]{8,100}$/.test(id)) continue;
-     const canonicalUrl = `https://afuchat.com/channel/${encodeURIComponent(id)}`;
-     const title = escapeChannel(channel.content?.title || "Public AfuChat channel");
-     const description = escapeChannel(String(channel.content?.description || "Public channel on AfuChat").slice(0, 300));
-     const imageUrl = channel.image || "";
-     const schema = JSON.stringify({
-       "@context": "https://schema.org",
-       "@type": "WebPage",
-       "name": channel.content?.title || "Public AfuChat channel",
-       "description": String(channel.content?.description || "Public channel on AfuChat").slice(0, 300),
-       "url": canonicalUrl,
-       "publisher": { "@type": "Organization", "name": "AfuChat", "url": "https://afuchat.com/" },
-     }).replaceAll("<", "\\u003c");
-     const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
- <title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${canonicalUrl}"><meta name="robots" content="index,follow">
- <meta property="og:site_name" content="AfuChat"><meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${canonicalUrl}">
- ${imageUrl ? `<meta property="og:image" content="${escapeChannel(imageUrl)}"><meta name="twitter:image" content="${escapeChannel(imageUrl)}">` : ""}
- <meta name="twitter:card" content="${imageUrl ? "summary_large_image" : "summary"}"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">
- <script type="application/ld+json">${schema}</script>
- <style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172033;font:16px/1.65 system-ui,sans-serif}header{padding:18px 22px;background:#fff;border-bottom:1px solid #e5e9f0}header a{color:#1f65ce;text-decoration:none;font-weight:800;font-size:20px}main{max-width:780px;margin:30px auto;padding:28px;background:#fff;border:1px solid #e5e9f0;border-radius:16px;overflow-wrap:anywhere}img{max-width:100%;height:auto;border-radius:12px}a{color:#2458d3}</style></head>
- <body><header><a href="/">AfuChat</a></header><main>${channel.content?.html || "<h1>Public AfuChat channel</h1>"}<p><a href="/welcome">Open AfuChat</a></p></main></body></html>`;
+     const route = `/channel/${encodeURIComponent(id)}`;
+     const page = injectMeta(channelTemplate, { ...channel.content, image: channel.image }, route);
      await writeFile(join(channelRoot, `${id}.html`), page);
-     publicChannelUrls.push(canonicalUrl);
+     publicChannelUrls.push(`https://afuchat.com${route}`);
      generatedPublicChannels += 1;
    }
  } catch (error) {
    console.warn(`[static-web] public channel prerender skipped: ${error?.message || error}`);
  }
 
- // Generate individual server-rendered pages for recent public posts, articles, and videos.
- // These are crawler-facing static documents; the React Native app UI is untouched.
+ // Generate app-document pages for recent public posts, articles, and videos.
+ // Each page is the app's own route document, so the public URL renders the same
+ // AfuChat layout as the app; only metadata and structured data are injected.
  let generatedPublicPosts = 0;
  const publicPostUrls = [];
  try {
    const posts = await publicPostPages();
-   const contentRoot = join(root, "public-content");
-   await (await import("node:fs/promises")).mkdir(contentRoot, { recursive: true });
-   const escapeHtml = (value) => String(value ?? "")
-     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+   const postTemplates = new Map();
    for (const item of Array.isArray(posts) ? posts : []) {
      const id = String(item?.id || "").trim();
      if (!/^[a-zA-Z0-9-]{8,100}$/.test(id) || !["post", "article", "video"].includes(item.kind)) continue;
      const route = `/${item.kind}/${encodeURIComponent(id)}`;
-     const canonicalUrl = `https://afuchat.com${route}`;
-     const title = escapeHtml(item.content?.title || "Public content on AfuChat");
-     const description = escapeHtml(String(item.content?.description || "Public content shared on AfuChat").slice(0, 300));
-     const body = item.content?.html || "<p>Public content shared on AfuChat.</p>";
-     const schemaType = item.kind === "article" ? "Article" : item.kind === "video" ? "VideoObject" : "SocialMediaPosting";
-     const schema = {
-       "@context": "https://schema.org",
-       "@type": schemaType,
-       "headline": item.content?.title || "Public content on AfuChat",
-       "description": String(item.content?.description || "Public content shared on AfuChat").slice(0, 300),
-       "url": canonicalUrl,
-       ...(item.content?.image ? { "image": item.content.image } : {}),
-       "datePublished": item.createdAt || undefined,
-       "publisher": { "@type": "Organization", "name": "AfuChat", "url": "https://afuchat.com/" },
-       ...(item.kind === "video" && item.videoUrl ? { "contentUrl": item.videoUrl } : {}),
-     };
-     const safeSchema = JSON.stringify(schema).replaceAll("<", "\\u003c");
-     const previewImage = typeof item.content?.image === "string" && /^https:\/\//i.test(item.content.image) ? item.content.image : "";
-     const page = `<!doctype html>
- <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
- <title>${title}</title><meta name="description" content="${description}">
- <link rel="canonical" href="${canonicalUrl}"><meta name="robots" content="index,follow">
- <meta property="og:site_name" content="AfuChat"><meta property="og:type" content="${item.kind === "article" ? "article" : item.kind === "video" ? "video.other" : "website"}">
- <meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${canonicalUrl}">
- ${previewImage ? `<meta property="og:image" content="${escapeHtml(previewImage)}"><meta name="twitter:image" content="${escapeHtml(previewImage)}">` : ""}
- <meta name="twitter:card" content="${previewImage ? "summary_large_image" : "summary"}"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">
- <script type="application/ld+json">${safeSchema}</script>
- <style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172033;font:16px/1.65 system-ui,-apple-system,sans-serif}header{padding:18px 22px;background:#fff;border-bottom:1px solid #e5e9f0}header a{color:#1f65ce;text-decoration:none;font-weight:800;font-size:20px}main{max-width:780px;margin:30px auto;padding:28px;background:#fff;border:1px solid #e5e9f0;border-radius:16px;overflow-wrap:anywhere}h1{line-height:1.25}p{color:#374151}a{color:#2458d3}img,video{max-width:100%;height:auto;border-radius:12px}@media(max-width:600px){main{margin:16px;padding:20px;border-radius:12px}}</style>
- </head><body><header><a href="/">AfuChat</a></header><main>${body}<p><a href="/welcome">Open AfuChat</a></p></main></body></html>`;
-     const routeDirectory = join(root, item.kind);
-     await (await import("node:fs/promises")).mkdir(routeDirectory, { recursive: true });
-     await writeFile(join(routeDirectory, `${id}.html`), page);
-     publicPostUrls.push(canonicalUrl);
+     if (!postTemplates.has(item.kind)) {
+       postTemplates.set(item.kind, await readFile(join(root, item.kind, "[id].html"), "utf8"));
+     }
+     const page = injectMeta(postTemplates.get(item.kind), {
+       ...item.content,
+       schema: {
+         ...(item.createdAt ? { datePublished: item.createdAt } : {}),
+         ...(item.createdAt ? { datePublished: item.createdAt } : {}),
+         ...(item.kind === "video" && item.videoUrl ? { contentUrl: item.videoUrl } : {}),
+         publisher: { "@type": "Organization", name: "AfuChat", url: "https://afuchat.com/" },
+       },
+     }, route);
+     await writeFile(join(root, item.kind, `${id}.html`), page);
+     publicPostUrls.push(`https://afuchat.com${route}`);
      generatedPublicPosts += 1;
    }
  } catch (error) {
@@ -279,8 +241,9 @@ await writeFile(join(root, "robots.txt"), [
   "Disallow: /wallet",
   "",
   "# Public profiles, posts, articles, videos, music and channels are open to",
-  "# search engines, social unfurlers and AI assistants. They are served as",
-  "# server-rendered HTML, so none of them depend on JavaScript.",
+  "# search engines, social unfurlers and AI assistants. Their titles,",
+  "# descriptions and structured data are server-rendered into the real app",
+  "# document, so crawlers can render and screenshot the same layout users see.",
   ...["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-Web", "anthropic-ai", "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot-Extended", "CCBot", "Amazonbot", "meta-externalagent"]
     .flatMap((agent) => [`User-agent: ${agent}`, "Allow: /", ""]),
   "Sitemap: https://afuchat.com/sitemap.xml",
