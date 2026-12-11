@@ -351,21 +351,20 @@ export default function ShareToAfuChatScreen() {
     }
     setSendingTo(contact.id);
     try {
-      let chatId: string | undefined = contact.chatId;
-      let chatError: { message?: string } | null = null;
-      if (!chatId) {
-        const result = await supabase.rpc(
-          "get_or_create_direct_chat",
-          { other_user_id: contact.id },
-        );
-        chatId = result.data as string | undefined;
-        chatError = result.error;
-      }
-      if (chatError || !chatId) throw new Error("Could not open the conversation.");
-
-      // Text and links can be delivered immediately. Media is passed to the
-      // composer so the user can review it before uploading and sending.
+      // Text and links can be delivered immediately — sending is the
+      // interaction that creates the conversation. Media is passed to the
+      // composer for review, so an unsent share opens a local draft instead of
+      // creating an empty chat in both users' lists.
        if (sharedText && sharedFiles.length === 0) {
+        let chatId: string | undefined = contact.chatId;
+        if (!chatId) {
+          const result = await supabase.rpc(
+            "get_or_create_direct_chat",
+            { other_user_id: contact.id },
+          );
+          chatId = result.data as string | undefined;
+          if (result.error || !chatId) throw new Error("Could not open the conversation.");
+        }
         const { error } = await supabase.from("messages").insert({
           chat_id: chatId,
           sender_id: user.id,
@@ -382,7 +381,14 @@ export default function ShareToAfuChatScreen() {
         safeRouter.replace({
           pathname: "/chat/[id]",
           params: {
-            ...chatRouteParams(contact, chatId),
+            ...(contact.chatId
+              ? chatRouteParams(contact, contact.chatId)
+              : {
+                  id: "draft",
+                  contactId: contact.id,
+                  contactName: contact.isGroup ? "" : contact.display_name,
+                  contactAvatar: contact.isGroup ? "" : (contact.avatar_url || ""),
+                }),
             ...(sharedText ? { initialMessage: encodeURIComponent(sharedText) } : {}),
             ...(sharedFiles.length > 0
               ? {

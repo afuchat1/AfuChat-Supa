@@ -22,6 +22,7 @@ import { usePhoneContacts } from "@/lib/usePhoneContacts";
 import { callPhoneNumber, isValidInternationalPhoneNumber, sendPhoneInvite } from "@/lib/phoneContacts";
 import { isOnline } from "@/lib/offlineStore";
 import { getLocalConversations } from "@/lib/storage/localConversations";
+import { findDirectChatId } from "@/lib/directChat";
 import { showAlert } from "@/lib/alert";
 import InviteOptionsSheet from "@/components/InviteOptionsSheet";
 
@@ -226,8 +227,31 @@ export default function PhoneContactsScreen() {
                             }
                             return;
                           }
-                          const { data } = await supabase.rpc("get_or_create_direct_chat", { other_user_id: item.id });
-                          if (data) router.push({ pathname: "/chat/[id]", params: { id: data } });
+                          // Existing conversations open normally; otherwise a
+                          // draft opens and nothing is written until the first
+                          // message is sent.
+                          const existingChatId = await findDirectChatId(item.id);
+                          router.push(
+                            existingChatId
+                              ? {
+                                  pathname: "/chat/[id]",
+                                  params: {
+                                    id: existingChatId,
+                                    otherName: item.display_name,
+                                    otherAvatar: item.avatar_url || "",
+                                    otherId: item.id,
+                                  },
+                                }
+                              : {
+                                  pathname: "/chat/[id]",
+                                  params: {
+                                    id: "draft",
+                                    contactId: item.id,
+                                    contactName: item.display_name,
+                                    contactAvatar: item.avatar_url || "",
+                                  },
+                                },
+                          );
                         }}
                         accessibilityRole="button"
                         accessibilityLabel={`Message ${item.display_name}`}

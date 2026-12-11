@@ -71,6 +71,7 @@ import {
   LOCAL_NOTES_NAME,
 } from "@/lib/storage/localNotes";
 import { getPreloadedConversations, hasPreloadedConversations, invalidateConversationsPreload } from "@/lib/conversationsPreload";
+import { prewarmRecentChatMessages } from "@/lib/storage/localMessages";
 import { AFUAI_CONV_ID, AFUAI_BOT_ID, getAIChatSnapshot } from "@/lib/aiChatStore";
 import { useSuperApp } from "@/lib/superapp/MiniAppRuntime";
 import { addOnlineListener } from "@/lib/offlineSync";
@@ -586,6 +587,17 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const chatsRef = useRef<ChatItem[]>([]);
   chatsRef.current = chats;
   const [loading, setLoading] = useState(() => !hasPreloadedConversations());
+
+  // Warm the recent chats' messages in memory as soon as the list is known, so
+  // opening one of them renders its messages immediately with no loading state.
+  useEffect(() => {
+    if (chats.length === 0) return;
+    prewarmRecentChatMessages(
+      chats
+        .filter((chat) => !isLocalNotesId(chat.id) && !chat.is_archived)
+        .map((chat) => chat.id),
+    );
+  }, [chats]);
   const [refreshing, setRefreshing] = useState(false);
   const [showArchivedOnly, setShowArchivedOnly] = useState(false);
   const [quickMenuVisible, setQuickMenuVisible] = useState(false);
@@ -645,7 +657,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   }, []);
 
   const openChatSearch = useCallback(() => {
-    safeRouter.push({ pathname: "/app/afusearch", params: { entry: "chats" } } as any);
+    safeRouter.push("/chat/search" as any);
   }, []);
 
   // ── Folder state ────────────────────────────────────────────────────────────
@@ -1873,9 +1885,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       <OfflineBanner />
 
       {!panelMode && !selectMode && <HomeBanner />}
-
-
-
 
       <View style={styles.body}>
 

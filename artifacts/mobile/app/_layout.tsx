@@ -11,9 +11,9 @@ markStartupPhase("primary");
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { AppState, BackHandler, I18nManager, Image, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, BackHandler, Image, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
 import { router, Stack, useGlobalSearchParams, usePathname, useRootNavigationState } from "expo-router";
 import { setCurrentPage, resolvePageInfo } from "@/lib/pageTracker";
@@ -26,6 +26,7 @@ import { handleIncomingUrl } from "@/lib/deepLinkHandler";
 import { verifyDeepLinks } from "@/lib/deepLinkVerifier";
 import { incomingLinkEventKey, RecentEventGate } from "@/lib/navigationDedupe";
 import { updateCurrentRoute } from "@/lib/navigationGuard";
+import { BASE44_PREVIEW_MODE } from "@/lib/env";
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -61,7 +62,9 @@ import PushNotificationManager from "@/components/PushNotificationManager";
 import PlayStoreUpdateManager from "@/components/PlayStoreUpdateManager";
 import { initActivityTracker } from "@/lib/activityTracker";
 import { MiniAppRuntimeProvider } from "@/lib/superapp/MiniAppRuntime";
-import { GlobalMusicPlayerProvider } from "@/components/GlobalMusicPlayer";
+import { GlobalMusicBar, GlobalMusicPlayerProvider } from "@/components/GlobalMusicPlayer";
+import { getAppNav } from "@/components/superapp/AppPageShell";
+import { CompactTabBar, normalizeTabPath } from "./(tabs)/_tabLayout";
 import { AnimationGuardInit } from "@/components/AnimationGuardInit";
 import NativeShareShortcutSync from "@/components/NativeShareShortcutSync";
 import { safeRouter } from "@/lib/navUtils";
@@ -89,12 +92,6 @@ import { getNativeShareChatId } from "@/lib/nativeShareShortcuts";
   ...((TextInput as any).defaultProps ?? {}),
   includeFontPadding: false,
 };
-
-// AfuChat uses one consistent left-to-right interface. The selected language
-// changes translated copy only; Arabic must not mirror navigation, spacing, or
-// the placement of controls across the app.
-I18nManager.allowRTL(false);
-I18nManager.forceRTL(false);
 
 function ActivityTrackerSync() {
   const { user, isAuthenticated } = useAuth();
@@ -270,6 +267,77 @@ function AppNavigationStack() {
   return stack;
 }
 
+// ─── Global bottom navigation ─────────────────────────────────────────────────
+// Rendered at the root so the floating tab bar survives refreshes and direct
+// visits to the five bottom-nav routes. Individual apps live under /app/<appId>
+// and own their own routes, so the bar never follows them.
+const BOTTOM_NAV_ROUTES = [
+  "/(tabs)/chats",
+  "/(tabs)/discover",
+  "/(tabs)/shorts",
+  "/(tabs)/apps",
+  "/(tabs)/me",
+];
+
+function GlobalBottomNav() {
+  const { session, user, profile } = useAuth();
+  const pathname = usePathname();
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === "web" && width >= 980;
+  const onBottomNavRoute = BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname));
+
+  if (!(session || user) || isDesktop || !onBottomNavRoute) return null;
+
+  return (
+    <CompactTabBar
+      userId={user?.id}
+      avatarUrl={profile?.avatar_url}
+      displayName={profile?.display_name}
+    />
+  );
+}
+
+// ─── Global music bar ─────────────────────────────────────────────────────────
+// The player is part of the bottom chrome, never a second floating card: the
+// floating tab pill and the mini-app nav render its row inside their own glass
+// card. Chat screens mount the same row above their composer, and AfuSearch
+// mounts it under its search field, so the shell never overlays those surfaces.
+// Only routes with no bottom bar at all get the standalone card.
+
+function GlobalMusicDock() {
+  const { session, user } = useAuth();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === "web" && width >= 980;
+  const appId = /^\/app\/([^/?#]+)/.exec(pathname)?.[1];
+  const appNavItems = appId ? getAppNav(appId as never) : null;
+  // Mini apps that define destinations render the same floating pill. AfuPay
+  // hides its pill, so the player falls back to the standalone card there.
+  const appNavVisible =
+    Array.isArray(appNavItems) && appNavItems.length > 1 && appId !== "afupay";
+  const navVisible =
+    Boolean(session || user) && !isDesktop &&
+    (BOTTOM_NAV_ROUTES.includes(normalizeTabPath(pathname)) ||
+      appNavVisible ||
+      pathname.startsWith("/file-manager"));
+
+  // The chat composer renders the bar inside its own input container, AfuSearch
+  // renders it under its search field, and full-screen surfaces (video feed,
+  // story viewer/camera, calls) own the whole screen, so the shell never
+  // overlays them.
+  const ownsMusicBar =
+    ["/chat/", "/video/", "/stories/", "/call/"].some((prefix) => pathname.startsWith(prefix)) ||
+    pathname.startsWith("/app/afusearch");
+  if (ownsMusicBar) return null;
+
+  // The floating pill owns the player row on routes that show it, so the shell
+  // only docks a standalone card where the page has no bottom bar.
+  if (navVisible) return null;
+
+  return <GlobalMusicBar bottomOffset={Math.max(insets.bottom, 8)} />;
+}
+
 function ThemedStatusBar() {
   const { isDark } = useTheme();
   const pathname = usePathname();
@@ -357,12 +425,9 @@ function WebGlobalStyles() {
       body {
         overflow: hidden;
         font-family: "Inter_400Regular", sans-serif;
-        direction: ltr;
-        text-align: left;
       }
       *, *::before, *::after {
         box-sizing: border-box;
-        direction: ltr;
       }
       button, input, textarea, select {
         font-family: inherit;
@@ -577,7 +642,13 @@ function isDesktopOrTabletWebClient(): boolean {
 export default function RootLayout() {
   const { width: viewportWidth } = useWindowDimensions();
   const rootNavigationState = useRootNavigationState();
-  const desktopBlocked = Platform.OS === "web" && (viewportWidth >= 768 || isDesktopOrTabletWebClient());
+  // Preview-only bypass: the Base44 sandbox browser reports a desktop user
+  // agent, so the mobile gate would hide the whole app there. Never active
+  // outside the sandbox (EXPO_PUBLIC_BASE44_PREVIEW_MODE is unset in builds).
+  const desktopBlocked =
+    Platform.OS === "web" &&
+    !BASE44_PREVIEW_MODE &&
+    (viewportWidth >= 768 || isDesktopOrTabletWebClient());
   // Register the same bundled font family globally, but never make route
   // visibility depend on font loading. Until Inter is ready, every route uses
   // the platform sans-serif fallback; once ready, all routes switch together.
@@ -724,6 +795,8 @@ export default function RootLayout() {
                                     <IncomingShareGate navigationReady={!!rootNavigationState?.key} />
                                     <NativeShareShortcutSync />
                                     <AppNavigationStack />
+                                    <GlobalBottomNav />
+                                    <GlobalMusicDock />
                                     <IncomingCallModal />
                                     <ToastContainer />
                                     <AlertModal />

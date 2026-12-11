@@ -559,7 +559,11 @@ export default function CreateStoryScreen() {
 
               {selectedMusic && (
                 <View style={[styles.musicBadge, { top: mediaType === "video" ? 48 : 16 }]}>
-                  <Ionicons name="musical-notes" size={13} color="#fff" />
+                  {selectedMusic.coverUrl ? (
+                    <Image source={{ uri: selectedMusic.coverUrl }} style={styles.musicBadgeArt} contentFit="cover" />
+                  ) : (
+                    <Ionicons name="musical-notes" size={13} color="#fff" />
+                  )}
                   <Text numberOfLines={1} style={styles.musicBadgeText}>{selectedMusic.title}</Text>
                   <TouchableOpacity
                     onPress={() => { setSelectedMusic(null); setMusicStartSeconds(0); }}
@@ -1006,6 +1010,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: "rgba(0,0,0,0.58)",
   },
+  musicBadgeArt: { width: 20, height: 20, borderRadius: 5 },
   musicBadgeText: {
     flexShrink: 1,
     color: "#fff",

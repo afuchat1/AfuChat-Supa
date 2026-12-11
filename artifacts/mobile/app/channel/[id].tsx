@@ -10,7 +10,8 @@ import { useAuth } from "@/context/AuthContext";
  * same chat list / chat room experience.
  */
 export default function ChannelRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<Record<string, string>>();
+  const { id } = params;
   const { user, loading } = useAuth();
 
   useEffect(() => {
@@ -21,12 +22,14 @@ export default function ChannelRoute() {
     }
 
     // Channels use the same chat screen and cache-first hydration as every
-    // other conversation. Do not fetch channel metadata on this bridge route.
+    // other conversation. Forward the caller's route hints (name, avatar,
+    // membership) so the header and Join/Mute action render on the first frame
+    // without fetching channel metadata on this bridge route.
     router.replace({
       pathname: "/chat/[id]",
-      params: { id, isChannel: "true", chatName: "Channel" },
+      params: { ...params, id, isChannel: "true", chatName: params.chatName || "Channel" },
     } as any);
-  }, [id, user?.id, loading]);
+  }, [id, user?.id, loading, params]);
 
   return null;
 }

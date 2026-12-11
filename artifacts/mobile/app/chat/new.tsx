@@ -53,6 +53,7 @@ import {
 } from "@/lib/storage/localPhoneContacts";
 import { createLocalNotesConversation, LOCAL_NOTES_NAME } from "@/lib/storage/localNotes";
 import { getLocalConversations } from "@/lib/storage/localConversations";
+import { findDirectChatId } from "@/lib/directChat";
 import InviteOptionsSheet from "@/components/InviteOptionsSheet";
 
 type Contact = {
@@ -103,7 +104,6 @@ export default function NewChatScreen() {
   const [phoneNotAfu, setPhoneNotAfu] = useState<NonAfuContact[]>([]);
   const [inviteTarget, setInviteTarget] = useState<NonAfuContact | null>(null);
   const [selected, setSelected] = useState<Map<string, Contact>>(new Map());
-  const [starting, setStarting] = useState(false);
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [channels, setChannels] = useState<ChannelItem[]>([]);
 
@@ -312,17 +312,17 @@ export default function NewChatScreen() {
     });
   }, []);
 
-  async function openChat(contactId: string) {
+  async function openChat(contact: Contact) {
     if (!user) return;
     // The user's own profile is not a regular contact. Keep self-chat logic
     // entirely in the device-only My Notes conversation.
-    if (contactId === user.id) {
+    if (contact.id === user.id) {
       await openMyNotes();
       return;
     }
     if (!isOnline()) {
       const cached = (await getLocalConversations()).find(
-        (conversation) => conversation.other_id === contactId,
+        (conversation) => conversation.other_id === contact.id,
       );
       if (cached) {
         router.push({ pathname: "/chat/[id]", params: { id: cached.id } });
@@ -331,21 +331,32 @@ export default function NewChatScreen() {
       }
       return;
     }
-    setStarting(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const { data: chatId, error } = await supabase.rpc(
-      "get_or_create_direct_chat",
-      { other_user_id: contactId }
+    // Existing conversations open normally; otherwise open a local draft.
+    // Nothing is written to the database until the user sends a message, so
+    // browsing a chat never creates one.
+    const existingChatId = await findDirectChatId(contact.id);
+    router.push(
+      existingChatId
+        ? {
+            pathname: "/chat/[id]",
+            params: {
+              id: existingChatId,
+              otherName: contact.display_name,
+              otherAvatar: contact.avatar_url || "",
+              otherId: contact.id,
+            },
+          }
+        : {
+            pathname: "/chat/[id]",
+            params: {
+              id: "draft",
+              contactId: contact.id,
+              contactName: contact.display_name,
+              contactAvatar: contact.avatar_url || "",
+            },
+          },
     );
-    setStarting(false);
-    if (error || !chatId) {
-      showAlert("Error", "Could not start conversation. Please try again.");
-      return;
-    }
-    router.push({
-      pathname: "/chat/[id]",
-      params: { id: chatId },
-    });
   }
 
   async function openMyNotes() {
@@ -492,7 +503,7 @@ export default function NewChatScreen() {
                       if (selected.size > 0) {
                         toggleSelect(item);
                       } else {
-                        openChat(item.id);
+                        openChat(item);
                       }
                     }}
                     onLongPress={() => toggleSelect(item)}
@@ -534,7 +545,7 @@ export default function NewChatScreen() {
                   if (selected.size > 0) {
                     toggleSelect(c);
                   } else {
-                    openChat(c.id);
+                    openChat(c);
                   }
                 }}
                 phonebookNames={phonebookNames}
@@ -554,7 +565,7 @@ export default function NewChatScreen() {
                   if (selected.size > 0) {
                     toggleSelect(item);
                   } else {
-                    openChat(item.id);
+                    openChat(item);
                   }
                 }}
                 onLongPress={() => toggleSelect(item)}
@@ -643,12 +654,6 @@ export default function NewChatScreen() {
           </View>
         )}
 
-        {/* ── Starting chat overlay ── */}
-        {starting && (
-          <View style={styles.startingOverlay}>
-            <ActivityIndicator color={accent} size="large" />
-          </View>
-        )}
         <InviteOptionsSheet
           visible={!!inviteTarget}
           onClose={() => setInviteTarget(null)}

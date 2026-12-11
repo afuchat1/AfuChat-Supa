@@ -31,6 +31,8 @@ type MusicRow = {
   play_count: number | null;
   usage_count?: number | null;
   is_featured?: boolean | null;
+  plays_7d?: number | null;
+  trending_score?: number | null;
   cover_url?: string | null;
   cover_storage_path?: string | null;
   created_at: string;
@@ -88,6 +90,8 @@ function rowToTrack(
     fileSize: row.file_size ?? undefined,
     audioUrl: row.audio_url ?? null,
     isFeatured: row.is_featured ?? false,
+    playsThisWeek: Number(row.plays_7d ?? 0),
+    trendingScore: Number(row.trending_score ?? 0),
     createdAt: row.created_at,
   };
 }
@@ -124,8 +128,89 @@ async function loadTracks(query?: string, ids?: string[], limit = 100): Promise<
   return ((rows ?? []) as MusicRow[]).map((row) => rowToTrack(row, purchased, cached, userId));
 }
 
+type RankedMusicRow = MusicRow & {
+  creator_display_name?: string | null;
+  creator_handle?: string | null;
+};
+
+/**
+ * Discover ranking comes from `music_discover_feed`, which scores momentum
+ * (plays in the last week), lifetime plays, editorial featuring, and freshness.
+ * If the ranking function is not deployed yet the catalog still loads in
+ * chronological order instead of showing an empty screen.
+ */
+async function loadRankedTracks(limit = 100): Promise<AfuMusicTrack[]> {
+  const userId = await currentUserId();
+  const bounded = Math.max(1, Math.min(200, Math.floor(limit)));
+  const [{ data: rows, error }, { data: purchases }, offline] = await Promise.all([
+    supabase.rpc("music_discover_feed", { p_genre: null, p_limit: bounded }),
+    supabase.from("music_purchases").select("track_id").eq("buyer_id", userId),
+    getOfflineMusicEntries(userId),
+  ]);
+  if (error) return loadTracks(undefined, undefined, limit);
+
+  const purchased = new Set((purchases ?? []).map((item: any) => item.track_id));
+  const cached = new Set(offline.map((entry) => entry.trackId));
+  return ((rows ?? []) as RankedMusicRow[]).map((row) => rowToTrack(
+    {
+      ...row,
+      creator: { display_name: row.creator_display_name ?? null, handle: row.creator_handle ?? null },
+    },
+    purchased,
+    cached,
+    userId,
+  ));
+}
+
 export async function listMusicTracks(limit = 100) {
-  return loadTracks(undefined, undefined, limit);
+  return loadRankedTracks(limit);
+}
+
+/** Records a listen. Returns the track's new play count. */
+export async function recordMusicPlay(trackId: string): Promise<number> {
+  const { data, error } = await supabase.rpc("record_music_play", { p_track_id: trackId });
+  if (error) throw error;
+  return Number((data as { play_count?: number } | null)?.play_count ?? 0);
+}
+
+/**
+ * Light lookup for shared music references (chat messages, feed posts, profile
+ * favorite cards). Ownership is left empty — playback authorization is decided
+ * by the uploads function, not by this metadata read.
+ */
+export async function getMusicTracksByIds(ids: string[]): Promise<AfuMusicTrack[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return [];
+  const userId = await currentUserId();
+  const { data: rows, error } = await supabase
+    .from("music_tracks")
+    .select(MUSIC_TRACK_WITH_CREATOR_COLUMNS)
+    .in("id", unique)
+    .eq("status", "published");
+  if (error) throw error;
+  return ((rows ?? []) as MusicRow[]).map((row) => rowToTrack(row, new Set(), new Set(), userId));
+}
+
+export async function getFavoriteMusicTrack(userId: string): Promise<AfuMusicTrack | null> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("favorite_track_id")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !data?.favorite_track_id) return null;
+  const [track] = await getMusicTracksByIds([data.favorite_track_id]);
+  return track ?? null;
+}
+
+export async function setFavoriteMusicTrack(trackId: string | null) {
+  const { data, error } = await supabase.rpc("set_favorite_music_track", { p_track_id: trackId });
+  if (error) {
+    if (String(error.message || "").includes("purchase_required")) {
+      throw new Error("Buy this track before setting it as your favorite song.");
+    }
+    throw error;
+  }
+  return (data as { favorite_track_id?: string | null } | null)?.favorite_track_id ?? null;
 }
 
 export async function listCreatorMusicTracks(): Promise<AfuMusicTrack[]> {
@@ -284,6 +369,64 @@ function uniqueStorageName() {
   return `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/**
+ * Reads the real length of the selected audio file so the catalog, story
+ * picker, and player all show the true playback time instead of a placeholder.
+ * Web reads the media element directly; native loads expo-audio lazily so an
+ * incompatible binary cannot break uploading.
+ */
+async function readAudioDurationSeconds(uri: string): Promise<number | null> {
+  if (Platform.OS === "web") {
+    return new Promise((resolve) => {
+      const audio = new window.Audio();
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const finish = (value: number | null) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        audio.onloadedmetadata = null;
+        audio.onerror = null;
+        audio.removeAttribute("src");
+        resolve(value);
+      };
+      timer = setTimeout(() => finish(null), 12000);
+      audio.preload = "metadata";
+      audio.onloadedmetadata = () => {
+        const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+        finish(duration > 0 ? Math.round(duration) : null);
+      };
+      audio.onerror = () => finish(null);
+      audio.src = uri;
+    });
+  }
+
+  try {
+    const { createAudioPlayer } = require("expo-audio") as typeof import("expo-audio");
+    const player = createAudioPlayer({ uri });
+    const startedAt = Date.now();
+    return await new Promise<number | null>((resolve) => {
+      const poll = () => {
+        if (player.isLoaded) {
+          const duration = Number(player.duration) || 0;
+          try { player.release(); } catch {}
+          resolve(duration > 0 ? Math.round(duration) : null);
+          return;
+        }
+        if (Date.now() - startedAt > 12000) {
+          try { player.release(); } catch {}
+          resolve(null);
+          return;
+        }
+        setTimeout(poll, 120);
+      };
+      poll();
+    });
+  } catch {
+    return null;
+  }
+}
+
 async function uploadMusicAudio(creatorId: string, input: MusicTrackInput) {
   if (!input.fileUri || !input.fileName) throw new Error("Choose an audio file before publishing.");
   const mimeType = (input.mimeType || "audio/mpeg").split(";")[0].toLowerCase();
@@ -338,6 +481,7 @@ export async function publishMusicTrack(input: MusicTrackInput & { fileUri: stri
   const details = validateTrackDetails(input);
   if (details.price > 0) await assertCreatorCanSell(creatorId);
 
+  const durationSeconds = await readAudioDurationSeconds(input.fileUri);
   const audio = await uploadMusicAudio(creatorId, input);
   let cover: { path: string; url: string } | null = null;
   try {
@@ -351,6 +495,7 @@ export async function publishMusicTrack(input: MusicTrackInput & { fileUri: stri
       storage_path: audio.path,
       mime_type: audio.mimeType,
       file_size: audio.fileSize,
+      duration_seconds: durationSeconds,
       cover_url: cover?.url ?? null,
       cover_storage_path: cover?.path ?? null,
     }).select(MUSIC_TRACK_COLUMNS).single();
@@ -387,6 +532,7 @@ export async function updateMusicTrack(track: AfuMusicTrack, input: MusicTrackIn
   let cover: { path: string; url: string } | null = null;
   try {
     if (input.fileUri) audio = await uploadMusicAudio(creatorId, input);
+    const durationSeconds = input.fileUri ? await readAudioDurationSeconds(input.fileUri) : null;
     cover = await uploadMusicCover(creatorId, input);
     const update: Record<string, unknown> = {
       title: details.title,
@@ -398,6 +544,7 @@ export async function updateMusicTrack(track: AfuMusicTrack, input: MusicTrackIn
       update.storage_path = audio.path;
       update.mime_type = audio.mimeType;
       update.file_size = audio.fileSize;
+      update.duration_seconds = durationSeconds;
     }
     if (cover) {
       update.cover_url = cover.url;

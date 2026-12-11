@@ -43,6 +43,7 @@ import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import { AfuInputSurface } from "@/components/ui/AfuInputSurface";
 import AfuTextInput from "@/components/ui/AfuTextInput";
 import { CHAT_FAST_DURATION, CHAT_FAST_EASING } from "@/lib/chatMotion";
+import { selectChatMessages } from "@/lib/chatMessageSelect";
 import * as Haptics from "@/lib/haptics";
 import { ImageViewer, useImageViewer } from "@/components/ImageViewer";
 import * as ImagePicker from "expo-image-picker";
@@ -61,6 +62,7 @@ import type { AudioRecorder } from "expo-audio";
 import VideoPreview from "@/components/ui/VideoPreview";
 import VideoTrimmerModal from "@/components/chat/VideoTrimmerModal";
 import ChatFileAttachmentCard from "@/components/chat/ChatFileAttachmentCard";
+import { MusicShareCard } from "@/components/music/MusicShareCard";
 import * as Speech from "expo-speech";
 import * as Clipboard from "expo-clipboard";
 import AudioPlayer from "@/components/AudioPlayer";
@@ -115,6 +117,7 @@ import {
 import { LinkPreview } from "@/components/ui/LinkPreview";
 import { getPhonebookName } from "@/lib/storage/localContacts";
 import { clearUnread, getLocalConversation } from "@/lib/storage/localConversations";
+import { getPreloadedConversations } from "@/lib/conversationsPreload";
 import { getLocalAttachmentUri, getCachedChatAttachmentUri, ensureChatAttachmentDownloaded, autoDownloadChatAttachments, openChatFile, saveChatAttachmentToDevice, downloadChatAttachmentInBrowser, saveAttachmentToGallery } from "@/lib/storage/chatAttachmentCache";
 import { formatBytes, uploadChatMedia } from "@/lib/mediaUpload";
 import {
@@ -133,7 +136,7 @@ import { useDataMode } from "@/context/DataModeContext";
 import { markChatVisited, setActiveChatId, clearActiveChatId } from "@/lib/chatVisited";
 import { getProfileCache, setProfileCache } from "@/lib/profileCache";
 import { subscribeToChat, broadcastToUserInbox } from "@/lib/globalMessageEvents";
-import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase, edgeHeaders, aiTransformTone, aiFixText, aiEmojifyText } from "@/lib/aiHelper";
+import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase, aiRequestHeaders, aiTransformTone, aiFixText, aiEmojifyText } from "@/lib/aiHelper";
 import { buildNavigationContext, ACTION_ROUTES_GUIDE, detectVoiceNavCommand, pickNavConfirmation } from "@/lib/platformKnowledge";
 import { isValidInternalRoute } from "@/lib/routeCatalog";
 import { AFUAI_BOT_ID } from "@/lib/afuAiBot";
@@ -328,6 +331,7 @@ type Message = {
   attachment_name?: string | null;
   attachment_mime_type?: string | null;
   attachment_size?: number | null;
+  music_track_id?: string | null;
   edited_at?: string | null;
   _pending?: boolean;
   _uploadProgress?: number | null;
@@ -633,6 +637,8 @@ type ChatInfo = {
   channel_owner_id?: string | null;
   channel_subscriber_count?: number | null;
   channel_role?: "owner" | "member";
+  /** Groups only: undefined while unknown (offline cache), false when previewing. */
+  group_is_member?: boolean;
 };
 
 type MessageGateStatus = "unknown" | "limited" | "unlocked";
@@ -761,7 +767,7 @@ async function requestAfuAiReply(
 ): Promise<string> {
   const response = await fetch(`${getEdgeFnBase()}/afu-ai-reply`, {
     method: "POST",
-    headers: edgeHeaders(),
+    headers: await aiRequestHeaders(),
     body: JSON.stringify({ messages, fast: true, max_tokens: maxTokens }),
   });
   if (!response.ok) {
@@ -1847,6 +1853,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, 
 
   const hasImage = msg.attachment_url && (msg.attachment_type === "image" || msg.attachment_type === "gif" || groupedImageUrls.length > 0);
   const hasVideo = msg.attachment_url && msg.attachment_type === "video";
+  const hasMusic = !!msg.music_track_id && msg.attachment_type === "music";
   const hasAudio = msg.attachment_url && msg.attachment_type === "audio";
   const hasFile = msg.attachment_url && msg.attachment_type === "file";
   const hasStoryReply = msg.attachment_url && msg.attachment_type === "story_reply";
@@ -1854,7 +1861,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, 
 
   // Plain text messages get an inline (WhatsApp-style) timestamp.
   // All other types (image, audio, file, sticker, AI) keep the metaRow below.
-  const isPlainText = !hasImage && !hasVideo && !hasAudio && !hasFile && !hasStoryReply && !isSticker;
+  const isPlainText = !hasImage && !hasVideo && !hasMusic && !hasAudio && !hasFile && !hasStoryReply && !isSticker;
   // Use inline timestamp only for bare text — exclude AI and flat-surface messages.
   // Speak is rendered in the metadata row, so it can share this line without
   // becoming part of the message text.
@@ -1996,6 +2003,24 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, 
               </View>
               {isPending && <MediaUploadIndicator kind="video" isMe={isMe} />}
             </TouchableOpacity>
+          ) : hasMusic ? (
+            <View style={{ gap: 4 }}>
+              <MusicShareCard
+                trackId={msg.music_track_id}
+                compact
+                tone={isMe ? "outgoing" : "incoming"}
+                label="Shared a song"
+                onOpen={() => router.push("/app/afumusic" as any)}
+              />
+              {hasTextContent && (
+                <RichText
+                  style={[st.bubbleText, { color: textColor, marginTop: 2, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
+                  linkColor={isMe ? "#FFFFFF" : BRAND}
+                >
+                  {displayText}
+                </RichText>
+              )}
+            </View>
           ) : hasAudio ? (
             <TouchableOpacity onLongPress={messageLongPress} delayLongPress={300} activeOpacity={1}>
               <AudioPlayer
@@ -2573,6 +2598,7 @@ function ChatScreen() {
     isGroup,
     isChannel,
     channelRole,
+    isMember,
     chatName,
     chatAvatar,
     initialMessage,
@@ -2584,6 +2610,7 @@ function ChatScreen() {
     sharedFileName,
     lensIntro,
     messageId,
+    draftMusic,
   } = useLocalSearchParams<{
     id: string;
     contactId?: string;
@@ -2598,6 +2625,8 @@ function ChatScreen() {
     isGroup?: string;
     isChannel?: string;
     channelRole?: "owner" | "member";
+    /** Caller already knows whether the viewer is a member ("true"/"false"). */
+    isMember?: string;
     chatName?: string;
     chatAvatar?: string;
     initialMessage?: string;
@@ -2609,8 +2638,13 @@ function ChatScreen() {
     sharedFileName?: string;
     lensIntro?: string;
     messageId?: string;
+    draftMusic?: string;
   }>();
-  const isDraft = id === "new";
+  // Opening a conversation from a profile, contact list or search opens a
+  // local draft. The direct chat (and its chat_members rows) is only created
+  // by getOrCreateChatId() once the user actually sends something, so viewing
+  // a chat and leaving never adds an empty conversation to either list.
+  const isDraft = id === "draft";
   const { user, session, profile, isPremium, subscription, refreshProfile } = useAuth();
   const { status: callStatus, isAvailable: callAvailable, startCall: callStart } = useCall();
   const callStartingRef = useRef(false);
@@ -2734,6 +2768,10 @@ function ChatScreen() {
 
   // Build initial chatInfo from navigation params so the header renders instantly.
   const buildInitialChatInfo = (): ChatInfo | null => {
+    // A conversation already stored on this device means the viewer is in it, so
+    // membership-driven actions (Join / Mute) are correct on the first frame
+    // instead of waiting for a network round-trip.
+    const knownLocalChat = !isDraft && getPreloadedConversations().some((c) => c.id === id);
     if (otherName || chatName) {
       return {
         is_group: isGroup === "true",
@@ -2747,7 +2785,20 @@ function ChatScreen() {
         channel_description: channelDescription || null,
         channel_owner_id: channelRole === "owner" ? (user?.id ?? null) : null,
         channel_role: channelRole,
-        channel_is_member: channelRole ? true : undefined,
+        channel_is_member: isChannel !== "true"
+          ? undefined
+          : isMember === "false"
+            ? false
+            : isMember === "true" || !!channelRole || knownLocalChat
+              ? true
+              : undefined,
+        group_is_member: isGroup !== "true"
+          ? undefined
+          : isMember === "false"
+            ? false
+            : isMember === "true" || knownLocalChat
+              ? true
+              : undefined,
         member_ids: otherId ? [otherId] : [],
         avatar_url: chatAvatar || null,
       };
@@ -2915,6 +2966,7 @@ function ChatScreen() {
   }, [keyboardOffsetAnim]);
   const [iAmChatAdmin, setIAmChatAdmin] = useState(false);
   const [joiningChannel, setJoiningChannel] = useState(false);
+  const [joiningGroup, setJoiningGroup] = useState(false);
   const [showAddMembers, setShowAddMembers] = useState(false);
   const [showInviteLink, setShowInviteLink] = useState(false);
   const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
@@ -2965,6 +3017,7 @@ function ChatScreen() {
           ? (local.created_by === user?.id ? "owner" : "member")
           : undefined,
         channel_is_member: local.is_channel ? true : undefined,
+        group_is_member: local.is_group ? true : undefined,
         other_last_seen: local.other_last_seen,
         other_show_online_status: local.other_show_online,
       });
@@ -3359,10 +3412,11 @@ function ChatScreen() {
     })();
   }, [showAttachPanel, attachTab]);
 
-  type AttachmentPreview = { uri: string; type: string; name?: string; mimeType?: string; size?: number; trimStart?: number; trimEnd?: number };
+  type AttachmentPreview = { uri: string; type: string; name?: string; mimeType?: string; size?: number; trimStart?: number; trimEnd?: number; trackId?: string; artist?: string };
   const [attachmentPreview, setAttachmentPreview] = useState<AttachmentPreview | null>(null);
   const [selectedImages, setSelectedImages] = useState<AttachmentPreview[]>([]);
   const sharedImageInjectedRef = useRef(false);
+  const musicDraftInjectedRef = useRef(false);
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null);
   const [showVideoTrimmer, setShowVideoTrimmer] = useState(false);
   const [pendingVideoUri, setPendingVideoUri] = useState<{ uri: string; mimeType: string } | null>(null);
@@ -3394,6 +3448,31 @@ function ChatScreen() {
   const [translatingLang, setTranslatingLang] = useState(false);
   const flatListRef = useRef<FlatListInstance>(null);
   const chatInputRef = useRef<TextInputInstance>(null);
+  // The browser reports the sized textarea's own scrollHeight, which would grow
+  // the composer on an empty draft. Measure the draft's real text height instead.
+  const measureComposerInputLines = useCallback(() => {
+    const node = chatInputRef.current as unknown as HTMLTextAreaElement | null;
+    if (!node) return;
+    const previousStyle = {
+      height: node.style.height,
+      minHeight: node.style.minHeight,
+      maxHeight: node.style.maxHeight,
+    };
+    node.style.height = "1px";
+    node.style.minHeight = "0";
+    node.style.maxHeight = "none";
+    const contentHeight = Math.max(0, node.scrollHeight - composerVerticalPadding * 2);
+    node.style.height = previousStyle.height;
+    node.style.minHeight = previousStyle.minHeight;
+    node.style.maxHeight = previousStyle.maxHeight;
+    const nextLines = Math.max(1, Math.min(3, Math.round(contentHeight / composerLineHeight)));
+    setComposerInputLines((current) => (current === nextLines ? current : nextLines));
+  }, []);
+  // The textarea's first content-size callback runs before the input ref is
+  // attached, so re-measure once the draft (and the ref) is in place.
+  useEffect(() => {
+    if (Platform.OS === "web") measureComposerInputLines();
+  }, [input, measureComposerInputLines]);
   const openEmojiStickerPicker = useCallback(() => {
     if (showEmojiStickerPickerRef.current) return;
     const switchingFromWebKeyboard =
@@ -3625,6 +3704,7 @@ function ChatScreen() {
          channel_description: channel?.description ?? chat.description ?? channelDescription ?? null,
         channel_is_public: channel?.is_public ?? undefined,
         channel_is_member: channelIsMember,
+        group_is_member: chat.is_group ? !!me : undefined,
             channel_owner_id: channelAccess?.owner_id || null,
         channel_subscriber_count: channel?.subscriber_count ?? null,
         is_verified: isSelf ? false : !!other?.is_verified,
@@ -3639,7 +3719,14 @@ function ChatScreen() {
   const loadMessages = useCallback(async (loadToken = chatLoadGenerationRef.current) => {
     const isCurrentLoad = () => chatLoadGenerationRef.current === loadToken;
     const chatId = isDraft ? realChatId : id;
-    if (!chatId || !user) return;
+    if (!chatId) {
+      // A draft conversation has no row yet (read-only preview before the first
+      // message). There is nothing to load, so resolve the screen instead of
+      // leaving it on the loading skeleton forever.
+      if (isCurrentLoad()) setLoading(false);
+      return;
+    }
+    if (!user) return;
     if (isNotificationsChat || isAfuAiDirectChat) {
       // Do this before reading the cache or waiting for the network so a
       // subsequent chats-list refresh cannot restore the unread badge.
@@ -3669,6 +3756,10 @@ function ChatScreen() {
       return;
     }
 
+    // Messages already in the local cache are never returned by the server
+    // delta below (they are older than the local cursor), but the user is
+    // reading them now, so their read receipts still have to be written.
+    let cachedForRead: any[] = [];
     // ── Load from local SQLite cache first (instant render, no network) ──
     {
       // getLocalMessages returns oldest-first (ASC). FlatList is inverted so index 0
@@ -3681,6 +3772,7 @@ function ChatScreen() {
       ]);
       if (!isCurrentLoad()) return;
       const cached = clearedAt ? allCached.filter((m) => m.sent_at > clearedAt) : allCached;
+      cachedForRead = cached;
       if (cached.length > 0) {
         const newestFirst = [...cached].reverse();
         setMessages((previous) => {
@@ -3772,7 +3864,6 @@ function ChatScreen() {
     const newestStored = await getNewestMessageDate(chatId);
     const clearedAtServer = await AsyncStorage.getItem(`chat_cleared_${user.id}_${chatId}`).catch(() => null);
     if (!isCurrentLoad()) return;
-    const messageSelect = `id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`;
     const reportMessageLoadError = (stage: string, error: { code?: string; message?: string }) => {
       if (!isCurrentLoad()) return;
       console.error(`[Chat] ${stage} failed`, {
@@ -3785,15 +3876,17 @@ function ChatScreen() {
     let serverMessages: any[] = [];
 
     if (!newestStored) {
-      let firstPageQuery = supabase
-        .from("messages")
-        .select(messageSelect)
-        .eq("chat_id", chatId)
-        .order("sent_at", { ascending: false })
-        .order("id", { ascending: false })
-        .limit(100);
-      if (clearedAtServer) firstPageQuery = firstPageQuery.gt("sent_at", clearedAtServer);
-      const { data: firstPage, error: firstPageError } = await firstPageQuery;
+      const { data: firstPage, error: firstPageError } = await selectChatMessages((columns) => {
+        let query = supabase
+          .from("messages")
+          .select(columns)
+          .eq("chat_id", chatId)
+          .order("sent_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(100);
+        if (clearedAtServer) query = query.gt("sent_at", clearedAtServer);
+        return query;
+      });
       if (firstPageError) {
         reportMessageLoadError("Initial message history load", firstPageError);
       } else {
@@ -3808,17 +3901,20 @@ function ChatScreen() {
         .order("sent_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(100);
-      let deltaQuery = supabase
-        .from("messages")
-        .select(messageSelect)
-        .eq("chat_id", chatId)
-        .gt("sent_at", newestStored)
-        .order("sent_at", { ascending: true })
-        .order("id", { ascending: true })
-        .limit(1000);
+      const buildDeltaQuery = (columns: string) => {
+        let query = supabase
+          .from("messages")
+          .select(columns)
+          .eq("chat_id", chatId)
+          .gt("sent_at", newestStored)
+          .order("sent_at", { ascending: true })
+          .order("id", { ascending: true })
+          .limit(1000);
+        if (clearedAtServer) query = query.gt("sent_at", clearedAtServer);
+        return query;
+      };
       if (clearedAtServer) {
         recentIndexQuery = recentIndexQuery.gt("sent_at", clearedAtServer);
-        deltaQuery = deltaQuery.gt("sent_at", clearedAtServer);
       }
 
       const [
@@ -3826,7 +3922,7 @@ function ChatScreen() {
         { data: deltaRows, error: deltaRowsError },
       ] = await Promise.all([
         recentIndexQuery,
-        deltaQuery,
+        selectChatMessages(buildDeltaQuery),
       ]);
       if (!isCurrentLoad()) return;
       if (recentIndexError) reportMessageLoadError("Recent message index load", recentIndexError);
@@ -3848,13 +3944,15 @@ function ChatScreen() {
 
       let missedRows: any[] = [];
       if (missedIds.length > 0) {
-        let missedQuery = supabase
-          .from("messages")
-          .select(messageSelect)
-          .eq("chat_id", chatId)
-          .in("id", missedIds);
-        if (clearedAtServer) missedQuery = missedQuery.gt("sent_at", clearedAtServer);
-        const { data: fetchedMissed, error: missedError } = await missedQuery;
+        const { data: fetchedMissed, error: missedError } = await selectChatMessages<any[]>((columns) => {
+          let query = supabase
+            .from("messages")
+            .select(columns)
+            .eq("chat_id", chatId)
+            .in("id", missedIds);
+          if (clearedAtServer) query = query.gt("sent_at", clearedAtServer);
+          return query;
+        });
         if (missedError) reportMessageLoadError("Missed message recovery", missedError);
         missedRows = fetchedMissed ?? [];
       }
@@ -4020,7 +4118,24 @@ function ChatScreen() {
       }
 
       // ── Background: mark incoming messages as read ────────────────────────────
-      const unreadFromOthers = data.filter((m: any) => m.sender_id !== user.id);
+      // GlobalInboxListener and push handling persist incoming messages to the
+      // local cache as soon as they arrive. Those rows are already older than
+      // the local cursor when the chat opens, so the server delta above never
+      // returns them — but they are exactly what the user is reading. Without
+      // them here no read receipt is written and get_chat_list keeps counting
+      // the chat as unread forever.
+      const readCandidates = new Map<string, any>();
+      for (const message of [...cachedForRead.slice(-100), ...data]) {
+        if (
+          message?.id &&
+          !message.is_pending &&
+          !message._pending &&
+          message.sender_id !== user.id
+        ) {
+          readCandidates.set(message.id, message);
+        }
+      }
+      const unreadFromOthers = [...readCandidates.values()];
       if (unreadFromOthers.length > 0) {
         // System conversations must clear their unread badge when opened.
         // Regular chats still respect the user's read-receipt preference.
@@ -4190,15 +4305,17 @@ function ChatScreen() {
         setHasMore(false);
         return;
       }
-      let olderMessagesQuery = supabase
-        .from("messages")
-        .select(`id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`)
-        .eq("chat_id", chatId)
-        .lt("sent_at", cursor)
-        .order("sent_at", { ascending: false })
-        .limit(50);
-      if (clearedAt) olderMessagesQuery = olderMessagesQuery.gt("sent_at", clearedAt);
-      const { data, error } = await olderMessagesQuery;
+      const { data, error } = await selectChatMessages<any[]>((columns) => {
+        let query = supabase
+          .from("messages")
+          .select(columns)
+          .eq("chat_id", chatId)
+          .lt("sent_at", cursor)
+          .order("sent_at", { ascending: false })
+          .limit(50);
+        if (clearedAt) query = query.gt("sent_at", clearedAt);
+        return query;
+      });
       if (!isCurrentLoad()) return;
       if (error) return;
       if (data && data.length > 0) {
@@ -5259,6 +5376,26 @@ function ChatScreen() {
     });
   }, [sharedFileUri, sharedFileType, sharedFileName, sharedImageUri, sharedImageUris]);
 
+  // A song shared from the music player waits here as a draft: it sits in the
+  // composer until the user writes a message (or leaves it empty) and sends.
+  useEffect(() => {
+    if (!draftMusic || musicDraftInjectedRef.current) return;
+    musicDraftInjectedRef.current = true;
+    try {
+      const parsed = JSON.parse(String(draftMusic));
+      if (!parsed?.id) return;
+      const title = String(parsed.title || "Shared song");
+      const artist = parsed.artist ? String(parsed.artist) : "";
+      setAttachmentPreview({
+        uri: parsed.coverUrl ? String(parsed.coverUrl) : "",
+        type: "music",
+        name: artist ? `${title} — ${artist}` : title,
+        trackId: String(parsed.id),
+        artist,
+      });
+    } catch {}
+  }, [draftMusic]);
+
   // Auto-send a pre-filled message (e.g. from AI Lens "Ask AfuAI" button).
   // Fires once after the chat finishes loading and only for AfuAI direct chats.
   useEffect(() => {
@@ -5560,33 +5697,17 @@ function ChatScreen() {
         if (price === null) return { success: false, message: "This subscription has no valid price configured." };
         const live = await freshProfile();
         if (!live || (live.acoin || 0) < price) return { success: false, message: `Insufficient ACoin. Need ${price}` };
-        const { data: deduction, error: dedErr } = await supabase.rpc("deduct_acoin", { p_user_id: user.id, p_amount: price }).maybeSingle();
-        if (dedErr || (deduction as any)?.success !== true) {
-          return { success: false, message: (deduction as any)?.message || "Could not deduct ACoin" };
+        // Charge and activate server-side in one transaction.
+        const { data: purchase, error: purchaseErr } = await supabase.rpc("purchase_subscription", { p_plan_id: p.id });
+        const purchaseResult = (Array.isArray(purchase) ? purchase[0] : purchase) as { success?: boolean; message?: string } | null;
+        if (purchaseErr || purchaseResult?.success !== true) {
+          return { success: false, message: purchaseResult?.message || purchaseErr?.message || "Could not activate subscription" };
         }
-        const exp = new Date(); exp.setDate(exp.getDate() + p.duration_days);
-        const { error: subErr } = await supabase.from("user_subscriptions").upsert({ user_id: user.id, plan_id: p.id, started_at: new Date().toISOString(), expires_at: exp.toISOString(), is_active: true, acoin_paid: price }, { onConflict: "user_id" });
-        if (subErr) {
-          let refundConfirmed = false;
-          try {
-            const { error: refundError } = await supabase.rpc("credit_acoin", { p_user_id: user.id, p_amount: price });
-            refundConfirmed = !refundError;
-          } catch {}
-          return {
-            success: false,
-            message: refundConfirmed
-              ? "Could not activate subscription. ACoin was refunded."
-              : "Could not activate subscription, and the ACoin refund could not be confirmed. Check AfuPay before retrying.",
-          };
-        }
-        const { error: txErr } = await supabase.from("acoin_transactions").insert({ user_id: user.id, amount: -price, transaction_type: "subscription", metadata: { plan_name: planTier === "silver" ? "Standard" : planTier === "gold" ? "Pro" : p.name, plan_tier: p.tier, duration_days: p.duration_days } });
         const planName = planTier === "silver" ? "Standard" : planTier === "gold" ? "Pro" : p.name;
         await refreshProfile().catch(() => {});
         return {
           success: true,
-          message: txErr
-            ? `${planName} is active for ${p.duration_days} days, but AfuPay could not record the transaction yet. Do not subscribe again.`
-            : `Subscribed to ${planName}! Active for ${p.duration_days} days.`,
+          message: `Subscribed to ${planName}! Active for ${p.duration_days} days.`,
           invoice: { type: "Premium Subscription", date: new Date().toISOString(), amount: price, currency: "ACoin", reference: `SUB-${Date.now().toString(36).toUpperCase()}`, status: "Completed", description: `${planName}. ${p.duration_days} days` },
         };
       }
@@ -5656,11 +5777,28 @@ function ChatScreen() {
       AsyncStorage.getItem(`afu_disappearing_timer_${chatId}`).then((v) => { if (v) setDisappearingTimer(parseInt(v, 10)); }).catch(() => {});
       return;
     }
-    supabase.from("chat_mutes").select("muted_until").eq("user_id", user.id).eq("chat_id", chatId).maybeSingle()
-      .then(({ data }) => {
-        if (!data) { setMuteUntil(undefined); return; }
-        setMuteUntil(data.muted_until ?? null);
-      }, () => {});
+    // Paint the last known mute state from the device first so the Mute/Unmute
+    // action never flips after the network reply, then reconcile with the server.
+    const muteCacheKey = `afu_mute_${user.id}_${chatId}`;
+    void (async () => {
+      try {
+        const cachedMute = await AsyncStorage.getItem(muteCacheKey);
+        if (cachedMute !== null) setMuteUntil(cachedMute === "forever" ? null : cachedMute);
+      } catch {}
+      const { data } = await supabase
+        .from("chat_mutes")
+        .select("muted_until")
+        .eq("user_id", user.id)
+        .eq("chat_id", chatId)
+        .maybeSingle()
+        .then((res) => res, () => ({ data: undefined } as any));
+      if (data === undefined) return;
+      setMuteUntil(data?.muted_until ?? undefined);
+      try {
+        if (data) await AsyncStorage.setItem(muteCacheKey, data.muted_until ?? "forever");
+        else await AsyncStorage.removeItem(muteCacheKey);
+      } catch {}
+    })();
     AsyncStorage.getItem(`afu_disappearing_${chatId}`).then((v) => setDisappearingEnabled(v === "1")).catch(() => {});
     AsyncStorage.getItem(`afu_disappearing_timer_${chatId}`).then((v) => { if (v) setDisappearingTimer(parseInt(v, 10)); }).catch(() => {});
     if (chatInfo?.other_id && !chatInfo.is_group && !chatInfo.is_channel) {
@@ -5688,6 +5826,7 @@ function ChatScreen() {
     const muteUntilVal = hours === null ? null : new Date(Date.now() + hours * 3600_000).toISOString();
     setMuteUntil(muteUntilVal);
     setShowMutePicker(false);
+    AsyncStorage.setItem(`afu_mute_${user.id}_${chatId}`, muteUntilVal ?? "forever").catch(() => {});
     await supabase.from("chat_mutes").upsert(
       { user_id: user.id, chat_id: chatId, muted_until: muteUntilVal, created_at: new Date().toISOString() },
       { onConflict: "user_id,chat_id" },
@@ -5701,6 +5840,7 @@ function ChatScreen() {
     if (isLocalNotesId(chatId)) return;
     setMuteUntil(undefined);
     setShowMutePicker(false);
+    AsyncStorage.removeItem(`afu_mute_${user.id}_${chatId}`).catch(() => {});
     await supabase.from("chat_mutes").delete().eq("user_id", user.id).eq("chat_id", chatId);
     Haptics.selectionAsync();
   }
@@ -7490,6 +7630,66 @@ STRICT RULES:
     }
   }
 
+  // Sends the song draft held in the composer. No upload is involved: the
+  // message stores the track id so the receiver gets a playable music card.
+  async function sendMusicAttachment(activeChatId: string, track: AttachmentPreview) {
+    if (!user) return;
+    const caption = input.trim() || track.name || "🎵 Shared song";
+    const tempId = createLocalMessageId();
+    const sentAt = new Date().toISOString();
+    const senderSnapshot = {
+      display_name: profile?.display_name || "You",
+      avatar_url: profile?.avatar_url || null,
+      handle: profile?.handle || "",
+    };
+    setMessages((prev) => [{
+      id: tempId,
+      chat_id: activeChatId,
+      sender_id: user.id,
+      encrypted_content: caption,
+      sent_at: sentAt,
+      sender: senderSnapshot,
+      attachment_url: track.uri || null,
+      attachment_type: "music",
+      music_track_id: track.trackId,
+      _pending: true,
+      reactions: [],
+    }, ...prev]);
+    setAttachmentPreview(null);
+    setInput("");
+    saveDraft("");
+
+    try {
+      const { data: inserted, error } = await supabase
+        .from("messages")
+        .insert({
+          chat_id: activeChatId,
+          sender_id: user.id,
+          encrypted_content: caption,
+          attachment_url: track.uri || null,
+          attachment_type: "music",
+          music_track_id: track.trackId,
+        })
+        .select("id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, edited_at, music_track_id")
+        .single();
+      if (error) throw error;
+      if (inserted) await cacheConfirmedOutgoingMessage(inserted, senderSnapshot);
+      setMessages((prev) => prev.map((m) =>
+        m.id === tempId ? { ...m, id: inserted?.id || tempId, _pending: false } : m
+      ));
+      notifyInsertedChatMessage({
+        chatId: activeChatId,
+        messageId: inserted?.id,
+        body: caption,
+        attachmentUrl: track.uri || null,
+        attachmentType: "music",
+      });
+    } catch (error: any) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      showAlert("Could not send the song", error?.message || "Please try again.");
+    }
+  }
+
   async function sendAttachment() {
     if (!user || (!attachmentPreview && selectedImages.length === 0)) return;
     if (isLocalNotes) {
@@ -7503,6 +7703,11 @@ STRICT RULES:
 
     const activeChatId = await getOrCreateChatId();
     if (!activeChatId) return;
+
+    if (attachmentPreview?.type === "music" && attachmentPreview.trackId) {
+      await sendMusicAttachment(activeChatId, attachmentPreview);
+      return;
+    }
 
     const isSendingImage =
       selectedImages.some((image) => image.type === "image") ||
@@ -8670,12 +8875,14 @@ STRICT RULES:
     }
     notificationTargetLoadRef.current = messageId;
     let cancelled = false;
-    supabase
-      .from("messages")
-      .select(`id, chat_id, sender_id, encrypted_content, sent_at, reply_to_message_id, attachment_url, attachment_type, attachment_name, attachment_mime_type, attachment_size, edited_at, profiles!messages_sender_id_fkey(display_name, avatar_url, handle)`)
-      .eq("id", messageId)
-      .eq("chat_id", chatId)
-      .maybeSingle()
+    selectChatMessages((columns) =>
+      supabase
+        .from("messages")
+        .select(columns)
+        .eq("id", messageId)
+        .eq("chat_id", chatId)
+        .maybeSingle(),
+    )
       .then(({ data }) => {
         if (cancelled || !data) return;
         const row = data as any;
@@ -8820,6 +9027,12 @@ STRICT RULES:
       ? "My Notes"
       : (phonebookName || chatInfo?.other_name || "Chat");
   const headerAvatar = chatInfo?.is_group || chatInfo?.is_channel ? chatInfo?.avatar_url : isSelfChat ? null : chatInfo?.other_avatar;
+  // Name the person this direct chat is with (draft chats included, since the
+  // participant comes from the navigation params before any message exists).
+  const directPeerName = !chatInfo?.is_group && !chatInfo?.is_channel && !isSelfChat && !isNotificationsChat
+    ? (chatInfo?.other_name || chatInfo?.name || "").trim()
+    : "";
+  const composerPlaceholder = directPeerName ? `Message ${directPeerName}` : "Message";
   const isChannelOwner =
     !!chatInfo?.is_channel &&
     !!user?.id &&
@@ -8869,6 +9082,25 @@ STRICT RULES:
       setJoiningChannel(false);
     }
   }, [user, id, chatInfo?.is_channel, joiningChannel, isChannelMember]);
+
+  // Public groups open read-only. Membership is only written when the user
+  // taps Join, never just because they opened the group from discovery.
+  const joinCurrentGroup = useCallback(async () => {
+    if (!user || !id || !chatInfo?.is_group || joiningGroup || chatInfo.group_is_member) return;
+    setJoiningGroup(true);
+    try {
+      const { error } = await supabase
+        .from("chat_members")
+        .insert({ chat_id: id, user_id: user.id, is_admin: false });
+      if (error && error.code !== "23505") throw error;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setChatInfo((prev) => prev ? { ...prev, group_is_member: true } : prev);
+    } catch {
+      showAlert("Couldn't join group", "Please try again.");
+    } finally {
+      setJoiningGroup(false);
+    }
+  }, [user, id, chatInfo?.is_group, chatInfo?.group_is_member, joiningGroup]);
 
   const getMessageSpacing = useCallback((index: number): number => {
     if (index === 0) return 0;
@@ -9479,6 +9711,10 @@ STRICT RULES:
                   </Text>
                 )}
               </View>
+            ) : attachmentPreview?.type === "music" ? (
+              <View style={[st.attachPreviewFile, { backgroundColor: isDark ? "#1C1C1E" : colors.inputBg }]}>
+                <Ionicons name="musical-notes" size={20} color={isDark ? "#fff" : "#000"} />
+              </View>
             ) : (
               <View style={[st.attachPreviewFile, { backgroundColor: isDark ? "#1C1C1E" : colors.inputBg }]}>
                 <Ionicons name="document" size={20} color={isDark ? "#fff" : "#000"} />
@@ -9599,6 +9835,22 @@ STRICT RULES:
                 </TouchableOpacity>
             </AfuInputSurface>
           </View>
+        ) : chatInfo?.is_group && chatInfo.group_is_member === false ? (
+          // Clean floating join bar. Previewing stays read-only until Join.
+          <View style={[st.joinFloatOuter, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+            <View style={[st.joinFloatBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <TouchableOpacity
+                onPress={() => void joinCurrentGroup()}
+                disabled={joiningGroup}
+                style={[st.joinFloatButton, { backgroundColor: BRAND }]}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Join group"
+              >
+                {joiningGroup ? <ActivityIndicator size="small" color="#fff" /> : <Text style={st.joinFloatButtonText}>Join</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
         ) : chatInfo?.is_channel && !canPostToChannel ? (
           !channelMembershipKnown ? (
             // Keep membership resolution invisible. The chat remains usable
@@ -9606,36 +9858,35 @@ STRICT RULES:
             // once the result is known.
             null
           ) : !isChannelMember ? (
-            <View style={[st.channelJoinBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={[st.channelJoinTitle, { color: colors.text }]}>Join this channel</Text>
-                <Text style={[st.channelReadOnlyText, { color: colors.textMuted }]}>Join to receive channel updates.</Text>
+            <View style={[st.joinFloatOuter, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+              <View style={[st.joinFloatBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <TouchableOpacity
+                  onPress={() => void joinCurrentChannel()}
+                  disabled={joiningChannel}
+                  style={[st.joinFloatButton, { backgroundColor: BRAND }]}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Join channel"
+                >
+                  {joiningChannel ? <ActivityIndicator size="small" color="#fff" /> : <Text style={st.joinFloatButtonText}>Join</Text>}
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                onPress={() => void joinCurrentChannel()}
-                disabled={joiningChannel}
-                style={[st.channelJoinButton, { backgroundColor: BRAND }]}
-                activeOpacity={0.8}
-              >
-                {joiningChannel ? <ActivityIndicator size="small" color="#fff" /> : <Text style={st.channelJoinButtonText}>Join</Text>}
-              </TouchableOpacity>
             </View>
           ) : (
-            <View style={[st.channelReadOnlyBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-              <Ionicons name={isMuted ? "volume-mute" : "megaphone"} size={16} color={colors.textMuted} />
-              <Text style={[st.channelReadOnlyText, { color: colors.textMuted, flex: 1 }]}>
-                {isMuted ? "Channel muted" : "Channel updates"}
-              </Text>
-              <TouchableOpacity
-                onPress={() => void (isMuted ? handleUnmuteChat() : handleMuteChat(null))}
-                style={[st.channelMuteButton, { backgroundColor: colors.inputBg }]}
-                activeOpacity={0.7}
-              >
-                <Ionicons name={isMuted ? "notifications-outline" : "notifications-off-outline"} size={15} color={colors.textSecondary} />
-                <Text style={[st.channelMuteButtonText, { color: colors.textSecondary }]}>
-                  {isMuted ? "Unmute" : "Mute"}
-                </Text>
-              </TouchableOpacity>
+            <View style={[st.joinFloatOuter, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+              <View style={[st.joinFloatBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <TouchableOpacity
+                  onPress={() => void (isMuted ? handleUnmuteChat() : handleMuteChat(null))}
+                  style={[st.joinFloatButton, { backgroundColor: colors.inputBg }]}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={isMuted ? "Unmute channel" : "Mute channel"}
+                >
+                  <Text style={[st.joinFloatButtonText, { color: colors.text }]}>
+                    {isMuted ? "Unmute" : "Mute"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )
         ) : (
@@ -9671,6 +9922,7 @@ STRICT RULES:
               <AfuInputSurface
                 variant="navigation"
                 cornerRadius={composerInputLines > 1 || (!!replyTo && !editingMessage) ? 24 : 999}
+                attachMusic
                 style={[
                   st.inputComposerSurface,
                   isRecording && !recLocked ? st.recHoldGlass : undefined,
@@ -9781,7 +10033,7 @@ STRICT RULES:
                               includeFontPadding: false,
                             },
                           ]}
-                          placeholder="Message"
+                          placeholder={composerPlaceholder}
                           placeholderTextColor={colors.textMuted}
                           value={input}
                           onChangeText={(t) => {
@@ -9806,6 +10058,10 @@ STRICT RULES:
                             }
                           }}
                           onContentSizeChange={(event) => {
+                            if (Platform.OS === "web") {
+                              measureComposerInputLines();
+                              return;
+                            }
                             const contentHeight = Math.max(
                               0,
                               event.nativeEvent.contentSize.height - composerVerticalPadding * 2,
@@ -10832,7 +11088,6 @@ STRICT RULES:
                 fontFamily: "Inter_400Regular",
                 lineHeight: 18,
                 textAlign: "left",
-                writingDirection: "ltr",
                 flexShrink: 1,
               }}
               numberOfLines={3}
@@ -10854,7 +11109,6 @@ STRICT RULES:
                 fontFamily: "Inter_400Regular",
                 lineHeight: 21,
                 textAlign: "left",
-                writingDirection: "ltr",
                 flexShrink: 1,
               }}
             >
@@ -11996,54 +12250,24 @@ const st = StyleSheet.create({
     right: 12,
     bottom: 0,
   },
-  channelReadOnlyBar: {
-    flexDirection: "row",
+  joinFloatOuter: {
+    paddingTop: 4,
+    paddingHorizontal: 12,
+  },
+  joinFloatBar: {
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 6,
+  },
+  joinFloatButton: {
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  channelJoinBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  channelJoinTitle: {
-    fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
-  },
-  channelJoinButton: {
-    minWidth: 72,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 18,
-  },
-  channelJoinButtonText: {
+  joinFloatButtonText: {
     color: "#fff",
-    fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
-  },
-  channelReadOnlyText: {
-    fontSize: 13,
-    fontWeight: "500",
-  },
-  channelMuteButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 16,
-  },
-  channelMuteButtonText: {
-    fontSize: 12,
+    fontSize: 15,
     fontFamily: "Inter_600SemiBold",
   },
   inputFloatOuter: {

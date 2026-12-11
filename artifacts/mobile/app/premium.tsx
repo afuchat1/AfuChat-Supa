@@ -364,50 +364,18 @@ export default function PremiumScreen() {
           text: isSwitching ? "Switch" : "Subscribe",
           onPress: async () => {
             setSubscribing(true);
-            let deducted = false;
             try {
-              const { data: deduction, error: deductErr } = await supabase
-                .rpc("deduct_acoin", { p_user_id: profile.id, p_amount: price })
-                .maybeSingle();
-              if (deductErr || (deduction as any)?.success !== true) {
-                showAlert("Subscription not completed", (deduction as any)?.message || "Could not deduct ACoin. Check your balance and try again.");
-                return;
-              }
-              deducted = true;
-              const expiresAt = new Date();
-              expiresAt.setDate(expiresAt.getDate() + selectedPlan.duration_days);
-              const { error: subErr } = await supabase.from("user_subscriptions").upsert({
-                user_id: profile.id,
-                plan_id: selectedPlan.id,
-                started_at: new Date().toISOString(),
-                expires_at: expiresAt.toISOString(),
-                is_active: true,
-                acoin_paid: price,
-              }, { onConflict: "user_id" });
-              if (subErr) {
-                let refundError: unknown = null;
-                try {
-                  const result = await supabase.rpc("credit_acoin", { p_user_id: profile.id, p_amount: price });
-                  refundError = result.error;
-                } catch (error) {
-                  refundError = error;
-                }
-                deducted = false;
-                showAlert(
-                  refundError ? "Subscription failed — refund not confirmed" : "Subscription not activated",
-                  refundError
-                    ? "The plan was not activated, and the wallet refund could not be confirmed. Check AfuPay before retrying."
-                    : "The plan could not be activated. ACoin was refunded."
-                );
-                return;
-              }
-              deducted = false;
-              const { error: ledgerError } = await supabase.from("acoin_transactions").insert({
-                user_id: profile.id,
-                amount: -price,
-                transaction_type: isSwitching ? "subscription_switch" : "subscription",
-                metadata: { plan_name: cfg?.badge ?? selectedPlan.name, plan_tier: selectedPlan.tier, duration_days: selectedPlan.duration_days },
+              // Charge and activate in one server-side transaction: the client
+              // no longer writes balances or subscription rows directly.
+              const { data: purchase, error: purchaseErr } = await supabase.rpc("purchase_subscription", {
+                p_plan_id: selectedPlan.id,
+                p_replace_active: isSwitching,
               });
+              const purchaseResult = (Array.isArray(purchase) ? purchase[0] : purchase) as { success?: boolean; message?: string } | null;
+              if (purchaseErr || purchaseResult?.success !== true) {
+                showAlert("Subscription not completed", purchaseResult?.message || purchaseErr?.message || "Could not complete the subscription. Check your balance and try again.");
+                return;
+              }
               let profileRefreshed = true;
               try {
                 await refreshProfile();
@@ -417,26 +385,15 @@ export default function PremiumScreen() {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               showAlert(
                 isSwitching ? "Plan switched" : `${cfg?.badge ?? selectedPlan.name} is active`,
-                ledgerError || !profileRefreshed
-                  ? `Your plan is active, but ${ledgerError ? "AfuPay could not record this transaction yet" : "your account balance or subscription status did not refresh"}.`
-                  : `${cfg?.badge ?? selectedPlan.name} is active for ${durationLabel(selectedPlan.duration_days)}.`,
+                profileRefreshed
+                  ? `${cfg?.badge ?? selectedPlan.name} is active for ${durationLabel(selectedPlan.duration_days)}.`
+                  : `Your plan is active, but your account balance or subscription status did not refresh.`,
                 [{ text: "Done", onPress: () => router.back() }]
               );
             } catch (error) {
-              let refundFailed = false;
-              if (deducted) {
-                try {
-                  const result = await supabase.rpc("credit_acoin", { p_user_id: profile.id, p_amount: price });
-                  refundFailed = !!result.error;
-                } catch {
-                  refundFailed = true;
-                }
-              }
               showAlert(
-                refundFailed ? "Subscription failed — refund not confirmed" : "Subscription not completed",
-                refundFailed
-                  ? "The subscription could not be completed, and the wallet refund could not be confirmed. Check AfuPay before retrying."
-                  : error instanceof Error ? error.message : "The transaction could not be completed."
+                "Subscription not completed",
+                error instanceof Error ? error.message : "The transaction could not be completed."
               );
             } finally {
               subscribeLockRef.current = false;

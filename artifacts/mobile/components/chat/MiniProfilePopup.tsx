@@ -20,6 +20,7 @@ import UserName from "@/components/ui/UserName";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import SwipeableBottomSheet from "@/components/SwipeableBottomSheet";
 import { setProfileCache } from "@/lib/profileCache";
+import { findDirectChatId } from "@/lib/directChat";
 import { openExternalLink } from "@/lib/openExternalLink";
 
 const AVATAR_SIZE   = 68;
@@ -134,24 +135,32 @@ export default function MiniProfilePopup({ userId, visible, onClose, currentChat
   const handleMessage = useCallback(async () => {
     if (!user || !userId) return;
     onClose();
-    const { data } = await supabase.from("conversations")
-      .select("id").eq("is_group", false)
-      .or(`and(chat_members.user_id.eq.${user.id},chat_members.user_id.eq.${userId})`)
-      .maybeSingle();
-    if (data?.id) {
-      router.push({ pathname: "/chat/[id]", params: { id: data.id } });
-    } else {
-      const { data: conv } = await supabase.from("conversations")
-        .insert({ is_group: false, created_by: user.id }).select("id").single();
-      if (conv?.id) {
-        await supabase.from("chat_members").insert([
-          { chat_id: conv.id, user_id: user.id },
-          { chat_id: conv.id, user_id: userId },
-        ]);
-        router.push({ pathname: "/chat/[id]", params: { id: conv.id } });
-      }
-    }
-  }, [user, userId, onClose]);
+    // Existing conversations open normally; otherwise a local draft opens and
+    // the chat is created by the first sent message, so tapping Message and
+    // backing out never adds a conversation to either list.
+    const existingChatId = await findDirectChatId(userId);
+    router.push(
+      existingChatId
+        ? {
+            pathname: "/chat/[id]",
+            params: {
+              id: existingChatId,
+              otherName: profile?.display_name ?? "",
+              otherAvatar: profile?.avatar_url ?? "",
+              otherId: userId,
+            },
+          }
+        : {
+            pathname: "/chat/[id]",
+            params: {
+              id: "draft",
+              contactId: userId,
+              contactName: profile?.display_name ?? "",
+              contactAvatar: profile?.avatar_url ?? "",
+            },
+          },
+    );
+  }, [user, userId, onClose, profile?.display_name, profile?.avatar_url]);
 
   const ls = profile ? formatLastSeen(profile.last_seen, profile.show_online_status) : null;
 

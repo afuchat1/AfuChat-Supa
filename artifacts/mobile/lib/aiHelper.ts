@@ -31,6 +31,17 @@ export function edgeHeadersWithAuth(userAccessToken: string): Record<string, str
   };
 }
 
+/**
+ * Auth headers carrying the signed-in user's JWT. The AI edge function rejects
+ * anonymous callers, so these are required for every AfuAI request.
+ */
+export async function aiRequestHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in to use AfuAI.");
+  return edgeHeadersWithAuth(token);
+}
+
 interface AskAiOptions {
   fast?: boolean;
   maxTokens?: number;
@@ -45,7 +56,7 @@ export async function askAi(prompt: string, systemPrompt?: string, options?: Ask
 
   const response = await fetch(`${getEdgeFnBase()}/afu-ai-reply`, {
     method: "POST",
-    headers: edgeHeaders(),
+    headers: await aiRequestHeaders(),
     body: JSON.stringify({
       messages,
       fast: options?.fast ?? false,

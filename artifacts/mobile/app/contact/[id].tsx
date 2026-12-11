@@ -28,16 +28,22 @@ import { ProfileNotFoundView } from "@/app/profile-not-found";
 import { ProfilePrivateView } from "@/app/profile-private";
 import { ContactProfileSkeleton } from "@/components/ui/Skeleton";
 import { getProfileCache, setProfileCache } from "@/lib/profileCache";
+import { findDirectChatId } from "@/lib/directChat";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { showAlert } from "@/lib/alert";
 import { showToast } from "@/lib/toast";
 import * as Haptics from "@/lib/haptics";
+import * as Clipboard from "expo-clipboard";
 import { getPrestigeTier } from "@/lib/prestige";
 import { openExternalLink } from "@/lib/openExternalLink";
 import { ProfileCover } from "@/components/profile/ProfileCover";
 import { PROFILE_COVER_DISPLAY_HEIGHT } from "@/lib/profileCoverCrop";
 import Colors from "@/constants/colors";
 import { useProfileCoverTone } from "@/hooks/useProfileCoverTone";
+import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
+import { UsernameOwnershipSheet } from "@/components/profile/UsernameOwnershipSheet";
+import { getFavoriteMusicTrack } from "@/lib/afuMusic";
+import type { AfuMusicTrack } from "@/modules/afumusic";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -60,6 +66,7 @@ type FullProfile = {
   last_seen: string | null;
   show_online_status: boolean;
   created_at: string | null;
+  favorite_track_id?: string | null;
 };
 
 type Counts = { followers: number; following: number; posts: number };
@@ -150,10 +157,14 @@ export default function ContactScreen() {
   const [theyFollowMe,  setTheyFollowMe]  = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [aliases,       setAliases]       = useState<string[]>([]);
+  const [ownershipHandle, setOwnershipHandle] = useState<string | null>(null);
+  const [mainPurchased,   setMainPurchased]   = useState(false);
+  const [ownershipFor,    setOwnershipFor]    = useState<string | null>(null);
   const [mutuals,         setMutuals]         = useState<MutualUser[]>([]);
   const [mutualTotal,     setMutualTotal]     = useState(0);
   const [mutualDismissed, setMutualDismissed] = useState(false);
   const [mutualExpanded,  setMutualExpanded]  = useState(false);
+  const [favoriteTrack,   setFavoriteTrack]   = useState<AfuMusicTrack | null>(null);
   const [allGridPosts,  setAllGridPosts]  = useState<GridPost[]>([]);
   const [gridLoading,   setGridLoading]   = useState(false);
   const [activeTab,         setActiveTab]         = useState<TabId>("posts");
@@ -171,7 +182,7 @@ export default function ContactScreen() {
     (async () => {
       const [pRes, flrRes, flgRes, psRes, iFlwRes, theyRes] = await Promise.all([
         supabase.from("profiles")
-          .select("id,display_name,handle,avatar_url,banner_url,bio,is_verified,is_organization_verified,is_business_mode,is_private,country,website_url,xp,current_grade,acoin,last_seen,show_online_status,created_at")
+          .select("id,display_name,handle,avatar_url,banner_url,bio,is_verified,is_organization_verified,is_business_mode,is_private,country,website_url,xp,current_grade,acoin,last_seen,show_online_status,created_at,favorite_track_id")
           .eq("id", id).maybeSingle(),
         supabase.from("follows").select("id",{count:"exact",head:true}).eq("following_id", id),
         supabase.from("follows").select("id",{count:"exact",head:true}).eq("follower_id", id),
@@ -188,6 +199,42 @@ export default function ContactScreen() {
       setLoading(false);
     })().catch(() => setLoading(false));
   }, [id, user?.id]);
+
+  // ── Is the profile's main handle a marketplace purchase? ──────────────────
+  // Drives the collectible badge and whether tapping the handle opens the
+  // ownership sheet or copies it.
+  const mainHandle = profile?.handle ?? null;
+  // Never carry an open ownership sheet over to another profile.
+  useEffect(() => {
+    setOwnershipHandle(null);
+  }, [id]);
+  useEffect(() => {
+    setOwnershipFor(null);
+    setMainPurchased(false);
+    if (!mainHandle) return;
+    let active = true;
+    (async () => {
+      const { data } = await supabase.rpc("get_username_ownership", { p_handle: mainHandle });
+      if (!active) return;
+      setMainPurchased((data as { price?: number | null } | null)?.price != null);
+      setOwnershipFor(mainHandle);
+    })().catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [mainHandle]);
+
+  // ── Load the profile's favorite song (only when one is saved) ─────────────
+  const favoriteTrackId = profile?.favorite_track_id ?? null;
+  const favoriteVisible = !!favoriteTrackId && (!profile?.is_private || isSelf || isFollowing);
+  useEffect(() => {
+    if (!id || !favoriteVisible) { setFavoriteTrack(null); return; }
+    let active = true;
+    getFavoriteMusicTrack(id)
+      .then((track) => { if (active) setFavoriteTrack(track); })
+      .catch(() => { if (active) setFavoriteTrack(null); });
+    return () => { active = false; };
+  }, [favoriteVisible, id]);
 
   // ── Load aliases + mutuals ────────────────────────────────────────────────
   useEffect(() => {
@@ -321,12 +368,32 @@ export default function ContactScreen() {
   const handleMessage = useCallback(async () => {
     if (!user || !id) return;
     Haptics.selectionAsync();
-    try {
-      const { data: chatId, error } = await supabase.rpc("get_or_create_direct_chat", { other_user_id: id });
-      if (error || !chatId) throw new Error();
-      router.push({ pathname: "/chat/[id]", params: { id: chatId } });
-    } catch { showAlert("Error", "Could not start conversation. Please try again."); }
-  }, [user, id]);
+    // Existing conversations open normally; otherwise a local draft opens and
+    // the direct chat is only created once the user sends the first message,
+    // so visiting a profile and leaving writes nothing.
+    const existingChatId = await findDirectChatId(id);
+    router.push(
+      existingChatId
+        ? {
+            pathname: "/chat/[id]",
+            params: {
+              id: existingChatId,
+              otherName: profile?.display_name ?? "",
+              otherAvatar: profile?.avatar_url ?? "",
+              otherId: id,
+            },
+          }
+        : {
+            pathname: "/chat/[id]",
+            params: {
+              id: "draft",
+              contactId: id,
+              contactName: profile?.display_name ?? "",
+              contactAvatar: profile?.avatar_url ?? "",
+            },
+          },
+    );
+  }, [user, id, profile?.display_name, profile?.avatar_url]);
 
   // ── Share profile ─────────────────────────────────────────────────────────
   const handleShareProfile = useCallback(async () => {
@@ -337,6 +404,33 @@ export default function ContactScreen() {
       await Share.share({ message: `Check out ${name} on AfuChat!\n${url}`, url, title: name ?? undefined });
     } catch {}
   }, [profile, id]);
+
+  // ── Tap on the profile's main handle ──────────────────────────────────────
+  // Marketplace-bought handles open the ownership sheet; everything else is
+  // simply copied to the clipboard.
+  const handleHandlePress = useCallback(async () => {
+    const handle = profile?.handle;
+    if (!handle) return;
+    Haptics.selectionAsync().catch(() => {});
+    // Resolve on tap when the prefetch has not landed yet, so a fast tap can
+    // never copy a handle that was actually bought on the marketplace.
+    let purchased = mainPurchased;
+    if (ownershipFor !== handle) {
+      const { data } = await supabase.rpc("get_username_ownership", { p_handle: handle });
+      purchased = (data as { price?: number | null } | null)?.price != null;
+      setMainPurchased(purchased);
+      setOwnershipFor(handle);
+    }
+    if (purchased) {
+      setOwnershipHandle(handle);
+      return;
+    }
+    try {
+      await Clipboard.setStringAsync(`@${handle}`);
+    } catch {}
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    showToast("Username copied", { type: "success" });
+  }, [profile?.handle, mainPurchased, ownershipFor]);
 
   // ── Add to device contacts ────────────────────────────────────────────────
   const handleAddToContacts = useCallback(async () => {
@@ -503,9 +597,16 @@ export default function ContactScreen() {
           )}
         </View>
         <View style={s.handleRow}>
-          <Text style={[s.handle, { color: secondaryColor }]} numberOfLines={1}>
-            @{profile.handle}
-          </Text>
+          <TouchableOpacity
+            onPress={handleHandlePress}
+            activeOpacity={0.7}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}
+          >
+            <Text style={[s.handle, { color: secondaryColor }]} numberOfLines={1}>
+              @{profile.handle}
+            </Text>
+            {mainPurchased && <Ionicons name="diamond-outline" size={11} color={accent} />}
+          </TouchableOpacity>
           {ls.online && (
             <>
               <View style={[s.statusDot, { backgroundColor: "#34C759" }]} />
@@ -670,6 +771,13 @@ export default function ContactScreen() {
             </TouchableOpacity>
           </TouchableOpacity>
         </Modal>
+
+        <UsernameOwnershipSheet
+          handle={ownershipHandle}
+          visible={!!ownershipHandle}
+          owner={{ display_name: profile.display_name, avatar_url: profile.avatar_url }}
+          onClose={() => setOwnershipHandle(null)}
+        />
 
         {/* ══════════════════════════════════════════════════════════════ */}
         {/* STATS CARD                                                     */}
@@ -846,13 +954,31 @@ export default function ContactScreen() {
             <Text style={[s.metaBodyText, { color: colors.textMuted }]}>
               {"Also known as  "}
               {aliases.map((a, i) => (
-                <Text key={a} style={{ color: accent, fontFamily: "Inter_500Medium" }}>
+                <Text
+                  key={a}
+                  suppressHighlighting
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setOwnershipHandle(a);
+                  }}
+                  style={{ color: accent, fontFamily: "Inter_600SemiBold" }}
+                >
                   @{a}{i < aliases.length - 1 ? "  " : ""}
                 </Text>
               ))}
             </Text>
           </View>
         )}
+
+        {/* ── Favorite song — only when the profile saved one ──────────── */}
+        {favoriteTrack ? (
+          <FavoriteSongCard
+            track={favoriteTrack}
+            isOwn={isSelf}
+            onEdit={isSelf ? () => router.push("/(tabs)/me" as any) : undefined}
+            onOpenTrack={() => router.push("/app/afumusic" as any)}
+          />
+        ) : null}
 
         {/* ══════════════════════════════════════════════════════════════ */}
         {/* MUTUAL FOLLOWERS — advanced social-proof card                 */}

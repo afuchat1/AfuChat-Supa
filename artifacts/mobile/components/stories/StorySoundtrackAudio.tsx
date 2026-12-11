@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
+import { audioFocus } from "@/lib/audioFocus";
 
 type Props = {
   uri: string | null;
@@ -97,6 +98,7 @@ export default function StorySoundtrackAudio({ uri, startSeconds, endSeconds, ac
       if (!active) {
         audio.pause();
       } else if (webReady) {
+        audioFocus.claim("story-soundtrack");
         void audio.play().catch(() => {});
       }
       return;
@@ -112,7 +114,10 @@ export default function StorySoundtrackAudio({ uri, startSeconds, endSeconds, ac
       interruptionMode: "doNotMix",
       shouldPlayInBackground: false,
     }).then(() => {
-      if (!cancelled && activeRef.current) player.play();
+      if (!cancelled && activeRef.current) {
+        audioFocus.claim("story-soundtrack");
+        player.play();
+      }
     }).catch(() => {});
     return () => {
       cancelled = true;

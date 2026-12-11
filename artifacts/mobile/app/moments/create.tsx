@@ -91,8 +91,7 @@ function CharRing({ count }: { count: number }) {
           strokeDasharray={`${circ}`}
           strokeDashoffset={`${circ * (1 - pct)}`}
           strokeLinecap="round"
-          rotation="-90"
-          origin="14,14"
+          transform="rotate(-90 14 14)"
         />
       </Svg>
       {showLabel && (
@@ -112,7 +111,15 @@ export default function CreatePostScreen() {
   const { user, profile }  = useAuth();
   const { preferredLang }  = useLanguage();
   const insets             = useSafeAreaInsets();
-  const params             = useLocalSearchParams<{ prefill?: string; imageUrl?: string; imageUrls?: string }>();
+  const params             = useLocalSearchParams<{
+    prefill?: string;
+    imageUrl?: string;
+    imageUrls?: string;
+    musicTrackId?: string;
+    musicTitle?: string;
+    musicArtist?: string;
+    musicCover?: string;
+  }>();
   const inputRef           = useRef<TextInputInstance>(null);
   const postBtnScale       = useRef(new Animated.Value(1)).current;
 
@@ -129,6 +136,18 @@ export default function CreatePostScreen() {
     return params.imageUrl ? [params.imageUrl] : [];
   }, [params.imageUrl, params.imageUrls]);
   const [images,           setImages]           = useState<string[]>(initialImages);
+  // A song shared from the music player opens here as a draft post: the track
+  // stays attached until the user publishes or removes it.
+  const [music,            setMusic]            = useState<{ id: string; title: string; artist: string; coverUrl: string | null } | null>(
+    params.musicTrackId
+      ? {
+          id: String(params.musicTrackId),
+          title: String(params.musicTitle ?? "Shared song"),
+          artist: String(params.musicArtist ?? ""),
+          coverUrl: params.musicCover ? String(params.musicCover) : null,
+        }
+      : null,
+  );
   const [audience,         setAudience]         = useState<Audience>("public");
   const [langCode,         setLangCode]         = useState<string | null>(preferredLang);
   const [locationTag,      setLocationTag]      = useState("");
@@ -149,7 +168,7 @@ export default function CreatePostScreen() {
   // ── derived ────────────────────────────────────────────────────────────────
   const charCount      = content.length;
   const isOverLimit    = charCount > MAX_CHARS;
-  const canPost        = (content.trim().length > 0 || images.length > 0) && !isOverLimit;
+  const canPost        = (content.trim().length > 0 || images.length > 0 || !!music) && !isOverLimit;
   const audienceOption = AUDIENCE_OPTIONS.find(a => a.key === audience)!;
   const filteredLangs  = LANG_LIST.filter(l =>
     !langSearch ||
@@ -210,6 +229,7 @@ export default function CreatePostScreen() {
     const _audience    = audience;
     const _langCode    = langCode;
     const _locationTag = locationTag;
+    const _music       = music;
 
     if (router.canGoBack()) router.back(); else router.replace("/(tabs)/discover" as any);
     startPostUpload("post", _content.slice(0, 80));
@@ -230,7 +250,16 @@ export default function CreatePostScreen() {
         updatePostProgress(0.75);
         let body = _content;
         if (_locationTag) body += `\n📍 ${_locationTag}`;
-        const payload: any = { author_id: _userId, content: body, image_url: urls[0] ?? null, visibility: _audience };
+        const payload: any = {
+          author_id: _userId,
+          content: body,
+          image_url: urls[0] ?? _music?.coverUrl ?? null,
+          visibility: _audience,
+        };
+        if (_music) {
+          payload.post_type = "music";
+          payload.music_track_id = _music.id;
+        }
         if (_langCode) payload.language_code = _langCode;
         const { data: post, error: pe } = await supabase.from("posts").insert(payload).select().single();
         if (pe || !post) throw new Error("Could not create post.");
@@ -378,6 +407,52 @@ export default function CreatePostScreen() {
             )}
           </View>
         </View>
+
+        {/* Song draft attached from the music player */}
+        {music && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              marginTop: 12,
+              marginLeft: 16 + AVATAR_SZ + 14,
+              marginRight: 16,
+              padding: 10,
+              borderRadius: 14,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.border,
+              backgroundColor: colors.inputBg,
+            }}
+          >
+            <View
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 10,
+                overflow: "hidden",
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: colors.accent + "22",
+              }}
+            >
+              {music.coverUrl ? (
+                <Image source={{ uri: music.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+              ) : (
+                <Ionicons name="musical-notes" size={18} color={colors.accent} />
+              )}
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ color: colors.text, fontSize: 13.5, fontWeight: "600" }}>{music.title}</Text>
+              <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11.5, marginTop: 2 }}>
+                {music.artist ? `${music.artist} · ` : ""}Song
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => setMusic(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Remove song">
+              <Ionicons name="close-circle" size={20} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Media strip (full-width, below the compose row) */}
         {images.length > 0 && (

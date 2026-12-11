@@ -120,6 +120,31 @@ function publicUrl(cfg: Config, key: string): string {
   return `${cfg.publicBaseUrl}/${key}`;
 }
 
+// Files are served from the CDN on the app's own domain, so an HTML, SVG or
+// script content type would let a user publish a phishing page there.
+const BLOCKED_CONTENT_TYPE = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|application\/(java|ecma)script|text\/javascript|application\/xml|text\/xml)/i;
+
+/** Returns the normalized content type, or null when it must be refused. */
+function safeContentType(value: string): string | null {
+  const type = (value.split(";")[0] ?? "").trim().toLowerCase();
+  if (!type) return "application/octet-stream";
+  if (BLOCKED_CONTENT_TYPE.test(type)) return null;
+  return type;
+}
+
+// Proxied uploads are buffered in memory, so cap them explicitly.
+const MAX_PROXIED_UPLOAD_BYTES = 200 * 1024 * 1024;
+
+/**
+ * A caller may only write inside their own folder. App-generated paths are
+ * always "{userId}/...", so anything else is an attempt to write into another
+ * user's media (for example overwriting their avatar).
+ */
+function ownsPath(userId: string, callerPath: string): boolean {
+  const firstSegment = callerPath.split("/").filter(Boolean)[0];
+  return firstSegment === userId;
+}
+
 // ── Handler ───────────────────────────────────────────────────────────────────
 
 Deno.serve(async (req: Request) => {
@@ -161,7 +186,13 @@ Deno.serve(async (req: Request) => {
 
       const logicalBucket = (body.bucket ?? "uploads").trim();
       const callerPath = (body.path ?? `${userId}/${Date.now()}`).trim();
-      const contentType = (body.contentType ?? "application/octet-stream").trim();
+      const contentType = safeContentType(body.contentType ?? "application/octet-stream");
+      if (!contentType) return json({ error: "Unsupported content type" }, 400);
+
+      if (!ownsPath(userId, callerPath)) {
+        console.warn(`[uploads/sign] Forbidden path: userId=${userId} path=${callerPath}`);
+        return json({ error: "Forbidden" }, 403);
+      }
 
       const key = buildKey(logicalBucket, callerPath);
       const cdnUrl = publicUrl(cfg, key);
@@ -221,7 +252,20 @@ Deno.serve(async (req: Request) => {
           .eq("buyer_id", userId)
           .maybeSingle();
         if (purchaseError) throw purchaseError;
-        if (!purchase) return json({ error: "Purchase required" }, 403);
+        if (!purchase) {
+          // A track saved as a public profile favorite is playable straight from
+          // that profile — the owner bought it and chose to share it there.
+          const { data: favoriteOwner, error: favoriteError } = await admin
+            .from("profiles")
+            .select("id, is_private")
+            .eq("favorite_track_id", trackId)
+            .limit(1)
+            .maybeSingle();
+          if (favoriteError) throw favoriteError;
+          if (!favoriteOwner || favoriteOwner.is_private) {
+            return json({ error: "Purchase required" }, 403);
+          }
+        }
       }
 
       const key = buildKey(logicalBucket, callerPath);
@@ -239,14 +283,28 @@ Deno.serve(async (req: Request) => {
     if (action === "upload" && req.method === "POST") {
       const logicalBucket = (url.searchParams.get("bucket") ?? "uploads").trim();
       const callerPath = (url.searchParams.get("path") ?? `${userId}/${Date.now()}`).trim();
-      const contentType = (req.headers.get("content-type") ?? "application/octet-stream").split(";")[0].trim();
+      const contentType = safeContentType(req.headers.get("content-type") ?? "application/octet-stream");
+      if (!contentType) return json({ error: "Unsupported content type" }, 400);
+
+      if (!ownsPath(userId, callerPath)) {
+        console.warn(`[uploads/upload] Forbidden path: userId=${userId} path=${callerPath}`);
+        return json({ error: "Forbidden" }, 403);
+      }
 
       const key = buildKey(logicalBucket, callerPath);
       const cdnUrl = publicUrl(cfg, key);
 
+      const declaredLength = Number(req.headers.get("content-length") ?? 0);
+      if (declaredLength > MAX_PROXIED_UPLOAD_BYTES) {
+        return json({ error: "File is too large" }, 413);
+      }
+
       const bodyBytes = await req.arrayBuffer();
       if (!bodyBytes.byteLength) {
-    return json({ error: "Empty file body. Nothing to upload." }, 400);
+        return json({ error: "Empty file body. Nothing to upload." }, 400);
+      }
+      if (bodyBytes.byteLength > MAX_PROXIED_UPLOAD_BYTES) {
+        return json({ error: "File is too large" }, 413);
       }
 
       await s3.send(new PutObjectCommand({

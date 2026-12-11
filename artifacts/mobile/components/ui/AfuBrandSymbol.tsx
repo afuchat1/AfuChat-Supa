@@ -45,7 +45,6 @@ export function AfuBrandSymbol({
         visualScale !== 1 && { transform: [{ scale: visualScale }] },
         style,
       ]}
-      accessible
       accessibilityLabel="AfuChat logo"
     >
       <Path d={BRAND_SYMBOL_PATH} fill={color} fillRule="evenodd" />

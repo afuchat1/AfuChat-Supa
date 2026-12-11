@@ -44,7 +44,43 @@ function decodeBase64(value: string): Uint8Array {
   return bytes;
 }
 
+// Read the pixel dimensions from the PNG IHDR / JPEG start-of-frame header so
+// an oversized image is refused before the decoder allocates its bitmap.
+function probeImageSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    if (bytes.length < 24) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint32(16), height: view.getUint32(20) };
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < bytes.length) {
+      if (bytes[offset] !== 0xff) { offset += 1; continue; }
+      const marker = bytes[offset + 1];
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+        offset += 2;
+        continue;
+      }
+      const length = (bytes[offset + 2] << 8) | bytes[offset + 3];
+      if (length < 2) return null;
+      const isStartOfFrame = marker >= 0xc0 && marker <= 0xcf &&
+        marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+      if (isStartOfFrame) {
+        const height = (bytes[offset + 5] << 8) | bytes[offset + 6];
+        const width = (bytes[offset + 7] << 8) | bytes[offset + 8];
+        return { width, height };
+      }
+      offset += 2 + length;
+    }
+  }
+  return null;
+}
+
 function decodePixels(bytes: Uint8Array, mimeType = ""): { data: Uint8Array; width: number; height: number } {
+  const declared = probeImageSize(bytes);
+  if (declared && (!declared.width || !declared.height || declared.width * declared.height > 40_000_000)) {
+    throw new Error("Image dimensions are not supported.");
+  }
   const type = mimeType.toLowerCase();
   if (type.includes("png") || (bytes[0] === 0x89 && bytes[1] === 0x50)) {
     const decoded = PNG.sync.read(Buffer.from(bytes));

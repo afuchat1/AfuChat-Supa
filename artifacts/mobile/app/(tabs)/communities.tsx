@@ -18,11 +18,9 @@ import { supabase } from "@/lib/supabase";
 import { GlassHeader } from "@/components/ui/GlassHeader";
 import { CachedImage } from "@/components/ui/CachedImage";
 import { ListRowSkeleton } from "@/components/ui/Skeleton";
-import { showAlert } from "@/lib/alert";
 import { isOnline } from "@/lib/offlineStore";
 import { safeRouter } from "@/lib/navUtils";
-import * as Haptics from "@/lib/haptics";
-import { queryCacheReadSync, queryCacheFetch, queryCacheWrite, queryCacheInvalidate } from "@/lib/storage/queryCache";
+import { queryCacheReadSync, queryCacheFetch, queryCacheInvalidate } from "@/lib/storage/queryCache";
 import { useThrottledFocusEffect } from "@/lib/hooks/useThrottledFocusEffect";
 import { prefetchAvatars } from "@/lib/storage/imagePrefetcher";
 import Colors from "@/constants/colors";
@@ -80,7 +78,6 @@ export default function CommunitiesScreen() {
     return !hasGroups && !hasChannels;
   });
   const [refreshing, setRefreshing] = useState(false);
-  const [joiningId, setJoiningId] = useState<string | null>(null);
 
   // ── Network fetch (used by initial load + pull-to-refresh) ──────────────────
   const fetchFromNetwork = useCallback(async (force = false) => {
@@ -214,24 +211,14 @@ export default function CommunitiesScreen() {
     await fetchFromNetwork(true);
   }
 
-  async function joinOrOpenGroup(item: Group) {
+  // Public groups open read-only. Joining is an explicit choice made from the
+  // chat's Join bar, so tapping a card never subscribes the user.
+  function openGroup(item: Group) {
     if (!user) return;
-    if (item.am_member) {
-      safeRouter.push({ pathname: "/chat/[id]", params: { id: item.id } });
-      return;
-    }
-    if (!isOnline()) { showAlert("No internet", "An internet connection is required to join."); return; }
-    setJoiningId(item.id);
-    await supabase.from("chat_members").insert({ chat_id: item.id, user_id: user.id, is_admin: false });
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    // Optimistic update + cache write
-    setGroups((prev) => {
-      const updated = prev.map((g) => g.id === item.id ? { ...g, am_member: true, member_count: g.member_count + 1 } : g);
-      queryCacheWrite(GROUPS_KEY, updated);
-      return updated;
-    });
-    setJoiningId(null);
-    safeRouter.push({ pathname: "/chat/[id]", params: { id: item.id } });
+    safeRouter.push({
+      pathname: "/chat/[id]",
+      params: { id: item.id, isGroup: "true", isMember: item.am_member ? "true" : "false" },
+    } as any);
   }
 
   async function subscribeOrOpenChannel(item: Channel) {
@@ -239,6 +226,7 @@ export default function CommunitiesScreen() {
     safeRouter.push({ pathname: "/chat/[id]", params: {
       id: item.id,
       isChannel: "true",
+      isMember: item.am_subscriber ? "true" : "false",
       chatName: item.name,
       chatAvatar: item.avatar_url || "",
       channelHandle: item.handle || "",
@@ -246,12 +234,11 @@ export default function CommunitiesScreen() {
   }
 
   function GroupCard({ item }: { item: Group }) {
-    const isJoining = joiningId === item.id;
     return (
       <View>
         <TouchableOpacity
           style={[ss.card, { backgroundColor: colors.cardSurface, borderColor: colors.border }]}
-          onPress={() => joinOrOpenGroup(item)}
+          onPress={() => openGroup(item)}
           activeOpacity={0.75}
         >
           <View style={ss.cardAvatarWrap}>
@@ -287,17 +274,12 @@ export default function CommunitiesScreen() {
           </View>
           <TouchableOpacity
             style={[ss.joinBtn, item.am_member ? { backgroundColor: colors.inputBg } : { backgroundColor: BRAND }]}
-            onPress={() => joinOrOpenGroup(item)}
-            disabled={isJoining}
+            onPress={() => openGroup(item)}
             activeOpacity={0.8}
           >
-            {isJoining ? (
-              <ActivityIndicator color={item.am_member ? colors.textMuted : "#fff"} size="small" />
-            ) : (
-              <Text style={[ss.joinBtnText, { color: item.am_member ? colors.textMuted : "#fff" }]}>
-                {item.am_member ? "Open" : "Join"}
-              </Text>
-            )}
+            <Text style={[ss.joinBtnText, { color: item.am_member ? colors.textMuted : "#fff" }]}>
+              {item.am_member ? "Open" : "View"}
+            </Text>
           </TouchableOpacity>
         </TouchableOpacity>
       </View>
@@ -305,7 +287,6 @@ export default function CommunitiesScreen() {
   }
 
   function ChannelCard({ item }: { item: Channel }) {
-    const isJoining = joiningId === item.id;
     return (
       <View>
         <TouchableOpacity
@@ -355,16 +336,11 @@ export default function CommunitiesScreen() {
               item.am_subscriber ? { backgroundColor: colors.inputBg } : { backgroundColor: PURPLE },
             ]}
             onPress={() => subscribeOrOpenChannel(item)}
-            disabled={isJoining}
             activeOpacity={0.8}
           >
-            {isJoining ? (
-              <ActivityIndicator color={item.am_subscriber ? colors.textMuted : "#fff"} size="small" />
-            ) : (
-              <Text style={[ss.joinBtnText, { color: item.am_subscriber ? colors.textMuted : "#fff" }]}>
-                {item.am_subscriber ? "Open" : "View"}
-              </Text>
-            )}
+            <Text style={[ss.joinBtnText, { color: item.am_subscriber ? colors.textMuted : "#fff" }]}>
+              {item.am_subscriber ? "Open" : "View"}
+            </Text>
           </TouchableOpacity>
         </TouchableOpacity>
       </View>

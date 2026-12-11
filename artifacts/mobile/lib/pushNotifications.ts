@@ -584,6 +584,10 @@ export async function syncActiveChatNotificationPresence(
   // Presence only suppresses remote pushes, which are unavailable in Expo Go.
   if (!userId || !chatId || isExpoGo()) return;
   try {
+    // A cached user can outlive its session (expired or signed out). The table
+    // is granted to `authenticated` only, so calling it as `anon` is denied.
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
     if (isActive) {
       const now = new Date();
       const { error } = await supabase.from("active_chat_notification_presence").upsert({

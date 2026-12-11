@@ -87,6 +87,7 @@ import {
   type NetworkProfile,
 } from "@/lib/networkQuality";
 import { safePause, safePlay } from "@/lib/safeMedia";
+import { audioFocus } from "@/lib/audioFocus";
 import { ChatBubbleSkeleton, ShortsFeedSkeleton } from "@/components/ui/Skeleton";
 import SignInPromptModal from "@/components/ui/SignInPromptModal";
 import {
@@ -380,8 +381,11 @@ const VideoItem = React.memo(function VideoItem({
   const insets = useSafeAreaInsets();
   const [networkProfile, setNetworkProfile] = useState<NetworkProfile>(() => getNetworkProfile());
   useEffect(() => subscribeToNetworkProfileChanges(setNetworkProfile), []);
+  const [inPip, setInPip] = useState(false);
   const shouldPreload = isNearActive && shouldPreloadAdjacentVideo(networkProfile);
-  const shouldMountVideo = isActive || shouldPreload;
+  // Leaving the feed must release the player, preloader and buffers. PiP is
+  // the only state that keeps playing while the page itself is not focused.
+  const shouldMountVideo = isActive ? (tabFocused || inPip) : (tabFocused && shouldPreload);
   const preloadOnly = !isActive && shouldPreload;
   // On web, create the player with its final stable source. expo-video's web
   // replace() calls HTMLMediaElement.play() without handling the returned
@@ -395,7 +399,6 @@ const VideoItem = React.memo(function VideoItem({
   );
   const videoViewRef = useRef<VideoView>(null);
   const videoEndFiredRef = useRef(false);
-  const [inPip, setInPip] = useState(false);
   // Stable refs — let effects and callbacks always read current values
   // without being listed as deps (avoids stale closures on the hot path).
   const inPipRef = useRef(false);
@@ -479,16 +482,16 @@ const VideoItem = React.memo(function VideoItem({
   // Start pre-caching once the video enters the preload window.
   // Delay by 500 ms so the download does NOT compete with the swipe animation.
   useEffect(() => {
-    if ((!isActive && !shouldPreload) || cacheAttempted.current || !item.video_url) return;
-    cacheAttempted.current = true;
+    if (!tabFocused || (!isActive && !shouldPreload) || cacheAttempted.current || !item.video_url) return;
     cacheDelayRef.current = setTimeout(() => {
+      cacheAttempted.current = true;
       getCachedVideoUri(item.video_url).then((ex) => {
         if (ex) setCachedUri(ex);
         else cacheVideo(item.video_url).then((l) => { if (l) setCachedUri(l); }).catch(() => {});
       }).catch(() => {});
     }, 500);
     return () => { if (cacheDelayRef.current) { clearTimeout(cacheDelayRef.current); cacheDelayRef.current = null; } };
-  }, [isActive, shouldPreload]);
+  }, [isActive, shouldPreload, tabFocused]);
 
   // Cleanup PiP-exit cover timer on unmount
   useEffect(() => {
@@ -525,8 +528,16 @@ const VideoItem = React.memo(function VideoItem({
       // animating back from PiP — otherwise `inPip` flipping to false before
       // `tabFocused` flips to true would show a black frame / restart the video.
       if (inPip || justExitedPipRef.current) return;
+      // Leaving the page cancels playback, buffering and pending timers.
+      safePause(player);
+      setPaused(false);
       setVideoStarted(false);
       videoStartedRef.current = false;
+      setShowBuffering(false);
+      setBuffering(false);
+      bufferingRef.current = false;
+      if (bufferingTimerRef.current) { clearTimeout(bufferingTimerRef.current); bufferingTimerRef.current = null; }
+      if (barHideTimerRef.current) { clearTimeout(barHideTimerRef.current); barHideTimerRef.current = null; }
     } else {
       // App fully regained focus — the PiP-exit bridge is no longer needed.
       justExitedPipRef.current = false;
@@ -607,6 +618,8 @@ const VideoItem = React.memo(function VideoItem({
   // (the play/pause effect already paused the player; without this guard
   // any foreground AppState event would restart audio behind other screens).
   const safelyPlay = () => {
+    // A video taking over audio must silence music/voice notes immediately.
+    if (isActive && tabFocusedRef.current) audioFocus.claim("video-feed");
     safePlay(player);
   };
 
@@ -685,7 +698,7 @@ const VideoItem = React.memo(function VideoItem({
 
   // ── Progress + started + buffering polling (100 ms) ────────────────────
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || !tabFocused) return;
     const timer = setInterval(() => {
       // Wrap the entire body — expo-video property accesses (player.playing,
       // player.status, player.duration, player.currentTime) throw when the
@@ -728,7 +741,7 @@ const VideoItem = React.memo(function VideoItem({
       } catch {}
     }, 100);
     return () => clearInterval(timer);
-  }, [isActive]);
+  }, [isActive, tabFocused]);
 
   function handleTap() {
     _showBar();
@@ -783,8 +796,8 @@ const VideoItem = React.memo(function VideoItem({
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           nativeControls={false}
-          allowsPictureInPicture={isActive}
-          startsPictureInPictureAutomatically={isActive}
+          allowsPictureInPicture={isActive && (tabFocused || inPip)}
+          startsPictureInPictureAutomatically={isActive && tabFocused}
           onPictureInPictureStart={() => {
             justExitedPipRef.current = false;
             setInPip(true);
@@ -902,13 +915,13 @@ const VideoItem = React.memo(function VideoItem({
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => hasMoreLines && setExpanded((e) => !e)}
-                disabled={!hasMoreLines && !expanded}
                 style={vStyles.captionWrap}
               >
                 <RichText
                   style={vStyles.caption}
                   numberOfLines={expanded ? undefined : 1}
                   linkColor="#258FE5"
+                  mentionDisplay="name"
                 >
                   {item.content}
                 </RichText>
@@ -1173,6 +1186,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
   const [tabFocused, setTabFocused] = useState(true);
+  const tabFocusedRef = useRef(tabFocused);
   const [autoScroll, setAutoScroll] = useState(false);
   const autoScrollRef = useRef(false);
   // Offline state — updated reactively by NetInfo
@@ -1183,12 +1197,14 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
   useFocusEffect(
     useCallback(() => {
       setTabFocused(true);
+      tabFocusedRef.current = true;
       activateKeepAwakeAsync?.("video-feed")?.catch(() => {});
       return () => {
         setTabFocused(false);
+        tabFocusedRef.current = false;
         setAutoScroll(false);
         autoScrollRef.current = false;
-      deactivateKeepAwake?.("video-feed")?.catch(() => {});
+        deactivateKeepAwake?.("video-feed")?.catch(() => {});
       };
     }, [])
   );
@@ -1223,6 +1239,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
   useEffect(() => { videoTabRef.current = videoTab; }, [videoTab]);
   useEffect(() => { activeIndexRef.current = activeIndex; }, [activeIndex]);
   useEffect(() => { autoScrollRef.current = autoScroll; }, [autoScroll]);
+  useEffect(() => { tabFocusedRef.current = tabFocused; }, [tabFocused]);
 
   // PiP is always-on — no toggle needed. Auto-starts on home button press.
   useEffect(() => {
@@ -1239,7 +1256,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
     return subscribeToNetworkChanges((offline) => {
       setIsOffline(offline);
       // Came back online while serving cached content → reload live feed
-      if (!offline && isOfflineFeedRef.current) {
+      if (!offline && isOfflineFeedRef.current && tabFocusedRef.current) {
         isOfflineFeedRef.current = false;
         fetchVideos(videoTabRef.current).catch(() => setLoading(false));
       }
@@ -1307,7 +1324,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
             ? (await getPostLikeStates(localUser.id, [id])).get(id)
             : null;
           const localLike = resolvePostLikePresentation(
-            local.liked,
+            false,
             local.like_count,
             localLikeState,
             false,
@@ -1694,6 +1711,8 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
   // Realtime like/reply count updates — only fire DB calls for videos that
   // are actually loaded in this feed (avoids count queries for unrelated posts).
   useEffect(() => {
+    // No background database work while the feed is not on screen.
+    if (!tabFocused) return;
     const channelName = `video-feed-realtime:${id ?? "embed"}`;
     const channelTopic = `realtime:${channelName}`;
 
@@ -1759,7 +1778,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
       .subscribe();
     return () => { void supabase.removeChannel(channel).catch(() => {}); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, tabFocused]);
 
   // ── FlatList config ────────────────────────────────────────────────────────
 
@@ -1767,6 +1786,8 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     const idx = viewableItems[0]?.index;
     if (idx == null) return;
+    // Ignore viewability work while the feed is not the active screen.
+    if (!tabFocusedRef.current) return;
 
     setActiveIndex(idx);
     activeIndexRef.current = idx;

@@ -30,6 +30,7 @@ const _PagerView: any = (() => {
 const AnimatedFlatList: any = Animated.createAnimatedComponent(FlatList);
 import { TabSwipeContext } from "@/context/TabSwipeContext";
 import { OptimizedImage as ExpoImage } from "@/components/ui/OptimizedImage";
+import { MusicShareCard } from "@/components/music/MusicShareCard";
 import { showAlert } from "@/lib/alert";
 import { useSafeAreaInsets, useSafeAreaInsets as useCardInsets } from "react-native-safe-area-context";
 import { router, useNavigation, useFocusEffect } from "expo-router";
@@ -106,6 +107,7 @@ type PostItem = {
   article_title: string | null;
   article_body: string | null;
   video_url: string | null;
+  music_track_id?: string | null;
   duration_seconds: number | null;
   isFollowing: boolean;
   language_code?: string | null;
@@ -681,7 +683,11 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
 
   const showFollowBtn = !isOwnPost && !item.isFollowing;
 
-  const allImages = item.images.length > 0 ? item.images : item.image_url ? [item.image_url] : [];
+  // A music post carries the cover art for previews, but the card below already
+  // shows it — never render it again as a photo.
+  const allImages = item.post_type === "music"
+    ? []
+    : item.images.length > 0 ? item.images : item.image_url ? [item.image_url] : [];
   const effectiveW = colWidth ?? screenW;
   const CONTENT_INDENT = 66;
 
@@ -886,6 +892,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
                     <RichText
                       style={[styles.cardContent, { color: colors.text, fontSize: 15, lineHeight: 23 }]}
                       linkColor={colors.accent}
+                      mentionDisplay="name"
                     >
                       {isTruncated ? shown + "…" : shown}
                     </RichText>
@@ -934,6 +941,14 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
                 </View>
               </View>
             </TouchableOpacity>
+          )}
+
+          {/* ── MUSIC: the shared track, playable right from the feed ── */}
+          {item.post_type === "music" && item.music_track_id && (
+            <MusicShareCard
+              trackId={item.music_track_id}
+              onOpen={() => safeRouter.push({ pathname: "/post/[id]", params: { id: item.id } })}
+            />
           )}
 
           {/* ── Images ── */}
@@ -1326,6 +1341,65 @@ export default function DiscoverScreen() {
   const learnedWeightsRef = useRef<Record<string, number>>({});
   const postsRef = useRef<PostItem[]>([]);
   const postLikeActionVersionsRef = useRef(new Map<string, number>());
+
+  // Cached cards and delta-merged cards keep the like state / counter they were
+  // stored with. Re-read the authoritative counter and the viewer's own
+  // acknowledgments for what is on screen so a stored "0 likes" or an empty
+  // heart can never outlive a refresh.
+  const reconcileEngagement = useCallback(async (ids: string[]) => {
+    const uniqueIds = [...new Set(ids.filter(Boolean))].slice(0, 60);
+    if (uniqueIds.length === 0) return;
+    const startedAt = Date.now();
+    try {
+      const [rowsRes, mineRes] = await Promise.all([
+        supabase.from("posts").select("id, like_count").in("id", uniqueIds),
+        user
+          ? supabase.from("post_acknowledgments").select("post_id").in("post_id", uniqueIds).eq("user_id", user.id)
+          : Promise.resolve({ data: [] as any[], error: null } as any),
+      ]);
+      if (rowsRes.error || !rowsRes.data) return;
+
+      const counts = new Map<string, number>(
+        (rowsRes.data as any[]).map((row) => [row.id, Math.max(0, Number(row.like_count) || 0)]),
+      );
+      const likedSet = new Set<string>(((mineRes?.data as any[]) || []).map((row) => row.post_id));
+      const serverKnown = !!user && !mineRes?.error;
+
+      if (serverKnown && user) {
+        await cacheServerPostLikeStates(
+          user.id,
+          new Map(uniqueIds.map((postId) => [postId, { liked: likedSet.has(postId), likeCount: counts.get(postId) ?? 0 }])),
+          startedAt,
+        );
+      }
+      const localStates = user ? await getPostLikeStates(user.id, uniqueIds) : new Map();
+
+      const applyTo = (items: PostItem[]) => {
+        let changed = false;
+        const next = items.map((item) => {
+          const serverCount = counts.get(item.id);
+          if (serverCount === undefined) return item;
+          const presentation = resolvePostLikePresentation(
+            likedSet.has(item.id),
+            serverCount,
+            localStates.get(item.id),
+            serverKnown,
+            startedAt,
+          );
+          if (presentation.liked === item.liked && presentation.likeCount === item.likeCount) return item;
+          changed = true;
+          return { ...item, liked: presentation.liked, likeCount: presentation.likeCount };
+        });
+        return changed ? next : items;
+      };
+
+      tabPostsCache.current.for_you = applyTo(tabPostsCache.current.for_you);
+      tabPostsCache.current.following = applyTo(tabPostsCache.current.following);
+      setPosts((prev) => applyTo(prev));
+    } catch {
+      // Best-effort reconciliation — a failed refresh must not disturb the feed.
+    }
+  }, [user]);
   const feedTabRef = useRef<"for_you" | "following">("for_you");
   // Cache following IDs for 5 min — eliminates the serial round-trip on every Following tab load.
   const followingIdsCacheRef = useRef<{ ids: string[]; cachedAt: number }>({ ids: [], cachedAt: 0 });
@@ -1769,7 +1843,7 @@ export default function DiscoverScreen() {
         .from("posts")
         .select(`
           id, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
-          post_type, article_title, article_body, video_url,
+          post_type, article_title, article_body, video_url, music_track_id,
           profiles!posts_author_id_fkey(display_name, handle, avatar_url, bio, is_verified, is_organization_verified),
           post_images(image_url, display_order),
           video_assets!posts_video_asset_id_fkey(duration_seconds)
@@ -1898,6 +1972,13 @@ export default function DiscoverScreen() {
           setPosts((prev) => { const ids = new Set(prev.map((p) => p.id)); return [...prev, ...mapped.filter((i) => !ids.has(i.id))]; });
         }
       }
+      // A delta refresh only prepends new posts, so cards already on screen kept
+      // the like state / counter they were stored with. Reconcile them.
+      void reconcileEngagement([
+        ...postsRef.current.map((p) => p.id),
+        ...tabPostsCache.current.for_you.map((p) => p.id),
+        ...tabPostsCache.current.following.map((p) => p.id),
+      ]);
       if (!background) { setLoading(false); setRefreshing(false); setLoadingMore(false); }
       return;
     }
@@ -1926,7 +2007,7 @@ export default function DiscoverScreen() {
 
     const fySelect = `
       id, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
-      post_type, article_title, article_body, video_url,
+      post_type, article_title, article_body, video_url, music_track_id,
       profiles!posts_author_id_fkey(display_name, handle, avatar_url, bio, is_verified, is_organization_verified, country, interests, hide_posts_non_followers),
       post_images(image_url, display_order),
       video_assets!posts_video_asset_id_fkey(duration_seconds)
@@ -2414,6 +2495,14 @@ export default function DiscoverScreen() {
           return [...prev, ...newItems];
         });
       }
+
+      // Cards kept from the cache or merged in as a delta were never re-read, so
+      // their like state and counter can be stale. Reconcile what is on screen.
+      void reconcileEngagement([
+        ...postsRef.current.map((p) => p.id),
+        ...tabPostsCache.current.for_you.map((p) => p.id),
+        ...tabPostsCache.current.following.map((p) => p.id),
+      ]);
     }
     } catch (err) {
       console.error("[Discover] fetchPosts error:", err);
@@ -2424,7 +2513,7 @@ export default function DiscoverScreen() {
         setLoadingMore(false);
       }
     }
-  }, [user, profile]);
+  }, [user, profile, reconcileEngagement]);
 
   const loadPosts = useCallback(
     (tab?: "for_you" | "following", background?: boolean) =>
@@ -2507,7 +2596,7 @@ export default function DiscoverScreen() {
         ),
       ]);
       if (fyLocal.length > 0) {
-        const toItem = (r: any) => ({ ...r, likeCount: r.like_count, replyCount: r.reply_count, is_organization_verified: r.is_org_verified, profile: { display_name: r.author_name ?? "User", handle: r.author_handle ?? "user", avatar_url: r.author_avatar ?? null, bio: null }, article_body: null, duration_seconds: null, isFollowing: false }) as unknown as PostItem;
+        const toItem = (r: any) => ({ ...r, liked: false, likeCount: r.like_count, replyCount: r.reply_count, is_organization_verified: r.is_org_verified, profile: { display_name: r.author_name ?? "User", handle: r.author_handle ?? "user", avatar_url: r.author_avatar ?? null, bio: null }, article_body: null, duration_seconds: null, isFollowing: false }) as unknown as PostItem;
         const items = fyLocal.map(toItem);
         const localLikes = user ? await getPostLikeStates(user.id, items.map((p) => p.id)) : new Map();
         tabPostsCache.current.for_you = applyPostLikeSnapshots(items, localLikes, false);
@@ -2515,7 +2604,7 @@ export default function DiscoverScreen() {
         if (feedTabRef.current === "for_you") { setPosts(tabPostsCache.current.for_you); setLoading(false); }
       }
       if (flLocal.length > 0) {
-        const toItem = (r: any) => ({ ...r, likeCount: r.like_count, replyCount: r.reply_count, is_organization_verified: r.is_org_verified, profile: { display_name: r.author_name ?? "User", handle: r.author_handle ?? "user", avatar_url: r.author_avatar ?? null, bio: null }, article_body: null, duration_seconds: null, isFollowing: true }) as unknown as PostItem;
+        const toItem = (r: any) => ({ ...r, liked: false, likeCount: r.like_count, replyCount: r.reply_count, is_organization_verified: r.is_org_verified, profile: { display_name: r.author_name ?? "User", handle: r.author_handle ?? "user", avatar_url: r.author_avatar ?? null, bio: null }, article_body: null, duration_seconds: null, isFollowing: true }) as unknown as PostItem;
         const items = flLocal.map(toItem);
         const localLikes = user ? await getPostLikeStates(user.id, items.map((p) => p.id)) : new Map();
         tabPostsCache.current.following = applyPostLikeSnapshots(items, localLikes, false);
@@ -2528,7 +2617,7 @@ export default function DiscoverScreen() {
         flLocal.length > 0 ? Promise.resolve(null) : getCachedFeedTab("following"),
       ]);
       if (fyCache?.posts?.length) {
-        const items = fyCache.posts as PostItem[];
+        const items = (fyCache.posts as PostItem[]).map((post) => ({ ...post, liked: false }));
         const localLikes = user ? await getPostLikeStates(user.id, items.map((post) => post.id)) : new Map();
         const p = applyPostLikeSnapshots(items, localLikes, false);
         tabPostsCache.current.for_you = p;
@@ -2539,12 +2628,18 @@ export default function DiscoverScreen() {
         }
       }
       if (flCache?.posts?.length) {
-        const items = flCache.posts as PostItem[];
+        const items = (flCache.posts as PostItem[]).map((post) => ({ ...post, liked: false }));
         const localLikes = user ? await getPostLikeStates(user.id, items.map((post) => post.id)) : new Map();
         tabPostsCache.current.following = applyPostLikeSnapshots(items, localLikes, false);
         tabCacheTimestamp.current.following = flCache.cachedAt;
       }
       initialHydrationDoneRef.current = true;
+      // Stored cards carry the like state / counter from whenever they were
+      // cached; reconcile them before the network refresh lands.
+      void reconcileEngagement([
+        ...tabPostsCache.current.for_you.map((p) => p.id),
+        ...tabPostsCache.current.following.map((p) => p.id),
+      ]);
       const activeTab = feedTabRef.current;
       const hasActiveCache = tabPostsCache.current[activeTab].length > 0;
       if (isOnline()) {
@@ -2657,7 +2752,7 @@ export default function DiscoverScreen() {
       const activeTab = feedTabRef.current;
       const fySelect = `
         id, author_id, content, image_url, created_at, view_count, like_count, visibility,
-        post_type, article_title, article_body, video_url,
+        post_type, article_title, article_body, video_url, music_track_id,
         profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified),
         post_images(image_url, display_order),
         video_assets!posts_video_asset_id_fkey(duration_seconds)
@@ -3141,7 +3236,7 @@ export default function DiscoverScreen() {
           onPageScroll={handleDiscoverPageScroll}
           onPageSelected={handleDiscoverPageSelected}
           overdrag={false}
-            scrollEnabled
+          scrollEnabled={false}
         >
           {/* Page 0: For You */}
           <View key="for_you" style={{ flex: 1 }}>

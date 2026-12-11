@@ -4,6 +4,7 @@ import { isExpoGo } from "@/lib/expoEnvironment";
 import { notifyCallRecipient } from "@/lib/pushNotifications";
 import { setNativeSpeakerphone } from "@/lib/nativeShareShortcuts";
 import { getCallIceServers, type CallIceServer } from "@/lib/callIceServers";
+import { audioFocus } from "@/lib/audioFocus";
 
 export type CallStatus =
   | "idle"
@@ -492,6 +493,8 @@ export async function startCall(params: {
   const bridge = detectRtc() as RtcBridge;
   let callId: string | null = null;
   try {
+    // The microphone takes over immediately — silence any music/playback.
+    audioFocus.claimRecording();
     localStream = await bridge.mediaDevices.getUserMedia({ audio: true, video: false });
     setNativeSpeakerphone(false);
     const { data: call, error: insertError } = await supabase
@@ -598,6 +601,8 @@ export async function acceptCall(notice: IncomingCallNotice, params: {
       isCaller: false,
     };
     const iceServers = getCallIceServers();
+    // The microphone takes over immediately — silence any music/playback.
+    audioFocus.claimRecording();
     localStream = await bridge.mediaDevices.getUserMedia({ audio: true, video: false });
     setNativeSpeakerphone(false);
     configurePeer(notice.callId, false, iceServers);

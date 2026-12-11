@@ -14,6 +14,7 @@ import {
 import Image from "@/components/ui/OptimizedImage";
 import { Ionicons } from "@expo/vector-icons";
 import { VideoView, useVideoPlayer } from "expo-video";
+import { audioFocus } from "@/lib/audioFocus";
 const _VT = (() => { try { return require("expo-video-thumbnails"); } catch { return null; } })();
 
 const { width: SW } = Dimensions.get("window");
@@ -110,6 +111,7 @@ export default function VideoTrimmerModal({
     });
     const playingSubscription = player.addListener("playingChange", ({ isPlaying: nextPlaying }) => {
       setIsPlaying(nextPlaying);
+      if (nextPlaying) audioFocus.claim("video-trimmer");
     });
     if (player.status === "readyToPlay") markLoaded();
 

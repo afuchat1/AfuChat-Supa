@@ -31,6 +31,7 @@ import Image from "@/components/ui/OptimizedImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { sharePost } from "@/lib/share";
+import { MusicShareCard } from "@/components/music/MusicShareCard";
 import { Ionicons } from "@expo/vector-icons";
 import { openExternalLink } from "@/lib/openExternalLink";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
@@ -253,6 +254,7 @@ type Post = {
   view_count: number;
   like_count: number;
   post_type: string;
+  music_track_id?: string | null;
   is_verified: boolean;
   is_organization_verified: boolean;
   profile: { display_name: string; handle: string; avatar_url: string | null };
@@ -367,7 +369,7 @@ export default function PostDetailScreen() {
             return;
           }
           const localLike = resolvePostLikePresentation(
-            cachedPost.liked,
+            false,
             cachedPost.like_count,
             localLikeState,
             false,
@@ -425,7 +427,7 @@ export default function PostDetailScreen() {
           const result = await supabase
             .from("posts")
             .select(`
-              id, author_id, content, image_url, created_at, view_count, like_count, post_type,
+              id, author_id, content, image_url, created_at, view_count, like_count, post_type, music_track_id,
               profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified),
               post_images(image_url, display_order)
             `)
@@ -459,6 +461,7 @@ export default function PostDetailScreen() {
             view_count: (data as any).view_count ?? 0,
             like_count: data.like_count ?? 0,
             post_type: data.post_type ?? "text",
+            music_track_id: (data as any).music_track_id ?? null,
             is_verified: prof.is_verified ?? false,
             is_organization_verified: prof.is_organization_verified ?? false,
             profile: {
@@ -871,7 +874,9 @@ export default function PostDetailScreen() {
   }
 
   // ── Derived ───────────────────────────────────────────────────────────────────
-  const allImages = post ? (post.images.length > 0 ? post.images : post.image_url ? [post.image_url] : []) : [];
+  const allImages = post && post.post_type !== "music"
+    ? (post.images.length > 0 ? post.images : post.image_url ? [post.image_url] : [])
+    : [];
   const previewUrl = post && allImages.length === 0 ? extractFirstUrl(post.content ?? "") : null;
   const imgWidth = screenW - 32;
   const canSend = !sending && (text.trim().length > 0 || (recordState === "recorded" && !!recordedUri) || !!attachedImage);
@@ -930,9 +935,16 @@ export default function PostDetailScreen() {
       {/* Content */}
       {(post.content || "").trim().length > 0 && (
         <View style={st.contentWrap}>
-          <RichText style={[st.content, { color: colors.text }]} linkColor={accent}>
+          <RichText style={[st.content, { color: colors.text }]} linkColor={accent} mentionDisplay="name">
             {post.content}
           </RichText>
+        </View>
+      )}
+
+      {/* Shared song */}
+      {post.post_type === "music" && post.music_track_id && (
+        <View style={{ paddingHorizontal: 16 }}>
+          <MusicShareCard trackId={post.music_track_id} />
         </View>
       )}
 
