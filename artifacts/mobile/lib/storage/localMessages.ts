@@ -125,7 +125,7 @@ function mergeLocalMessage(previous: LocalMessage | undefined, next: LocalMessag
 }
 
 const WARM_MESSAGE_LIMIT = 200;
-const WARM_CONVERSATION_LIMIT = 8;
+const WARM_CONVERSATION_LIMIT = 12;
 const warmMessages = new Map<string, LocalMessage[]>();
 const warmMessageReads = new Set<string>();
 
@@ -168,6 +168,39 @@ function forgetWarmMessage(conversationId: string, messageId: string): void {
 export function getWarmLocalMessages(conversationId: string, limit = WARM_MESSAGE_LIMIT): LocalMessage[] | null {
   if (!warmMessageReads.has(conversationId)) return null;
   return (warmMessages.get(conversationId) ?? []).slice(-limit);
+}
+
+// Recent chats are warmed ahead of the first open so their messages come from
+// memory instead of a disk read, which removes the loading state entirely.
+const PREWARM_CONVERSATION_LIMIT = 8;
+const prewarmedConversations = new Set<string>();
+let prewarmQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Warm the in-memory message cache for recently active conversations.
+ * Fire-and-forget; reads run one at a time so they never compete with the
+ * chat that is actually being opened.
+ */
+export function prewarmRecentChatMessages(conversationIds: string[], limit = 30): void {
+  const ids = conversationIds
+    .filter((conversationId) =>
+      !!conversationId &&
+      !prewarmedConversations.has(conversationId) &&
+      !warmMessageReads.has(conversationId)
+    )
+    .slice(0, PREWARM_CONVERSATION_LIMIT);
+  if (ids.length === 0) return;
+  ids.forEach((conversationId) => prewarmedConversations.add(conversationId));
+  // Callers pass newest-first. Warm oldest-first so the newest conversations
+  // are inserted last and survive the cache's least-recently-used eviction.
+  const ordered = [...ids].reverse();
+  prewarmQueue = prewarmQueue
+    .then(async () => {
+      for (const conversationId of ordered) {
+        await getLocalMessages(conversationId, limit).catch(() => []);
+      }
+    })
+    .catch(() => {});
 }
 
 async function readWebMessages(conversationId: string): Promise<LocalMessage[]> {
