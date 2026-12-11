@@ -23,6 +23,7 @@ import {
   View,
   type FlatListInstance,
 } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { TextInput } from "@/components/ui/AfuTextInput";
 import type { TextInputInstance } from "react-native";
 import Image from "@/components/ui/OptimizedImage";
@@ -754,14 +755,14 @@ function formatDateHeader(iso: string | null | undefined): string {
 
 
 function BubbleTail({ isMe, color }: { isMe: boolean; color: string }) {
+  // Drawn as an SVG path: the repo's borderless-styles Babel transform strips
+  // CSS border triangles, so the point is a filled path instead.
   return (
-    <View
-      style={[
-        st.tailBase,
-        isMe ? st.tailMe : st.tailOther,
-        { borderTopColor: color, pointerEvents: "none" },
-      ]}
-    />
+    <View style={[st.tailBase, isMe ? st.tailMe : st.tailOther]} pointerEvents="none">
+      <Svg width={9} height={14} viewBox="0 0 9 14">
+        <Path d={isMe ? "M0 0 L9 7 L0 14 Z" : "M9 0 L0 7 L9 14 Z"} fill={color} />
+      </Svg>
+    </View>
   );
 }
 
@@ -1530,12 +1531,14 @@ function MediaUploadIndicator({ kind, isMe }: { kind: "image" | "video"; isMe: b
   );
 }
 
-function MessageBubble({ msg, isMe, isChannel, showTail, showName, avatarSlot, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled }: {
+function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, avatarSlot, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled }: {
   msg: Message;
   isMe: boolean;
   isChannel?: boolean;
   showTail: boolean;
   showName: boolean;
+  /** Renders the sender avatar in the slot — only the last message of a run. */
+  showAvatar?: boolean;
   /** Group chats keep a column beside incoming bubbles for the sender avatar. */
   avatarSlot?: boolean;
   onLongPress: (msg: Message) => void;
@@ -1887,7 +1890,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, avatarSlot, o
       <Animated.View style={[{ flex: 1, flexDirection: "row", justifyContent: isMe ? "flex-end" : "flex-start", minWidth: 0 }, { transform: [{ translateX: swipeX }] }]}>
       {avatarSlot && (
         <View style={st.msgAvatarColumn}>
-          {showTail && !flatSurface && (
+          {showAvatar && !flatSurface && (
             onSenderPress ? (
               <TouchableOpacity onPress={() => onSenderPress(msg.sender_id)} activeOpacity={0.7} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
                 <Avatar uri={msg.sender?.avatar_url} name={senderName} size={28} userId={msg.sender_id} />
@@ -8846,32 +8849,18 @@ STRICT RULES:
     } catch {}
   }, [searchActive, searchCursor, searchMatchIndices]);
 
-  function shouldShowTail(index: number): boolean {
-    const current = listData[index];
+  // The FlatList is inverted: index 0 = bottom (most recent). A run of
+  // consecutive messages from the same sender ends at its newest message,
+  // i.e. when the message rendered BELOW (index - 1) belongs to someone else.
+  // Only that last message carries the sender avatar and name; every bubble
+  // keeps its tail.
+  function isSenderRunEnd(index: number): boolean {
     if (!chatPrefs.message_grouping) return true;
-    // Replied messages always show a tail regardless of group position
-    if (current?.reply_to_message_id) return true;
-    // The FlatList is inverted: index 0 = bottom (most recent).
-    // We want the tail on the BOTTOM message of each consecutive group —
-    // i.e. when the message rendered BELOW (index - 1, more recent) belongs
-    // to a different sender, or when this is already the bottom-most message.
     if (index === 0) return true;
+    const current = listData[index];
     const below = listData[index - 1]; // newer, rendered below this one
     if (!current || !below) return true;
     return current.sender_id !== below.sender_id;
-  }
-
-  function shouldShowName(index: number): boolean {
-    if (!chatInfo?.is_group && !chatInfo?.is_channel) return false;
-    if (!chatPrefs.message_grouping) return true;
-    // Show sender name on the TOP message of each group (oldest in sequence).
-    // In the inverted list that's when the message ABOVE (index + 1, older)
-    // belongs to a different sender.
-    if (index >= listData.length - 1) return true;
-    const current = listData[index];
-    const above = listData[index + 1]; // older, rendered above this one
-    if (!current || !above) return true;
-    return current.sender_id !== above.sender_id;
   }
 
   function shouldShowDate(index: number): boolean {
@@ -9087,12 +9076,8 @@ STRICT RULES:
       ? "My Notes"
       : (phonebookName || chatInfo?.other_name || "Chat");
   const headerAvatar = chatInfo?.is_group || chatInfo?.is_channel ? chatInfo?.avatar_url : isSelfChat ? null : chatInfo?.other_avatar;
-  // Name the person this direct chat is with (draft chats included, since the
-  // participant comes from the navigation params before any message exists).
-  const directPeerName = !chatInfo?.is_group && !chatInfo?.is_channel && !isSelfChat && !isNotificationsChat
-    ? (chatInfo?.other_name || chatInfo?.name || "").trim()
-    : "";
-  const composerPlaceholder = directPeerName ? `Message ${directPeerName}` : "Message";
+  // The composer placeholder stays a plain "Message" in every chat type.
+  const composerPlaceholder = "Message";
   const isChannelOwner =
     !!chatInfo?.is_channel &&
     !!user?.id &&
@@ -9217,8 +9202,9 @@ STRICT RULES:
             msg={item}
             isMe={isMe}
             isChannel={!!chatInfo?.is_channel}
-            showTail={shouldShowTail(index)}
-            showName={shouldShowName(index) && !chatInfo?.is_channel}
+            showTail
+            showAvatar={isSenderRunEnd(index)}
+            showName={!!chatInfo?.is_group && !chatInfo?.is_channel && isSenderRunEnd(index)}
             avatarSlot={!isMe && !!chatInfo?.is_group && !chatInfo?.is_channel}
             onLongPress={(m) => {
               if (chatPrefs.send_haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -12099,19 +12085,17 @@ const st = StyleSheet.create({
   bubbleContainerMe: { alignItems: "flex-end" },
   bubbleContainerOther: { alignItems: "flex-start" },
 
-  // A slim triangle keeps the tail visible without the old rotated-square
-  // diamond/spark shape.
+  // Tail sits on the bubble's flattened bottom corner and points at the
+  // sender avatar (incoming) or at the screen edge (own messages).
   tailBase: {
     position: "absolute",
-    width: 0,
-    height: 0,
+    width: 9,
+    height: 14,
     bottom: 0,
     zIndex: 0,
-    borderStyle: "solid",
-    borderTopWidth: 10,
   },
-  tailMe: { right: -9, borderLeftWidth: 10, borderLeftColor: "transparent" },
-  tailOther: { left: -9, borderRightWidth: 10, borderRightColor: "transparent" },
+  tailMe: { right: -8 },
+  tailOther: { left: -8 },
 
   bubble: {
     paddingHorizontal: 8,
