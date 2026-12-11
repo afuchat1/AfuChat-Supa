@@ -22,6 +22,8 @@ const corsHeaders = {
 const LEGACY_DAILY_LIMIT = 60;
 /** Anonymous requests are also capped in size so one call stays cheap. */
 const LEGACY_MAX_MESSAGES = 12;
+/** ...and in total prompt size, since the whole array is sent to the provider. */
+const LEGACY_MAX_PROMPT_CHARS = 12000;
 const LEGACY_MAX_TOKENS = 300;
 
 const LEGACY_LIMIT_REPLY =
@@ -42,9 +44,12 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 function clientAddress(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for") ?? "";
-  const first = forwarded.split(",")[0].trim();
-  return first || request.headers.get("cf-connecting-ip") || "unknown";
+  // Cloudflare's header is authoritative; otherwise take the last proxy-appended
+  // hop so a caller cannot rotate a spoofed first entry to reset its quota.
+  const cf = (request.headers.get("cf-connecting-ip") ?? "").trim();
+  if (cf) return cf;
+  const forwarded = (request.headers.get("x-forwarded-for") ?? "").split(",").map((part) => part.trim());
+  return forwarded.filter(Boolean).pop() || "unknown";
 }
 
 async function chatWithEngagera(messages: unknown[], maxTokens: number, apiKey: string): Promise<string> {
@@ -133,6 +138,17 @@ Deno.serve(async (request) => {
   const messageLimit = isLegacy ? LEGACY_MAX_MESSAGES : 40;
   if (messages.length > messageLimit) {
     return json({ error: "Too many messages" }, 400);
+  }
+  // `max_tokens` only caps the reply, so legacy input is bounded separately.
+  if (isLegacy) {
+    const promptChars = messages.reduce((total: number, message: any) => {
+      const content = message?.content;
+      if (typeof content === "string") return total + content.length;
+      return total + (content ? JSON.stringify(content).length : 0);
+    }, 0);
+    if (promptChars > LEGACY_MAX_PROMPT_CHARS) {
+      return json({ error: "Prompt is too long" }, 400);
+    }
   }
 
   const apiKey = Deno.env.get("ENGAGERA_API_KEY");

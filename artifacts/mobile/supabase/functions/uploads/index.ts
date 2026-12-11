@@ -157,6 +157,13 @@ function ownsPath(userId: string, callerPath: string): boolean {
 const LEGACY_DAILY_LIMIT = 40;
 /** Legacy uploads also draw from a daily byte budget so storage stays bounded. */
 const LEGACY_DAILY_BYTE_LIMIT = 500 * 1024 * 1024; // 500 MB
+/**
+ * A presigned PUT cannot be measured after the fact and installed builds never
+ * declare a file size, so every legacy sign request reserves a fixed slice of
+ * the daily byte budget. That keeps presigned uploads accounted for instead of
+ * recording zero bytes.
+ */
+const LEGACY_SIGN_BYTE_RESERVATION = 50 * 1024 * 1024; // 50 MB
 /** Legacy files live under their own prefix, never inside a real user's folder. */
 const LEGACY_PREFIX = "legacy";
 /** Logical bucket names are flat keys; anything else is not a real bucket. */
@@ -307,7 +314,7 @@ Deno.serve(async (req: Request) => {
       }
 
       if (legacyHash) {
-        const denied = await legacyQuotaResponse(cfg, legacyHash, 0);
+        const denied = await legacyQuotaResponse(cfg, legacyHash, LEGACY_SIGN_BYTE_RESERVATION);
         if (denied) return denied;
       }
 
@@ -422,17 +429,19 @@ Deno.serve(async (req: Request) => {
         return json({ error: "File is too large" }, 413);
       }
 
-      if (legacyHash) {
-        const denied = await legacyQuotaResponse(cfg, legacyHash, declaredLength);
-        if (denied) return denied;
-      }
-
       const bodyBytes = await req.arrayBuffer();
       if (!bodyBytes.byteLength) {
         return json({ error: "Empty file body. Nothing to upload." }, 400);
       }
       if (bodyBytes.byteLength > MAX_PROXIED_UPLOAD_BYTES) {
         return json({ error: "File is too large" }, 413);
+      }
+
+      // Charge the bytes actually received: a chunked request has no
+      // Content-Length, so the declared value cannot be trusted.
+      if (legacyHash) {
+        const denied = await legacyQuotaResponse(cfg, legacyHash, bodyBytes.byteLength);
+        if (denied) return denied;
       }
 
       await s3.send(new PutObjectCommand({
