@@ -119,6 +119,7 @@ import { LinkPreview } from "@/components/ui/LinkPreview";
 import { getPhonebookName } from "@/lib/storage/localContacts";
 import { clearUnread, getLocalConversation } from "@/lib/storage/localConversations";
 import { getPreloadedConversations } from "@/lib/conversationsPreload";
+import { isShortNumber, resolveChatId } from "@/lib/shortLinks";
 import { getLocalAttachmentUri, getCachedChatAttachmentUri, ensureChatAttachmentDownloaded, autoDownloadChatAttachments, openChatFile, saveChatAttachmentToDevice, downloadChatAttachmentInBrowser, saveAttachmentToGallery } from "@/lib/storage/chatAttachmentCache";
 import { formatBytes, uploadChatMedia } from "@/lib/mediaUpload";
 import {
@@ -2496,6 +2497,37 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, onLongPress, 
  */
 export default function ChatScreenRoute() {
   const { user, loading } = useAuth();
+  const { id: routeId } = useLocalSearchParams<{ id: string }>();
+  const { colors } = useTheme();
+  // A short conversation link (/chat/912) resolves to the chat's UUID before
+  // the screen mounts, so no query ever runs with the raw number. UUID and
+  // draft ids from older builds pass straight through.
+  const [chatId, setChatId] = useState<string>(routeId);
+  const redirectingRef = useRef(false);
+  useEffect(() => {
+    if (!routeId || !isShortNumber(routeId)) {
+      setChatId(routeId);
+      return;
+    }
+    let active = true;
+    resolveChatId(routeId)
+      .then((uuid) => {
+        if (!active) return;
+        if (uuid) setChatId(uuid);
+        else if (!redirectingRef.current) {
+          redirectingRef.current = true;
+          router.replace("/(tabs)/chats" as any);
+        }
+      })
+      .catch(() => {
+        if (!active || redirectingRef.current) return;
+        redirectingRef.current = true;
+        router.replace("/(tabs)/chats" as any);
+      });
+    return () => {
+      active = false;
+    };
+  }, [routeId]);
 
   // Don't block on loading — if there's no user yet but loading is still in
   // progress, render the screen optimistically. The inner ChatScreen will
@@ -2510,9 +2542,18 @@ export default function ChatScreenRoute() {
     return <Redirect href="/(auth)/login" />;
   }
 
+  // Still resolving a short link: never mount the chat shell against a number.
+  if (isShortNumber(routeId) && chatId === routeId) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
+        <ActivityIndicator size="large" color={colors.accent} />
+      </View>
+    );
+  }
+
   return (
     <ChatLockGate>
-      <ChatScreen />
+      <ChatScreen chatId={chatId} />
     </ChatLockGate>
   );
 }
@@ -2580,14 +2621,13 @@ function ChatLockGate({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ChatScreen() {
+function ChatScreen({ chatId }: { chatId: string }) {
 
   const isScreenFocused = useIsFocused();
   const isScreenFocusedRef = useRef(isScreenFocused);
   isScreenFocusedRef.current = isScreenFocused;
 
   const {
-    id,
     contactId,
     contactName,
     contactAvatar,
@@ -2643,6 +2683,9 @@ function ChatScreen() {
     messageId?: string;
     draftMusic?: string;
   }>();
+  // The route wrapper resolves a short conversation link (/chat/912) to the
+  // chat's UUID before this screen mounts, so every query uses the real id.
+  const id = chatId;
   // Opening a conversation from a profile, contact list or search opens a
   // local draft. The direct chat (and its chat_members rows) is only created
   // by getOrCreateChatId() once the user actually sends something, so viewing

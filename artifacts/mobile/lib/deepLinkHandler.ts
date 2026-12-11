@@ -6,7 +6,7 @@
  * Supported URL formats:
  *   afuchat://settings              -> open Settings screen
  *   afuchat://wallet                -> open the AfuPay wallet screen
- *   afuchat://chat/:id              -> open a specific chat
+ *   afuchat://chat/:id              -> open a specific chat (UUID, encoded id or short number)
  *   afuchat://profile               -> open My Profile tab
  *   afuchat://discover              -> open Discover tab
  *   afuchat://chats                 -> open Chats tab
@@ -21,7 +21,7 @@
  *   https://afuchat.com/company/:slug -> company page
  *   https://afuchat.com/freelance/:id -> freelance listing
  *   https://afuchat.com/shop/:userId  -> user shop
- *   https://afuchat.com/stories/:userId -> story viewer
+ *   https://afuchat.com/stories/:id  -> story viewer (short number, UUID or encoded owner id)
  *   https://afuchat.com/red-envelope/:id -> red envelope
  *   https://afuchat.com/id/:afuId   -> profile by AfuID
  *   https://afuchat.com/@handle     -> user profile (with @ prefix)
@@ -227,7 +227,9 @@ export async function handleIncomingUrl(
     // 2. /chat/:id -- open a specific conversation
     if (segments.length === 2 && segments[0] === "chat") {
       const chatId = decodePathSegment(segments[1]);
-      if (isChatId(chatId)) {
+      // Short conversation links (/chat/912) are resolved by the chat screen.
+      // UUID and encoded ids from older builds take the same route below.
+      if (/^\d+$/.test(chatId) || isChatId(chatId)) {
         return { type: "navigate", path: "/chat/[id]", params: { id: chatId } };
       }
     }
@@ -347,9 +349,14 @@ export async function handleIncomingUrl(
       return { type: "navigate", path: "/app/afumarket", params: { section: "storefront", userId: segments[1] } };
     }
 
-    // 2j. /stories/:userId -- story viewer
+    // 2j. /stories/:id -- story viewer. A short story number (/stories/412) is
+    // resolved by the story link route; UUID and base62 owner links from older
+    // builds keep opening that user's stories directly.
     if (segments.length === 2 && segments[0] === "stories") {
       const code = segments[1];
+      if (/^\d+$/.test(code)) {
+        return { type: "navigate", path: "/stories/[id]", params: { id: code } };
+      }
       let userId: string | null = null;
       if (isUUID(code)) {
         userId = code;

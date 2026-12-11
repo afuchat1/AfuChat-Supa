@@ -124,6 +124,7 @@ export const APP_ROUTE_PATHS = [
   "/shop/product/[id]",
   "/shorts",
   "/status",
+  "/stories/[id]",
   "/stories/camera",
   "/stories/create",
   "/stories/view",

@@ -112,6 +112,16 @@ const NAV_TESTS: NavTest[] = [
     expectedType: "navigate", expectedPath: "/chat/[id]",
     description: "Chat by UUID",
   },
+  {
+    url: "afuchat://chat/912",
+    expectedType: "navigate", expectedPath: "/chat/[id]",
+    description: "Chat by short number",
+  },
+  {
+    url: "https://afuchat.com/stories/412",
+    expectedType: "navigate", expectedPath: "/stories/[id]",
+    description: "Story by short number",
+  },
   // ── Group join ───────────────────────────────────────────────────────────
   {
     url: "afuchat://join/00000000-0000-0000-0000-000000000002",

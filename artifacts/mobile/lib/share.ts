@@ -2,6 +2,7 @@ import { Share, Platform } from "react-native";
 import { showAlert } from "./alert";
 import { encodeId } from "./shortId";
 import { postPath } from "./postSlug";
+import { storyPath } from "./shortLinks";
 
 const APP_BASE_URL = "https://afuchat.com";
 const WATERMARK = "AfuChat · Connect Everyone, Everywhere";
@@ -121,8 +122,14 @@ export async function shareArticle(params: {
 export async function shareStory(params: {
   userName: string;
   userId: string;
+  publicNumber?: number | null;
 }) {
-  const url = `${APP_BASE_URL}/stories/${encodeId(params.userId)}`;
+  // Short story number when the caller has one; older callers keep the encoded
+  // owner link, which the viewer still opens.
+  const url = `${APP_BASE_URL}${storyPath({
+    user_id: params.userId,
+    public_number: params.publicNumber,
+  })}`;
   const message = `Watch ${params.userName}'s story on AfuChat\n\n${WATERMARK}\n${url}`;
 
   try {
