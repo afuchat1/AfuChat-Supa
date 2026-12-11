@@ -12,6 +12,7 @@ const WEB_KEY_PREFIX = "afuchat:post-like-state:v1:";
 const webWriteQueues = new Map<string, Promise<void>>();
 const nativeWriteQueues = new Map<string, Promise<unknown>>();
 let connectivityUnsubscribe: (() => void) | null = null;
+let authSubscription: { unsubscribe: () => void } | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryCount = 0;
 let syncing = false;
@@ -325,7 +326,20 @@ export async function syncPendingPostLikes(userId?: string): Promise<void> {
   try {
     const session = await getLiveSupabaseSession();
     const authenticatedUserId = session?.user?.id;
-    if (!authenticatedUserId || (userId && userId !== authenticatedUserId)) return;
+    if (!authenticatedUserId || (userId && userId !== authenticatedUserId)) {
+      // No usable session yet (cold start, token still refreshing). The intent
+      // is durable, so keep retrying instead of dropping it — otherwise a like
+      // lives only in local state and disappears on the next wipe.
+      const ownerId = authenticatedUserId ?? userId;
+      const hasPending = ownerId
+        ? [...(await getPostLikeStates(ownerId)).values()].some((state) => state.pending)
+        : false;
+      if (hasPending) {
+        retryCount += 1;
+        scheduleRetry();
+      }
+      return;
+    }
 
     const pending = [...(await getPostLikeStates(authenticatedUserId)).entries()]
       .filter(([, state]) => state.pending)
@@ -406,12 +420,25 @@ export function startPostLikeSync(): void {
   connectivityUnsubscribe = onConnectivityChange((online) => {
     if (online) void syncPendingPostLikes();
   });
+  // A like cast while the session was missing/refreshing stays pending locally.
+  // Flush it as soon as a session exists again instead of waiting for a restart.
+  if (!authSubscription) {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") {
+        // Defer: supabase-js forbids awaiting auth calls inside this callback.
+        setTimeout(() => { void syncPendingPostLikes(); }, 0);
+      }
+    });
+    authSubscription = data?.subscription ?? null;
+  }
   if (isOnline()) void syncPendingPostLikes();
 }
 
 export function stopPostLikeSync(): void {
   connectivityUnsubscribe?.();
   connectivityUnsubscribe = null;
+  authSubscription?.unsubscribe();
+  authSubscription = null;
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   retryCount = 0;

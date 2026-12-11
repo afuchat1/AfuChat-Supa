@@ -369,7 +369,7 @@ export default function PostDetailScreen() {
             return;
           }
           const localLike = resolvePostLikePresentation(
-            cachedPost.liked,
+            false,
             cachedPost.like_count,
             localLikeState,
             false,

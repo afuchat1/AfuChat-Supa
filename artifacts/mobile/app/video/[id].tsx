@@ -1324,7 +1324,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
             ? (await getPostLikeStates(localUser.id, [id])).get(id)
             : null;
           const localLike = resolvePostLikePresentation(
-            local.liked,
+            false,
             local.like_count,
             localLikeState,
             false,
