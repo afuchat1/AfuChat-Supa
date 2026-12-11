@@ -3719,7 +3719,14 @@ function ChatScreen() {
   const loadMessages = useCallback(async (loadToken = chatLoadGenerationRef.current) => {
     const isCurrentLoad = () => chatLoadGenerationRef.current === loadToken;
     const chatId = isDraft ? realChatId : id;
-    if (!chatId || !user) return;
+    if (!chatId) {
+      // A draft conversation has no row yet (read-only preview before the first
+      // message). There is nothing to load, so resolve the screen instead of
+      // leaving it on the loading skeleton forever.
+      if (isCurrentLoad()) setLoading(false);
+      return;
+    }
+    if (!user) return;
     if (isNotificationsChat || isAfuAiDirectChat) {
       // Do this before reading the cache or waiting for the network so a
       // subsequent chats-list refresh cannot restore the unread badge.
