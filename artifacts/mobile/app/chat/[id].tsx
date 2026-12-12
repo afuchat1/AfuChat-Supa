@@ -22,6 +22,7 @@ import {
   TouchableOpacity,
   View,
   type FlatListInstance,
+  type LayoutChangeEvent,
 } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { TextInput } from "@/components/ui/AfuTextInput";
@@ -754,26 +755,57 @@ function formatDateHeader(iso: string | null | undefined): string {
 }
 
 
-function BubbleTail({ isMe, color }: { isMe: boolean; color: string }) {
-  // Drawn as an SVG path: the repo's borderless-styles Babel transform strips
-  // CSS border triangles, so the point is a filled path instead.
+/** How far the tail reaches out past the bubble's edge. */
+const TAIL_WIDTH = 12;
+
+/**
+ * The bubble and its tail as ONE shape: the body's rounded rectangle runs on
+ * past the bottom corner, sweeps out to a soft tip and curls back into the
+ * side. Drawn as a single filled path so the tail is part of the card instead
+ * of a separate piece stuck onto it.
+ */
+function bubbleShapePath(width: number, height: number, radius: number, mirrored: boolean): string {
+  const r = Math.min(radius, width / 2, height / 2);
+  const left = TAIL_WIDTH;
+  const right = TAIL_WIDTH + width;
+  const tailTop = Math.min(height - 2, Math.max(r + 2, height - 13));
+  // `mirrored` reflects the whole path so own messages get the tail on the right.
+  const x = (value: number) => (mirrored ? TAIL_WIDTH + width - value : value);
+  const point = (px: number, py: number) => `${x(px)} ${py}`;
+  const sweep = mirrored ? 0 : 1;
+  return [
+    `M${point(left + r, 0)}`,
+    `H${x(right - r)}`,
+    `A${r} ${r} 0 0 ${sweep} ${point(right, r)}`,
+    `V${height - r}`,
+    `A${r} ${r} 0 0 ${sweep} ${point(right - r, height)}`,
+    `H${x(left + 2.6)}`,
+    `C${point(left + 1.1, height)} ${point(left + 0.1, height - 1.1)} ${point(left + 0.5, height - 2.5)}`,
+    `C${point(left + 1.5, height - 6.5)} ${point(left + 4.5, height - 11)} ${point(left, tailTop)}`,
+    `V${r}`,
+    `A${r} ${r} 0 0 ${sweep} ${point(left + r, 0)}`,
+    "Z",
+  ].join(" ");
+}
+
+function BubbleSurface({ width, height, radius, isMe, color }: {
+  width: number;
+  height: number;
+  radius: number;
+  isMe: boolean;
+  color: string;
+}) {
+  const surfaceWidth = width + TAIL_WIDTH;
   return (
-    <View style={[st.tailBase, isMe ? st.tailMe : st.tailOther]} pointerEvents="none">
-      <Svg width={14} height={17} viewBox="0 0 14 17">
-        <Path
-          d={
-            isMe
-              // Mirrored: the bubble's bottom edge sweeps out to the right.
-              ? "M0 17 L10 17 C12.2 17 13.6 15.6 13.1 13.6 C11.8 8.2 7.5 3.4 0 2.6 Z"
-              // The bubble's bottom edge runs on past the corner into a soft,
-              // rounded tip, then tapers back up into the bubble's side — the
-              // shape a real chat bubble has, not a triangle stuck on the edge.
-              : "M14 17 L4 17 C1.8 17 0.4 15.6 0.9 13.6 C2.2 8.2 6.5 3.4 14 2.6 Z"
-          }
-          fill={color}
-        />
-      </Svg>
-    </View>
+    <Svg
+      width={surfaceWidth}
+      height={height}
+      viewBox={`0 0 ${surfaceWidth} ${height}`}
+      pointerEvents="none"
+      style={[st.bubbleSurface, isMe ? { right: -TAIL_WIDTH } : { left: -TAIL_WIDTH }]}
+    >
+      <Path d={bubbleShapePath(width, height, radius, isMe)} fill={color} />
+    </Svg>
   );
 }
 
@@ -1831,6 +1863,12 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   const otherBubbleColor = colors.bubbleIncoming;
   const isSticker = msg.attachment_type === "sticker";
   const bubbleColor = flatSurface ? "transparent" : (isSticker ? "transparent" : (isMe ? meBubbleColor : otherBubbleColor));
+  // Measured size of the bubble, so the tail can be drawn as part of its shape.
+  const [bubbleBox, setBubbleBox] = useState<{ w: number; h: number } | null>(null);
+  const measureBubble = useCallback((event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setBubbleBox((prev) => (prev && Math.abs(prev.w - width) < 0.5 && Math.abs(prev.h - height) < 0.5 ? prev : { w: width, h: height }));
+  }, []);
   const textColor = flatSurface ? colors.text : (isMe ? "#FFFFFF" : colors.bubbleIncomingText);
 
   // Adaptive receipt colours — computed from the actual bubble background so they
@@ -1917,11 +1955,20 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
         isMe ? st.bubbleContainerMe : st.bubbleContainerOther,
         flatSurface && { maxWidth: "100%" },
       ]}>
-        {showTail && !flatSurface && <BubbleTail isMe={isMe} color={bubbleColor} />}
+        {showTail && !flatSurface && bubbleBox && (
+          <BubbleSurface
+            width={bubbleBox.w}
+            height={bubbleBox.h}
+            radius={chatRadius ?? 18}
+            isMe={isMe}
+            color={bubbleColor}
+          />
+        )}
 
         <Pressable
           onLongPress={messageLongPress}
           delayLongPress={300}
+          onLayout={measureBubble}
           style={[
             st.bubble,
             flatSurface
@@ -12096,17 +12143,12 @@ const st = StyleSheet.create({
   bubbleContainerMe: { alignItems: "flex-end" },
   bubbleContainerOther: { alignItems: "flex-start" },
 
-  // Tail sits on the bubble's flattened bottom corner and points at the
-  // sender avatar (incoming) or at the screen edge (own messages).
-  tailBase: {
+  // The bubble + tail drawn as one shape behind the bubble's content.
+  bubbleSurface: {
     position: "absolute",
-    width: 14,
-    height: 17,
     bottom: 0,
     zIndex: 0,
   },
-  tailMe: { right: -11 },
-  tailOther: { left: -11 },
 
   bubble: {
     paddingHorizontal: 8,
