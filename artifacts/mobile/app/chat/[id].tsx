@@ -756,8 +756,8 @@ function formatDateHeader(iso: string | null | undefined): string {
 
 
 /** How far the tail reaches past the bubble's edge, and how far it hangs below it. */
-const TAIL_WIDTH = 10;
-const TAIL_DROP = 7;
+const TAIL_WIDTH = 8;
+const TAIL_DROP = 2;
 
 /**
  * The bubble and its tail as ONE shape: the body's rounded rectangle runs on
@@ -770,7 +770,8 @@ function bubbleShapePath(width: number, height: number, radius: number, mirrored
   const r = Math.min(radius, width / 2, height / 2);
   const left = TAIL_WIDTH;
   const right = TAIL_WIDTH + width;
-  const tailTop = Math.max(r + 1, height - 12.5);
+  // How far up the side the tail sweeps before merging into the bubble.
+  const tailSpan = Math.max(6, Math.min(16.5, height - r - 1.5));
   // `mirrored` reflects the whole path so own messages get the tail on the right.
   const x = (value: number) => (mirrored ? TAIL_WIDTH + width - value : value);
   const point = (px: number, py: number) => `${x(px)} ${py}`;
@@ -781,14 +782,12 @@ function bubbleShapePath(width: number, height: number, radius: number, mirrored
     `A${r} ${r} 0 0 ${sweep} ${point(right, r)}`,
     `V${height - r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(right - r, height)}`,
-    `H${x(left + 2.5)}`,
-    // Out of the bottom edge, down into the flap's outer tip…
-    `Q${point(left + 0.2, height + 0.4)} ${point(left - 5.5, height + 4.8)}`,
-    // …rounded at the point…
-    `Q${point(left - 8.2, height + 7.2)} ${point(left - 5.2, height + 2.8)}`,
-    // …then back up into the bubble's side.
-    `L${point(left - 1.2, height - 7.5)}`,
-    `Q${point(left - 0.2, height - 10)} ${point(left, tailTop)}`,
+    `H${x(left + 5)}`,
+    // Out of the bottom edge, sweeping left…
+    `C${point(left + 1, height + 1.6)} ${point(left - 3, height - tailSpan * 0.09)} ${point(left - 5.2, height - tailSpan * 0.24)}`,
+    // …around a soft point that aims at the sender's avatar…
+    `C${point(left - 7.2, height - tailSpan * 0.53)} ${point(left - 4, height - tailSpan * 0.91)} ${point(left, height - tailSpan)}`,
+    // …and back into the bubble's side.
     `V${r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(left + r, 0)}`,
     "Z",
