@@ -755,22 +755,30 @@ function formatDateHeader(iso: string | null | undefined): string {
 }
 
 
-/** How far the tail reaches past the bubble's edge, and how far it hangs below it. */
+/** Room the SVG reserves on the tail's side, and how far the tip hangs below the bubble. */
 const TAIL_WIDTH = 8;
 const TAIL_DROP = 2;
+/** How far the tip sticks out past the bubble's edge. */
+const TAIL_REACH = 7;
+/** How far up the bubble's side the tail climbs before merging back in. */
+const TAIL_RISE = 16;
 
 /**
- * The bubble and its tail as ONE shape, drawn the way a real chat tail sits:
- * the bottom edge runs on past the corner, flares out and down to a sharp point
- * beside the sender's avatar, then sweeps back up into the bubble's side in a
- * concave curve — a beak, not a flap.
+ * The bubble and its tail as ONE shape: the bottom edge runs on past the corner,
+ * flares out and down to a point beside the sender's avatar, then sweeps back up
+ * into the bubble's side along a concave curve that leaves the side vertically —
+ * so the silhouette is one continuous card, not a flap stuck on the end.
  */
 function bubbleShapePath(width: number, height: number, radius: number, mirrored: boolean): string {
   const r = Math.min(radius, width / 2, height / 2);
   const left = TAIL_WIDTH;
   const right = TAIL_WIDTH + width;
+  // Where the bottom edge stops and starts flaring into the tail.
+  const base = Math.min(13, Math.max(6, width / 3));
   // How far up the side the tail climbs before merging into the bubble.
-  const tailHeight = Math.max(6, Math.min(12, height * 0.35, height - r - 1));
+  const rise = Math.min(TAIL_RISE, Math.max(6, height - r - 1));
+  // Kept a hair inside the SVG so the tip is never clipped by the viewBox.
+  const tipY = height + TAIL_DROP - 0.5;
   // `mirrored` reflects the whole path so own messages get the tail on the right.
   const x = (value: number) => (mirrored ? TAIL_WIDTH + width - value : value);
   const point = (px: number, py: number) => `${x(px)} ${py}`;
@@ -781,26 +789,28 @@ function bubbleShapePath(width: number, height: number, radius: number, mirrored
     `A${r} ${r} 0 0 ${sweep} ${point(right, r)}`,
     `V${height - r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(right - r, height)}`,
-    `H${x(left + 5)}`,
-    // Down and out to the point, which hangs just below the bubble's edge…
-    `C${point(left + 2, height + 0.6)} ${point(left - 2.6, height + 1.7)} ${point(left - 6.5, height + 2)}`,
-    // …then a concave sweep back up into the bubble's side.
-    `C${point(left - 3.6, height - 1.5)} ${point(left - 1.2, height - tailHeight + 4)} ${point(left, height - tailHeight)}`,
+    `H${x(left + base)}`,
+    // Out and down from the bottom edge to the tip, leaving it horizontally.
+    `C${point(left + base - 5, height)} ${point(left - 1, height + TAIL_DROP * 0.4)} ${point(left - TAIL_REACH, tipY)}`,
+    // Concave sweep back up into the bubble's side, arriving vertically.
+    `C${point(left - TAIL_REACH + 3, tipY - TAIL_DROP * 0.4)} ${point(left, height - rise + 7)} ${point(left, height - rise)}`,
     `V${r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(left + r, 0)}`,
     "Z",
   ].join(" ");
 }
 
-function BubbleSurface({ width, height, radius, isMe, color }: {
+function BubbleSurface({ width, height, radius, isMe, color, highlight }: {
   width: number;
   height: number;
   radius: number;
   isMe: boolean;
   color: string;
+  highlight?: string;
 }) {
   const surfaceWidth = width + TAIL_WIDTH;
   const surfaceHeight = height + TAIL_DROP;
+  const shape = bubbleShapePath(width, height, radius, isMe);
   return (
     <Svg
       width={surfaceWidth}
@@ -809,7 +819,9 @@ function BubbleSurface({ width, height, radius, isMe, color }: {
       pointerEvents="none"
       style={[st.bubbleSurface, isMe ? { right: -TAIL_WIDTH } : { left: -TAIL_WIDTH }]}
     >
-      <Path d={bubbleShapePath(width, height, radius, isMe)} fill={color} />
+      <Path d={shape} fill={color} />
+      {/* The highlight tint is painted on the same shape, so the tail is tinted too. */}
+      {!!highlight && <Path d={shape} fill={highlight} />}
     </Svg>
   );
 }
@@ -1796,6 +1808,10 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
     const { width, height } = event.nativeEvent.layout;
     setBubbleBox((prev) => (prev && Math.abs(prev.w - width) < 0.5 && Math.abs(prev.h - height) < 0.5 ? prev : { w: width, h: height }));
   }, []);
+  // Once measured, the SVG paints the entire card — body and tail as one shape.
+  // The bubble's own background then steps aside, because its rounded corner
+  // would otherwise cut into the tail and make the tail look attached.
+  const tailDrawn = !flatSurface && showTail && !!bubbleBox;
   const textColor = flatSurface ? colors.text : (isMe ? "#FFFFFF" : colors.bubbleIncomingText);
 
   // Adaptive receipt colours — computed from the actual bubble background so they
@@ -1889,6 +1905,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             radius={chatRadius ?? 18}
             isMe={isMe}
             color={bubbleColor}
+            highlight={isHighlighted ? BRAND + "38" : undefined}
           />
         )}
 
@@ -1901,8 +1918,8 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             flatSurface
               ? { backgroundColor: "transparent", borderRadius: 0, paddingHorizontal: 4, paddingTop: 2, paddingBottom: 0 }
               : hasAudio
-              ? { backgroundColor: bubbleColor, borderRadius: chatRadius ?? 18, paddingHorizontal: 10, paddingTop: 7, paddingBottom: 7 }
-              : { backgroundColor: bubbleColor, borderRadius: chatRadius ?? 18 },
+              ? { backgroundColor: tailDrawn ? "transparent" : bubbleColor, borderRadius: chatRadius ?? 18, paddingHorizontal: 10, paddingTop: 7, paddingBottom: 7 }
+              : { backgroundColor: tailDrawn ? "transparent" : bubbleColor, borderRadius: chatRadius ?? 18 },
             isMe ? st.bubbleMe : st.bubbleOther,
             !flatSurface && showTail ? (isMe ? st.bubbleTailMe : st.bubbleTailOther) : null,
             replyPreview ? st.bubbleWithReply : null,
@@ -1937,7 +1954,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               </View>
             </TouchableOpacity>
           )}
-          {isHighlighted && (
+          {isHighlighted && !tailDrawn && (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: BRAND + "38", borderRadius: chatRadius ?? 18, pointerEvents: "none" }]} />
           )}
 
