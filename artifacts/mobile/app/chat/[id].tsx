@@ -759,8 +759,19 @@ function BubbleTail({ isMe, color }: { isMe: boolean; color: string }) {
   // CSS border triangles, so the point is a filled path instead.
   return (
     <View style={[st.tailBase, isMe ? st.tailMe : st.tailOther]} pointerEvents="none">
-      <Svg width={9} height={14} viewBox="0 0 9 14">
-        <Path d={isMe ? "M0 0 L9 7 L0 14 Z" : "M9 0 L0 7 L9 14 Z"} fill={color} />
+      <Svg width={14} height={17} viewBox="0 0 14 17">
+        <Path
+          d={
+            isMe
+              // Mirrored: the bubble's bottom edge sweeps out to the right.
+              ? "M0 17 L10 17 C12.2 17 13.6 15.6 13.1 13.6 C11.8 8.2 7.5 3.4 0 2.6 Z"
+              // The bubble's bottom edge runs on past the corner into a soft,
+              // rounded tip, then tapers back up into the bubble's side — the
+              // shape a real chat bubble has, not a triangle stuck on the edge.
+              : "M14 17 L4 17 C1.8 17 0.4 15.6 0.9 13.6 C2.2 8.2 6.5 3.4 14 2.6 Z"
+          }
+          fill={color}
+        />
       </Svg>
     </View>
   );
@@ -12089,13 +12100,13 @@ const st = StyleSheet.create({
   // sender avatar (incoming) or at the screen edge (own messages).
   tailBase: {
     position: "absolute",
-    width: 9,
-    height: 14,
+    width: 14,
+    height: 17,
     bottom: 0,
     zIndex: 0,
   },
-  tailMe: { right: -8 },
-  tailOther: { left: -8 },
+  tailMe: { right: -11 },
+  tailOther: { left: -11 },
 
   bubble: {
     paddingHorizontal: 8,
