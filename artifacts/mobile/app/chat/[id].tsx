@@ -9344,7 +9344,7 @@ STRICT RULES:
       <WallpaperOverlay wallpaper={chatAppearance?.wallpaper} dark={isDark} />
       <View style={[st.header, { backgroundColor: colors.background, paddingTop: insets.top + 4, borderBottomColor: colors.border }]}>
         {(
-          <GlassBackButton onPress={() => router.back()} icon="chevron-back" style={st.backBtn} />
+          <GlassBackButton onPress={() => { if (router.canGoBack()) router.back(); else router.replace("/(tabs)/chats" as any); }} icon="chevron-back" style={st.backBtn} />
         )}
         <TouchableOpacity
           style={st.headerProfile}
