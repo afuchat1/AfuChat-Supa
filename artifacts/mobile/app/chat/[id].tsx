@@ -756,22 +756,21 @@ function formatDateHeader(iso: string | null | undefined): string {
 
 
 /** How far the tail reaches past the bubble's edge, and how far it hangs below it. */
-const TAIL_WIDTH = 6;
+const TAIL_WIDTH = 8;
 const TAIL_DROP = 2;
 
 /**
- * The bubble and its tail as ONE shape: the body's rounded rectangle runs on
- * past the bottom corner, sweeps out into a soft flap that dips just under the
- * bottom edge and curls back into the side — the tail the design concept shows.
- * Drawn as a single filled path so the tail is part of the card, not a piece
- * stuck onto it.
+ * The bubble and its tail as ONE shape, drawn the way a real chat tail sits:
+ * the bottom edge runs on past the corner, flares out and down to a sharp point
+ * beside the sender's avatar, then sweeps back up into the bubble's side in a
+ * concave curve — a beak, not a flap.
  */
 function bubbleShapePath(width: number, height: number, radius: number, mirrored: boolean): string {
   const r = Math.min(radius, width / 2, height / 2);
   const left = TAIL_WIDTH;
   const right = TAIL_WIDTH + width;
-  // How far up the side the tail sweeps before merging into the bubble.
-  const tailSpan = Math.max(5, Math.min(12, height - r - 1.5));
+  // How far up the side the tail climbs before merging into the bubble.
+  const tailHeight = Math.max(6, Math.min(12, height * 0.35, height - r - 1));
   // `mirrored` reflects the whole path so own messages get the tail on the right.
   const x = (value: number) => (mirrored ? TAIL_WIDTH + width - value : value);
   const point = (px: number, py: number) => `${x(px)} ${py}`;
@@ -782,12 +781,11 @@ function bubbleShapePath(width: number, height: number, radius: number, mirrored
     `A${r} ${r} 0 0 ${sweep} ${point(right, r)}`,
     `V${height - r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(right - r, height)}`,
-    `H${x(left + left * 0.6)}`,
-    // Out of the bottom edge, sweeping left…
-    `C${point(left + left * 0.12, height + 1.2)} ${point(left - left * 0.38, height - tailSpan * 0.1)} ${point(left - left * 0.65, height - tailSpan * 0.24)}`,
-    // …around a soft point that aims at the sender's avatar…
-    `C${point(left - left * 0.9, height - tailSpan * 0.53)} ${point(left - left * 0.5, height - tailSpan * 0.9)} ${point(left, height - tailSpan)}`,
-    // …and back into the bubble's side.
+    `H${x(left + 5)}`,
+    // Down and out to the point, which hangs just below the bubble's edge…
+    `C${point(left + 2, height + 0.6)} ${point(left - 2.6, height + 1.7)} ${point(left - 6.5, height + 2)}`,
+    // …then a concave sweep back up into the bubble's side.
+    `C${point(left - 3.6, height - 1.5)} ${point(left - 1.2, height - tailHeight + 4)} ${point(left, height - tailHeight)}`,
     `V${r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(left + r, 0)}`,
     "Z",
