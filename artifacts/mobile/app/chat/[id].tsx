@@ -64,6 +64,7 @@ import type { AudioRecorder } from "expo-audio";
 import VideoPreview from "@/components/ui/VideoPreview";
 import VideoTrimmerModal from "@/components/chat/VideoTrimmerModal";
 import ChatFileAttachmentCard from "@/components/chat/ChatFileAttachmentCard";
+import MessageReactions from "@/components/chat/MessageReactions";
 import { MusicShareCard } from "@/components/music/MusicShareCard";
 import * as Speech from "expo-speech";
 import * as Clipboard from "expo-clipboard";
@@ -2418,21 +2419,15 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
           )}
         </Pressable>
 
-          {chatPrefsLocal.reactions_enabled && msg.reactions && msg.reactions.length > 0 && (
-          <View style={[st.reactionsRow, isMe ? st.reactionsMe : st.reactionsOther]}>
-            {msg.reactions.map((r, i) => (
-              <TouchableOpacity
-                key={i}
-                 style={[st.reactionPill, r.myReaction && { transform: [{ scale: 1.08 }] }]}
-                onPress={() => onReactionPress?.(msg, r.emoji)}
-                activeOpacity={0.7}
-              >
-                <Text style={st.reactionEmoji}>{r.emoji}</Text>
-                {r.count > 1 && <Text style={[st.reactionCount, { color: colors.text }]}>{r.count}</Text>}
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
+          {/* Reactions float over the bubble's bottom edge so they never
+              resize the bubble or move the conversation. */}
+          {chatPrefsLocal.reactions_enabled && (
+            <MessageReactions
+              reactions={msg.reactions ?? []}
+              isMe={isMe}
+              onReactionPress={(emoji) => onReactionPress?.(msg, emoji)}
+            />
+          )}
       </View>
       </Animated.View>
       {isMe && !flatSurface && (
@@ -12162,28 +12157,6 @@ const st = StyleSheet.create({
 
   metaRow: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", marginTop: 1, gap: 3 },
   msgTime: { fontSize: 10, fontFamily: "Inter_400Regular" },
-
-  reactionsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 4,
-    marginTop: -4,
-    zIndex: 2,
-  },
-  reactionsMe: { justifyContent: "flex-end", paddingRight: 8 },
-  reactionsOther: { justifyContent: "flex-start", paddingLeft: 8 },
-  reactionPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    backgroundColor: "transparent",
-    paddingHorizontal: 0,
-    paddingVertical: 1,
-    borderWidth: 0,
-    borderColor: "transparent",
-  },
-  reactionEmoji: { fontSize: 14 },
-  reactionCount: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
 
   translateChip: {
     flexDirection: "row", alignItems: "center", marginTop: 4,
