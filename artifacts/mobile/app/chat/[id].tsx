@@ -839,84 +839,6 @@ function extractAfuAiImagePrompt(text: string): string | null {
   return prompt ? prompt.slice(0, 1200) : null;
 }
 
-const SMART_REPLIES: Record<string, string[]> = {
-  question:  ["Sure!", "Let me check", "Tell me more!"],
-  greeting:  ["Hey! 👋", "Hello!", "What's up?"],
-  howAreYou: ["I'm great! 😊", "Doing well!", "Pretty good, you?"],
-  thanks:    ["You're welcome!", "No problem!", "Anytime 😊"],
-  love:      ["❤️", "That's sweet!", "Aww!"],
-  okay:      ["Perfect!", "Sounds good!", "Got it 👍"],
-  bye:       ["Bye! 👋", "See ya!", "Take care!"],
-  miss:      ["Miss you too! 💙", "Same here!", "Come visit!"],
-  agree:     ["Totally!", "100%", "Exactly!"],
-  default:   ["👍", "Got it!", "Sounds good!"],
-};
-
-function getSmartReplies(text: string): string[] {
-  const t = text.toLowerCase();
-  if (t.endsWith("?") || /\bright\?|isn't it|correct\?/.test(t)) return SMART_REPLIES.question;
-  if (/\b(hi|hey|hello|howdy|hiya|sup)\b/.test(t)) return SMART_REPLIES.greeting;
-  if (/how (are|r) you|how's it going|how are things|hows life/.test(t)) return SMART_REPLIES.howAreYou;
-  if (/thank|thanks|ty\b|thx/.test(t)) return SMART_REPLIES.thanks;
-  if (/love|❤|💕|💙|💗|adore/.test(t)) return SMART_REPLIES.love;
-  if (/\b(ok|okay|sure|alright|fine|k\b)\b/.test(t)) return SMART_REPLIES.okay;
-  if (/\b(bye|goodbye|gtg|cya|see ya|ttyl)\b/.test(t)) return SMART_REPLIES.bye;
-  if (/miss (you|u)\b/.test(t)) return SMART_REPLIES.miss;
-  if (/agree|same|exactly|totally/.test(t)) return SMART_REPLIES.agree;
-  return SMART_REPLIES.default;
-}
-
-function SmartReplyBar({ messages, myId, input, onSend, colors }: {
-  messages: Message[];
-  myId: string;
-  input: string;
-  onSend: (text: string) => void;
-  colors: any;
-}) {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const lastOtherMsg = messages.find((m) => m.sender_id !== myId && !m._pending);
-  const replies = lastOtherMsg ? getSmartReplies(lastOtherMsg.encrypted_content) : [];
-  const show = replies.length > 0 && !input.trim();
-
-  useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: show ? 1 : 0, duration: 180, useNativeDriver: true }).start();
-  }, [show]);
-
-  if (!lastOtherMsg) return null;
-
-  return (
-    <Animated.View
-      style={{
-        opacity: fadeAnim,
-        flexDirection: "row",
-        paddingHorizontal: 14,
-        paddingTop: 4,
-        paddingBottom: 4,
-        gap: 7,
-        pointerEvents: show ? "auto" : "none",
-      }}
-    >
-      {replies.map((r) => (
-        <TouchableOpacity
-          key={r}
-          onPress={() => onSend(r)}
-          activeOpacity={0.7}
-          style={{
-            backgroundColor: colors.inputBg,
-            borderColor: colors.border,
-            borderWidth: 0.5,
-            borderRadius: 20,
-            paddingHorizontal: 12,
-            paddingVertical: 6,
-          }}
-        >
-          <Text style={{ color: colors.text, fontSize: 12, fontFamily: "Inter_500Medium" }}>{r}</Text>
-        </TouchableOpacity>
-      ))}
-    </Animated.View>
-  );
-}
-
 function TypingBubble({ colors, compact = false, activity = "typing" }: {
   colors: any;
   compact?: boolean;
@@ -5631,13 +5553,6 @@ function ChatScreen({ chatId }: { chatId: string }) {
     }
   }
 
-  function handleSmartReply(text: string) {
-    if (chatPrefs.send_haptics) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    sendMessage(text);
-  }
-
   async function handleAiSummarize(msg: Message) {
     if (aiLoading) return;
     setAiLoading(true);
@@ -10001,9 +9916,6 @@ STRICT RULES:
           )
         ) : (
           <>
-            {!isRecording && (chatInfo?.is_group || chatInfo?.is_channel) && (
-              <SmartReplyBar messages={messages} myId={user?.id || ""} input={input} onSend={handleSmartReply} colors={colors} />
-            )}
             <View style={[st.inputFloatOuter, { paddingBottom: Math.max(insets.bottom, 8) }]}>
               <FormatToolbar
                 visible={inputSelection.start < inputSelection.end && input.length > 0}
@@ -12161,6 +12073,9 @@ const st = StyleSheet.create({
     paddingBottom: 3,
     borderRadius: 18,
     minWidth: 42,
+    // Never let wide content (long URLs, stack traces) push the bubble past
+    // its container, which is what sent messages running off the screen.
+    maxWidth: "100%",
     overflow: "hidden",
     flexShrink: 1,
   },
@@ -12202,7 +12117,14 @@ const st = StyleSheet.create({
   replyTextWrap: { flex: 1, minWidth: 0, paddingHorizontal: 8, paddingVertical: 6, justifyContent: "center" },
   replyPreviewText: { fontSize: 12.5, fontFamily: "Inter_500Medium", flexShrink: 1, minWidth: 0 },
 
-  bubbleText: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  bubbleText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 18,
+    // Long unbroken strings (stack traces, URLs) must wrap inside the bubble
+    // instead of stretching it past the screen edges.
+    ...Platform.select({ web: { overflowWrap: "anywhere", wordBreak: "break-word" } as any, default: {} }),
+  },
 
   metaRow: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", marginTop: 1, gap: 3 },
   msgTime: { fontSize: 10, fontFamily: "Inter_400Regular" },

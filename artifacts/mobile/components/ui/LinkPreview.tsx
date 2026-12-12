@@ -445,6 +445,7 @@ const st = StyleSheet.create({
   // ── Text body ──────────────────────────────────────────────────────────────
   urlBody: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 10,
     gap: 4,
@@ -464,11 +465,14 @@ const st = StyleSheet.create({
     fontSize: 11,
     fontFamily: "Inter_400Regular",
     flex: 1,
+    minWidth: 0,
+    overflowWrap: "anywhere" as any,
   },
   urlTitle: {
     fontSize: 13,
     fontFamily: "Inter_600SemiBold",
     lineHeight: 18,
+    overflowWrap: "anywhere" as any,
   },
   openIcon: {
     alignSelf: "center",

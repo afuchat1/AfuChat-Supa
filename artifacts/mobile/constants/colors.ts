@@ -55,7 +55,7 @@ const light = {
   // ── Chat bubbles ────────────────────────────────────────────────────────────
   bubble:            BRAND,
   bubbleText:        "#FFFFFF",
-  bubbleIncoming:    "#E2DBCF",
+  bubbleIncoming:    "#FFFFFF",
   bubbleIncomingText:"#1A1208",
 
   // ── Form inputs ─────────────────────────────────────────────────────────────
