@@ -13,10 +13,10 @@ type Props = {
 };
 
 /**
- * Reactions float over the bottom edge of a message bubble instead of sitting
- * in the message flow. Being absolutely positioned means adding or removing a
- * reaction can never resize the bubble or shift the conversation, so the
- * message itself stays exactly where it was.
+ * Reactions sit in their own row directly under the bubble, aligned to the
+ * message's side. Keeping them out of the bubble means they can never cover
+ * the timestamp or the read receipt, and giving them their own row means they
+ * can never collide with the next message either.
  */
 export default function MessageReactions({ reactions, isMe, onReactionPress }: Props) {
   const { colors, isDark } = useTheme();
@@ -141,15 +141,15 @@ function ReactionChip({
 
 const st = StyleSheet.create({
   overlay: {
-    position: "absolute",
-    bottom: -6,
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 3,
+    marginTop: 4,
     zIndex: 4,
   },
-  overlayMe: { right: 6 },
-  overlayOther: { left: 6 },
+  overlayMe: { alignSelf: "flex-end", marginRight: 1 },
+  overlayOther: { alignSelf: "flex-start", marginLeft: 1 },
   chip: {
     flexDirection: "row",
     alignItems: "center",

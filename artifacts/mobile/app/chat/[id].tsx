@@ -1898,6 +1898,10 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
         isMe ? st.bubbleContainerMe : st.bubbleContainerOther,
         flatSurface && { maxWidth: "100%" },
       ]}>
+        {/* The bubble and its tail are wrapped together so the tail stays
+            anchored to the bubble's own bottom edge while the reaction row
+            below it grows independently. */}
+        <View style={[st.bubbleShape, flatSurface && { maxWidth: "100%" }]}>
         {showTail && !flatSurface && bubbleBox && (
           <BubbleSurface
             width={bubbleBox.w}
@@ -2417,9 +2421,10 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             </View>
           )}
         </Pressable>
+        </View>
 
-          {/* Reactions float over the bubble's bottom edge so they never
-              resize the bubble or move the conversation. */}
+          {/* Reactions get their own row under the bubble, so they never cover
+              the timestamp or read receipt, and never touch the next message. */}
           {chatPrefsLocal.reactions_enabled && (
             <MessageReactions
               reactions={msg.reactions ?? []}
@@ -12101,6 +12106,13 @@ const st = StyleSheet.create({
     position: "absolute",
     bottom: -TAIL_DROP,
     zIndex: 0,
+  },
+  // Shrink-wraps the bubble so the tail keeps measuring against the bubble
+  // itself, even when the reaction row below it makes the message taller.
+  bubbleShape: {
+    position: "relative",
+    maxWidth: "100%",
+    flexShrink: 1,
   },
 
   bubble: {
