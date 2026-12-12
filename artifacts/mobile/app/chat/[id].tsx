@@ -133,7 +133,6 @@ import {
 import { syncPendingMessages } from "@/lib/offlineSync";
 import { translateUserContent, detectMessageLanguage } from "@/lib/translate";
 import { BUNDLED_UI_LANGUAGES, LANG_LABELS } from "@/lib/i18n";
-import { AFUCHAT_BRAND_NAME } from "@/lib/brandName";
 import { useLanguage } from "@/context/LanguageContext";
 import { useChatPreferences, CHAT_THEME_COLORS, BUBBLE_RADIUS } from "@/context/ChatPreferencesContext";
 import { useAdvancedFeatures } from "@/context/AdvancedFeaturesContext";
@@ -9077,11 +9076,12 @@ STRICT RULES:
 
   const headerTitle = chatInfo?.is_group || chatInfo?.is_channel
     ? chatInfo.name || "Group"
-    : isNotificationsChat
-      ? `${AFUCHAT_BRAND_NAME} Updates`
     : isSelfChat
       ? "My Notes"
-      : (phonebookName || chatInfo?.other_name || "Chat");
+      // System chats keep their own name; a saved contact name must not replace it.
+      : isNotificationsChat || isAfuAiDirectChat
+        ? (chatInfo?.other_name || chatInfo?.other_handle || "Chat")
+        : (phonebookName || chatInfo?.other_name || "Chat");
   const headerAvatar = chatInfo?.is_group || chatInfo?.is_channel ? chatInfo?.avatar_url : isSelfChat ? null : chatInfo?.other_avatar;
   // The composer placeholder stays a plain "Message" in every chat type.
   const composerPlaceholder = "Message";
@@ -9333,8 +9333,13 @@ STRICT RULES:
                   {`${activeNames} ${count > 1 ? "are" : "is"} ${chatActivityLabel(activity)}…`}
                 </Text>
               );
-            })() : isNotificationsChat ? (
-              <Text style={[st.headerSub, { color: colors.accent }]}>Official · updates & actions</Text>
+            })() : isNotificationsChat || isAfuAiDirectChat ? (
+              // AfuAI and Notifications are always reachable system accounts,
+              // so their presence never goes away.
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#34C759" }} />
+                <Text style={[st.headerSub, { color: "#34C759" }]}>Online</Text>
+              </View>
             ) : isLocalNotes ? (
               <Text style={[st.headerSub, { color: colors.textMuted }]}>Private · stored on this device</Text>
             ) : !networkOnline && !canPostToChannel ? (
@@ -9658,7 +9663,7 @@ STRICT RULES:
       <Animated.View
         style={[st.floatingInputContainer, {
           bottom: keyboardOffsetAnim,
-          display: isNotificationsChat ? "none" : "flex",
+          display: "flex",
           pointerEvents: "box-none",
         }]}
         onLayout={(e) => setFloatingInputHeight(e.nativeEvent.layout.height)}
