@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 
 export type UsernameTarget =
-  | { kind: "profile"; id: string }
+  | { kind: "profile"; id: string; handle: string }
   | {
       kind: "channel";
       id: string;
@@ -38,7 +38,7 @@ export async function resolveUsernameTarget(handle: string): Promise<UsernameTar
   const [profileResult, channelResult, groupResult, aliasResult] = await Promise.all([
     supabase
       .from("profiles")
-      .select("id")
+      .select("id, handle")
       .ilike("handle", cleanHandle)
       .limit(1),
     signedIn
@@ -77,7 +77,9 @@ export async function resolveUsernameTarget(handle: string): Promise<UsernameTar
   }
 
   const profile = (profiles as any[] | null)?.[0];
-  if (profile?.id) return { kind: "profile", id: profile.id };
+  if (profile?.id) {
+    return { kind: "profile", id: profile.id, handle: profile.handle || cleanHandle };
+  }
 
   const channel = (channels as any[] | null)?.[0];
   if (channel?.id) {
@@ -115,7 +117,9 @@ export async function resolveUsernameTarget(handle: string): Promise<UsernameTar
       console.warn("[UsernameResolver] owner lookup failed:", aliasProfileError.message);
       throw aliasProfileError;
     }
-    if (aliasProfile?.id) return { kind: "profile", id: aliasProfile.id };
+    if (aliasProfile?.id) {
+      return { kind: "profile", id: aliasProfile.id, handle: cleanHandle };
+    }
   }
 
   return null;
@@ -123,7 +127,8 @@ export async function resolveUsernameTarget(handle: string): Promise<UsernameTar
 
 export function navigateToUsernameTarget(target: UsernameTarget): void {
   if (target.kind === "profile") {
-    router.push({ pathname: "/contact/[id]", params: { id: target.id } } as any);
+    // Public profile URLs are handles, never ids.
+    router.push(`/@${target.handle}` as any);
   } else if (target.kind === "channel") {
     router.push({
       pathname: "/channel/[id]",

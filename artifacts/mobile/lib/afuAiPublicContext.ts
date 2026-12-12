@@ -33,14 +33,149 @@ function cleanText(value: unknown, limit = 420): string {
     .slice(0, limit);
 }
 
+// Words that follow "username"/"handle"/"find" but are never handles.
+const USERNAME_STOPWORDS = new Set([
+  "the", "a", "an", "me", "him", "her", "them", "they", "he", "she", "it",
+  "his", "hers", "their", "my", "mine", "our", "your", "you", "someone",
+  "somebody", "person", "people", "user", "users", "username", "usernames",
+  "handle", "handles", "account", "profile", "info", "information", "more",
+  "details", "detail", "about", "find", "search", "look", "who", "what",
+  "this", "that", "these", "those", "please", "afuchat", "afuai", "app",
+  "and", "or", "is", "are", "was", "for", "with", "by", "on", "in", "of",
+  "public", "private", "data", "tell", "show", "give", "get", "know",
+]);
+
+/**
+ * Usernames the question is explicitly about: @mentions first, then the token
+ * after a lookup phrase ("find @x", "who is x", "username x"), then a bare
+ * single-word query. Never guesses from arbitrary words.
+ */
+function extractUsernameCandidates(query: string, history = ""): string[] {
+  const candidates: string[] = [];
+  const push = (value: string) => {
+    const handle = String(value || "")
+      .toLowerCase()
+      .replace(/^@+/, "")
+      .replace(/[^a-z0-9_.]/g, "")
+      // Handles never start or end with a separator; "@afuchat." ends a sentence.
+      .replace(/^[._]+/, "")
+      .replace(/[._]+$/, "");
+    if (handle.length < 2 || handle.length > 30) return;
+    if (USERNAME_STOPWORDS.has(handle)) return;
+    if (!candidates.includes(handle)) candidates.push(handle);
+  };
+
+  const collectMentions = (source: string) => {
+    for (const match of source.matchAll(/@([a-zA-Z0-9_.]{2,30})/g)) push(match[1]);
+  };
+
+  // 1. A username named in this question always wins.
+  collectMentions(query);
+
+  // 2. "who is X", "username X", "find X".
+  if (!candidates.length) {
+    const phrase = query.match(
+      /\b(?:username|handle|profile|account|who\s+is|who's|find|look\s+up|search(?:\s+for)?|about)\s+(?:for\s+|about\s+|@)?([a-zA-Z0-9_.]{2,30})\b/i,
+    );
+    if (phrase) push(phrase[1]);
+  }
+
+  // 3. The question is just a handle.
+  if (!candidates.length) {
+    const single = query.trim().match(/^@?([a-zA-Z0-9_.]{2,30})$/);
+    if (single) push(single[1]);
+  }
+
+  // 4. "find more info about him" — fall back to the newest username the user
+  //    mentioned earlier, newest first.
+  if (!candidates.length) {
+    const lines = history.split("\n").filter(Boolean).reverse();
+    for (const line of lines) {
+      collectMentions(line);
+      if (candidates.length) break;
+    }
+  }
+
+  return candidates.slice(0, 3);
+}
+
+function formatProfileRecord(record: any): string {
+  if (!record?.found) return "";
+
+  const handle = cleanText(record.handle, 40);
+  const matched = cleanText(record.matched_username, 40);
+  const alias = record.matched_alias && record.matched_alias !== record.handle
+    ? cleanText(record.matched_alias, 40)
+    : "";
+  const header = `[VERIFIED PUBLIC PROFILE RECORD — exact username match: @${matched}${alias ? ` (owned alias of @${handle})` : ""}]`;
+
+  if (record.is_private) {
+    return `${header}
+Private account — only the name, avatar and handle are public.
+Name: ${cleanText(record.display_name, 120)} · Handle: @${handle} · Avatar URL: ${cleanText(record.avatar_url, 500) || "none"} · Profile link: ${cleanText(record.profile_path, 80)}`;
+  }
+
+  const owned = Array.isArray(record.owned_usernames)
+    ? record.owned_usernames.map((value: unknown) => cleanText(value, 40)).filter(Boolean)
+    : [];
+  const joined = record.joined_at ? new Date(record.joined_at).toISOString().slice(0, 10) : "";
+
+  const lines = [
+    header,
+    `Name: ${cleanText(record.display_name, 120)}`,
+    `Primary handle: @${handle}${alias ? ` · also answers to owned alias @${alias}` : ""}`,
+    owned.length ? `Owned usernames: ${owned.map((value: string) => `@${value}`).join(", ")}` : "",
+    record.bio ? `Bio: ${cleanText(record.bio, 400)}` : "Bio: not public",
+    `Verified: ${record.is_verified ? "yes" : "no"} · Organization verified: ${record.is_organization_verified ? "yes" : "no"} · Business account: ${record.is_business_mode ? "yes" : "no"}`,
+    record.country ? `Country: ${cleanText(record.country, 80)}` : "",
+    record.website_url ? `Website: ${cleanText(record.website_url, 300)}` : "",
+    record.current_grade ? `Grade: ${cleanText(record.current_grade, 60)}` : "",
+    record.xp != null ? `Nexa (XP): ${record.xp}` : "",
+    joined ? `Joined: ${joined}` : "",
+    `Followers: ${record.followers_count ?? 0} · Following: ${record.following_count ?? 0} · Public posts: ${record.public_posts_count ?? 0}`,
+    `Profile link: ${cleanText(record.profile_path, 80)}`,
+    record.avatar_url ? `Avatar URL: ${cleanText(record.avatar_url, 500)}` : "",
+  ];
+
+  return lines.filter(Boolean).join("\n");
+}
+
+async function getVerifiedProfileRecords(query: string, history = ""): Promise<string> {
+  const candidates = extractUsernameCandidates(query, history);
+  if (!candidates.length) return "";
+
+  const results = await Promise.all(
+    candidates.map((candidate) =>
+      supabase
+        .rpc("get_public_profile_by_username", { p_username: candidate })
+        .then(({ data, error }) => {
+          if (error) {
+            console.warn("[AfuAI/profile-lookup] Lookup failed", candidate, error.message);
+            return "";
+          }
+          return formatProfileRecord(data);
+        }),
+    ),
+  );
+
+  return results.filter(Boolean).join("\n\n");
+}
+
 /**
  * Retrieve query-relevant public AfuChat content using the existing authenticated
  * search index. Each result is then re-read with the same public filters used by
  * AfuSearch; no service-role access or private-table reads are used here.
  */
-export async function getAfuAiPublicContext(query: string): Promise<string> {
+export async function getAfuAiPublicContext(query: string, history = ""): Promise<string> {
   const searchText = cleanText(query, 180);
   if (searchText.length < 2) return "";
+
+  // Exact username resolution runs first: a handle the user named must resolve
+  // to its owner even when free-text search ranks other content higher.
+  const profileRecords = await getVerifiedProfileRecords(query, history).catch((lookupError) => {
+    console.warn("[AfuAI/profile-lookup] Exact username lookup failed", lookupError);
+    return "";
+  });
 
   const { data, error } = await supabase.rpc("search_public_content", {
     p_query: searchText,
@@ -50,7 +185,11 @@ export async function getAfuAiPublicContext(query: string): Promise<string> {
     p_verified_only: false,
     p_sort_mode: "relevance",
   });
-  if (error) throw error;
+  if (error) {
+    // A verified profile record is still authoritative when search fails.
+    if (profileRecords) return profileRecords;
+    throw error;
+  }
 
   const rows = (Array.isArray(data) ? data : [])
     .filter((row: any) => row?.source_id && PUBLIC_SEARCH_TYPES.includes(row?.source_type))
@@ -60,7 +199,8 @@ export async function getAfuAiPublicContext(query: string): Promise<string> {
       score: Number(row.score) || 0,
     })) as SearchRow[];
 
-  if (!rows.length) return "";
+  // No free-text matches, but an exact username record may still be present.
+  if (!rows.length) return profileRecords;
 
   const idsFor = (type: string) =>
     rows.filter((row) => row.source_type === type).map((row) => row.source_id);
@@ -228,5 +368,6 @@ export async function getAfuAiPublicContext(query: string): Promise<string> {
   const partialNotice = failedTypes.length
     ? `\n(Some public categories could not be loaded: ${[...new Set(failedTypes)].join(", ")}.)`
     : "";
-  return context ? `${context}${partialNotice}` : "";
+  const searchContext = context ? `${context}${partialNotice}` : "";
+  return [profileRecords, searchContext].filter(Boolean).join("\n\n");
 }

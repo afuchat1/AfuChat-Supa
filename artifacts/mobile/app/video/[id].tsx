@@ -64,7 +64,8 @@ import UserName from "@/components/ui/UserName";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { useTheme } from "@/hooks/useTheme";
 import { RichText } from "@/components/ui/RichText";
-import { encodeId, decodeId, isUuid } from "@/lib/shortId";
+import { isUuid } from "@/lib/shortId";
+import { postPath, resolvePostId } from "@/lib/postSlug";
 import { getCachedVideoUri, cacheVideo, markVideoWatched, saveVideoForOffline, getOfflineVideos } from "@/lib/videoCache";
 import { storage } from "@/lib/storage/mmkv";
 import { recordWatchHistory } from "@/lib/watchHistory";
@@ -130,7 +131,7 @@ const SOCIAL_PLATFORMS = [
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type VideoPost = {
-  id: string; author_id: string; content: string; video_url: string;
+  id: string; slug?: string | null; public_number?: number | null; author_id: string; content: string; video_url: string;
   image_url: string | null; created_at: string; view_count: number;
   audio_name: string | null;
   music_track_id: string | null;
@@ -920,7 +921,7 @@ const VideoItem = React.memo(function VideoItem({
                 <RichText
                   style={vStyles.caption}
                   numberOfLines={expanded ? undefined : 1}
-                  linkColor="#258FE5"
+                  linkColor="#3934A3"
                   mentionDisplay="name"
                 >
                   {item.content}
@@ -1160,7 +1161,16 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
   const { colors, isDark } = useTheme();
   const params = useLocalSearchParams<{ id: string }>();
   const rawId = isEmbedded ? undefined : params.id;
-  const id = rawId && !isUuid(rawId) ? decodeId(rawId) : rawId;
+  // Public links carry a readable slug (or a legacy encoded id); resolve it to
+  // the post's row id. Raw UUID links keep working.
+  const [id, setId] = useState<string | undefined>(rawId && isUuid(rawId) ? rawId : undefined);
+  useEffect(() => {
+    let active = true;
+    if (!rawId) { setId(undefined); return; }
+    if (isUuid(rawId)) { setId(rawId); return; }
+    resolvePostId(rawId).then((resolved) => { if (active) setId(resolved ?? undefined); }).catch(() => {});
+    return () => { active = false; };
+  }, [rawId]);
   const { user, profile } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: SCREEN_W, height: SCREEN_H } = useWindowDimensions();
@@ -1409,7 +1419,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
 
     let query = supabase
       .from("posts")
-      .select(`id, author_id, content, video_url, image_url, created_at, like_count, audio_name, overlay_metadata, profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified)`)
+      .select(`id, slug, public_number, author_id, content, video_url, image_url, created_at, like_count, audio_name, overlay_metadata, profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified)`)
       .not("video_url", "is", null)
       .or("post_type.eq.video,post_type.is.null")
       .order("created_at", { ascending: false });
@@ -1500,7 +1510,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
           likeSnapshotStartedAt,
         );
         return ({
-        id: p.id, author_id: p.author_id, content: p.content || "",
+        id: p.id, slug: p.slug ?? null, public_number: (p as any).public_number ?? null, author_id: p.author_id, content: p.content || "",
         video_url: p.video_url, image_url: p.image_url || null, created_at: p.created_at,
         view_count: viewMap[p.id] || 0, audio_name: p.audio_name || null, music_track_id: readMusicTrackId(p.overlay_metadata),
         profile: { display_name: p.profiles?.display_name || "User", handle: p.profiles?.handle || "user", avatar_url: p.profiles?.avatar_url || null, is_verified: !!p.profiles?.is_verified || verifiedPlanAuthorIds.has(p.author_id), is_organization_verified: !!p.profiles?.is_organization_verified },
@@ -1610,7 +1620,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
           } else if (existingIdx === -1) {
             const { data: tRow } = await supabase
               .from("posts")
-              .select(`id, author_id, content, video_url, image_url, created_at, audio_name, overlay_metadata, profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified)`)
+              .select(`id, slug, public_number, author_id, content, video_url, image_url, created_at, audio_name, overlay_metadata, profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified)`)
               .eq("id", id).not("video_url", "is", null).maybeSingle();
             if (tRow) {
               const targetLikeStartedAt = Date.now();
@@ -1639,7 +1649,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
                 targetLikeStartedAt,
               );
               newVideos = [{
-                id: tRow.id, author_id: tRow.author_id, content: tRow.content || "",
+                id: tRow.id, slug: (tRow as any).slug ?? null, public_number: (tRow as any).public_number ?? null, author_id: tRow.author_id, content: tRow.content || "",
                 video_url: tRow.video_url, image_url: tRow.image_url || null, created_at: tRow.created_at,
                 view_count: 0, audio_name: tRow.audio_name || null, music_track_id: readMusicTrackId(tRow.overlay_metadata),
                 profile: { display_name: (tRow.profiles as any)?.display_name || "User", handle: (tRow.profiles as any)?.handle || "user", avatar_url: (tRow.profiles as any)?.avatar_url || null, is_verified: !!(tRow.profiles as any)?.is_verified, is_organization_verified: !!(tRow.profiles as any)?.is_organization_verified },
@@ -1906,8 +1916,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
   }, [user]);
 
   function getVideoUrl(item: VideoPost): string {
-    const shortId = encodeId(item.id);
-    return `https://afuchat.com/video/${shortId}`;
+    return `https://afuchat.com${postPath(item)}`;
   }
 
   function showToast(msg: string, durationMs = 2500) {

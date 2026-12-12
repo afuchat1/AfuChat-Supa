@@ -10,28 +10,34 @@ export interface NearbyCoords {
 }
 
 async function getCoordsByIp(): Promise<NearbyCoords | null> {
+  // ipwho.is allows cross-origin reads; ipapi.co does not and ip-api.com only
+  // serves plain HTTP, so browsers block both. Keep them for native only.
   const endpoints: { url: string; parse: (d: any) => NearbyCoords | null }[] = [
-    {
-      url: "https://ipapi.co/json/",
-      parse: (d) =>
-        d?.latitude && d?.longitude
-          ? { lat: d.latitude, lng: d.longitude, source: "ip" }
-          : null,
-    },
-    {
-      url: "https://ip-api.com/json/?fields=status,lat,lon",
-      parse: (d) =>
-        d?.status === "success" && d?.lat && d?.lon
-          ? { lat: d.lat, lng: d.lon, source: "ip" }
-          : null,
-    },
     {
       url: "https://ipwho.is/",
       parse: (d) =>
-        d?.success && d?.latitude && d?.longitude
+        d?.success !== false && d?.latitude && d?.longitude
           ? { lat: d.latitude, lng: d.longitude, source: "ip" }
           : null,
     },
+    ...(Platform.OS === "web"
+      ? []
+      : [
+          {
+            url: "https://ipapi.co/json/",
+            parse: (d: any) =>
+              d?.latitude && d?.longitude
+                ? { lat: d.latitude, lng: d.longitude, source: "ip" as const }
+                : null,
+          },
+          {
+            url: "https://ip-api.com/json/?fields=status,lat,lon",
+            parse: (d: any) =>
+              d?.status === "success" && d?.lat && d?.lon
+                ? { lat: d.lat, lng: d.lon, source: "ip" as const }
+                : null,
+          },
+        ]),
   ];
 
   for (const ep of endpoints) {

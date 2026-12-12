@@ -55,7 +55,7 @@ export default function PaymentReturnScreen() {
         title: "Checking your payment",
         body: "We’re verifying the checkout with the payment provider. This may take a moment.",
         icon: "time-outline" as const,
-        iconColor: "#258FE5",
+        iconColor: "#3934A3",
       };
     }
     if (state === "confirmed") {
@@ -85,7 +85,7 @@ export default function PaymentReturnScreen() {
       title: "Payment submitted",
       body: "We received the checkout return, but could not verify it here. Check your wallet or donation status shortly.",
       icon: "information-circle-outline" as const,
-        iconColor: "#258FE5",
+        iconColor: "#3934A3",
     };
   }, [purpose, state]);
 
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 14,
-    backgroundColor: "#258FE5",
+    backgroundColor: "#3934A3",
   },
   primaryLabel: {
     color: "#FFFFFF",

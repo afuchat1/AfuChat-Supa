@@ -1,16 +1,27 @@
 import { Share, Platform } from "react-native";
 import { showAlert } from "./alert";
 import { encodeId } from "./shortId";
+import { postPath } from "./postSlug";
+import { storyPath } from "./shortLinks";
 
 const APP_BASE_URL = "https://afuchat.com";
 const WATERMARK = "AfuChat · Connect Everyone, Everywhere";
 
-export function getPostUrl(postId: string): string {
-  return `${APP_BASE_URL}/p/${encodeId(postId)}`;
+type ShareablePost = { id: string; slug?: string | null; public_number?: number | null };
+
+/** Short public URL for a post, article or video. */
+export function getPostUrl(post: ShareablePost): string {
+  return `${APP_BASE_URL}${postPath(post)}`;
 }
 
-export function getVideoUrl(postId: string): string {
-  return `${APP_BASE_URL}/video/${encodeId(postId)}`;
+export function getVideoUrl(post: ShareablePost): string {
+  return `${APP_BASE_URL}${postPath(post)}`;
+}
+
+/** Short public link for one post inside a public channel (/<handle>/12399). */
+export function getChannelPostUrl(handle: string, publicNumber: number | string): string {
+  const clean = String(handle || "").trim().replace(/^@/, "");
+  return `${APP_BASE_URL}/${encodeURIComponent(clean)}/${publicNumber}`;
 }
 
 export function getProfileUrl(handle: string): string {
@@ -19,10 +30,12 @@ export function getProfileUrl(handle: string): string {
 
 export async function sharePost(params: {
   postId: string;
+  slug?: string | null;
+  publicNumber?: number | null;
   authorName: string;
   content: string;
 }) {
-  const url = getPostUrl(params.postId);
+  const url = getPostUrl({ id: params.postId, slug: params.slug, public_number: params.publicNumber });
   const preview = params.content.length > 120 ? params.content.slice(0, 117) + "..." : params.content;
   const message =
     `${params.authorName} on AfuChat:\n"${preview}"\n\n${WATERMARK}\n${url}`;
@@ -39,10 +52,12 @@ export async function sharePost(params: {
 
 export async function shareVideo(params: {
   postId: string;
+  slug?: string | null;
+  publicNumber?: number | null;
   authorName: string;
   caption?: string;
 }) {
-  const url = getVideoUrl(params.postId);
+  const url = getVideoUrl({ id: params.postId, slug: params.slug, public_number: params.publicNumber });
   const preview = params.caption
     ? (params.caption.length > 120 ? params.caption.slice(0, 117) + "..." : params.caption)
     : "";
@@ -82,11 +97,13 @@ export async function shareProfile(params: {
 
 export async function shareArticle(params: {
   postId: string;
+  slug?: string | null;
+  publicNumber?: number | null;
   authorName: string;
   title: string;
   excerpt?: string;
 }) {
-  const url = getPostUrl(params.postId);
+  const url = getPostUrl({ id: params.postId, slug: params.slug, public_number: params.publicNumber });
   const body = params.excerpt
     ? `"${params.excerpt.slice(0, 120)}${params.excerpt.length > 120 ? "..." : ""}"`
     : "";
@@ -105,8 +122,14 @@ export async function shareArticle(params: {
 export async function shareStory(params: {
   userName: string;
   userId: string;
+  publicNumber?: number | null;
 }) {
-  const url = `${APP_BASE_URL}/stories/${encodeId(params.userId)}`;
+  // Short story number when the caller has one; older callers keep the encoded
+  // owner link, which the viewer still opens.
+  const url = `${APP_BASE_URL}${storyPath({
+    user_id: params.userId,
+    public_number: params.publicNumber,
+  })}`;
   const message = `Watch ${params.userName}'s story on AfuChat\n\n${WATERMARK}\n${url}`;
 
   try {

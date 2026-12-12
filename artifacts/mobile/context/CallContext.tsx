@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { showToast } from "@/lib/toast";
+import { startIncomingCallRingtone, stopIncomingCallRingtone } from "@/lib/callRingtone";
 import {
   acceptCall as engineAccept,
   addCallEngineListener,
@@ -119,6 +120,14 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       cleanupPromise.then((cleanup) => cleanup()).catch(() => {});
     };
   }, [isAuthenticated, user?.id]);
+
+  // Incoming calls ring the phone. No notification banner is posted for a
+  // ringing call — the recipient only gets a notification for a missed one.
+  useEffect(() => {
+    if (incomingNotice) startIncomingCallRingtone();
+    else stopIncomingCallRingtone();
+    return () => stopIncomingCallRingtone();
+  }, [incomingNotice]);
 
   const startCall = useCallback(async (params: {
     calleeId: string;

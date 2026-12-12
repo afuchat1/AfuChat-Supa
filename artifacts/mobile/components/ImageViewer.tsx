@@ -23,6 +23,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 import { supabase } from "@/lib/supabase";
+import { postKey } from "@/lib/postSlug";
 import { useAuth } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 
@@ -658,7 +659,7 @@ function PostChrome({
           activeOpacity={0.8}
           style={styles.authorInfo}
         >
-          <Avatar uri={meta.authorAvatar} name={meta.authorName} size={36} />
+          <Avatar uri={meta.authorAvatar} name={meta.authorName} size={36} userId={meta.authorId} />
           <View style={{ marginLeft: 10, flex: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <Text style={styles.authorName} numberOfLines={1}>{meta.authorName}</Text>
@@ -866,7 +867,7 @@ function AnimatedImageViewer({ images, initialIndex = 0, visible, onClose, meta 
   const navigateToPost = useCallback(() => {
     if (!meta?.postId) return;
     onClose();
-    setTimeout(() => router.push({ pathname: "/post/[id]", params: { id: meta.postId } } as any), 120);
+    setTimeout(() => router.push({ pathname: "/post/[id]", params: { id: postKey({ id: meta.postId }) } } as any), 120);
   }, [meta?.postId, onClose]);
 
   const openVisualSearch = useCallback(() => {
@@ -989,7 +990,7 @@ function SimpleImageViewer({ images, initialIndex = 0, visible, onClose, meta }:
   const navigateToPost = useCallback(() => {
     if (!meta?.postId) return;
     onClose();
-    setTimeout(() => router.push({ pathname: "/post/[id]", params: { id: meta.postId } } as any), 120);
+    setTimeout(() => router.push({ pathname: "/post/[id]", params: { id: postKey({ id: meta.postId }) } } as any), 120);
   }, [meta?.postId, onClose]);
 
   const openVisualSearch = useCallback(() => {
@@ -1296,7 +1297,7 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: "#258FE5",
+    backgroundColor: "#3934A3",
     justifyContent: "center",
     alignItems: "center",
     marginLeft: 6,

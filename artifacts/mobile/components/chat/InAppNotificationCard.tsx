@@ -38,6 +38,70 @@ type Props = {
   onContentAction: (notification: NotificationMessageData) => void;
 };
 
+const VERB_MARKERS = [
+  " liked ",
+  " followed ",
+  " started following ",
+  " reacted ",
+  " commented ",
+  " replied ",
+  " mentioned ",
+  " shared ",
+  " sent you ",
+  " tagged you ",
+];
+
+/**
+ * The notifications conversation only ever shows notification cards. When the
+ * notification metadata cannot be hydrated (offline cache, deleted event, or a
+ * realtime race) this rebuilds the card from the message that was delivered,
+ * keeping the name and action text exactly as they were written.
+ */
+export function notificationFromMessage(message: {
+  id: string;
+  encrypted_content?: string | null;
+  read_at?: string | null;
+}): NotificationMessageData {
+  const lines = (message.encrypted_content ?? "").split("\n");
+  const title = lines[0]?.trim() || null;
+  const body = lines.slice(1).join("\n").trim() || null;
+
+  let actorName = "";
+  let verb: string | null = null;
+  if (title) {
+    let markerIndex = -1;
+    for (const marker of VERB_MARKERS) {
+      const index = title.indexOf(marker);
+      if (index >= 0 && (markerIndex < 0 || index < markerIndex)) markerIndex = index;
+    }
+    if (markerIndex > 0) {
+      actorName = title.slice(0, markerIndex).trim();
+      verb = title.slice(markerIndex).trim();
+    } else {
+      verb = title;
+    }
+  }
+
+  return {
+    id: message.id,
+    message_id: message.id,
+    actor_id: null,
+    actor: actorName
+      ? { id: "", handle: null, display_name: actorName, avatar_url: null }
+      : null,
+    // A rebuilt notification never offers actions it cannot verify.
+    is_following: true,
+    kind: "generic",
+    title,
+    body,
+    cta_label: null,
+    cta_route: null,
+    entity_id: null,
+    metadata: verb ? { verb } : null,
+    read_at: message.read_at ?? null,
+  };
+}
+
 function getNotificationVerb(notification: NotificationMessageData): string {
   const metadata = notification.metadata ?? {};
   switch (notification.kind.toLowerCase()) {
@@ -73,6 +137,11 @@ function formatTime(value: string): string {
     : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+/**
+ * A notification reads as an ordinary incoming message: the same bubble shape
+ * as every other chat, with its actions ("Follow back", "View post") inline in
+ * the bubble so they run in place instead of sending you somewhere first.
+ */
 export default function InAppNotificationCard({
   notification,
   sentAt,
@@ -88,160 +157,161 @@ export default function InAppNotificationCard({
   const actorName = actorHandle
     ? `@${actorHandle}`
     : notification.actor?.display_name?.trim() || "AfuChat user";
+  const verb = (notification.metadata?.verb as string | undefined) ?? getNotificationVerb(notification);
   const isFollow = notification.kind.toLowerCase() === "follow";
   const canFollowBack = isFollow && !!actorId && !notification.is_following;
   const showFollowState = isFollow && !!actorId && notification.is_following;
   const showContentAction = !isFollow && !!notification.cta_label && canOpenContent;
+  const hasActions = canFollowBack || showFollowState || showContentAction;
 
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: colors.cardSurface,
-          borderColor: notification.read_at ? colors.border : accent,
-        },
-      ]}
-    >
-      {!notification.read_at && <View style={[styles.unreadDot, { backgroundColor: accent }]} />}
-      <View style={styles.row}>
+    <View style={styles.bubbleRow}>
+      <View style={[styles.bubble, { backgroundColor: colors.bubbleIncoming }]}>
+        {!notification.read_at && <View style={[styles.unreadDot, { backgroundColor: accent }]} />}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open ${actorName}'s profile`}
           disabled={!actorId}
           onPress={() => actorId && onPressActor(actorId, notification)}
-          style={styles.actorTapTarget}
+          style={styles.headRow}
         >
           <Avatar
             uri={notification.actor?.avatar_url}
             name={notification.actor?.display_name || actorHandle || "AfuChat user"}
-            size={46}
+            size={22}
             userId={actorId}
           />
+          <View style={styles.headText}>
+            <UserName userId={actorId} name={actorName} style={[styles.actorName, { color: colors.text }]} />
+            <Text style={[styles.verb, { color: colors.text }]}> {verb}</Text>
+          </View>
         </Pressable>
 
-        <View style={styles.copy}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={!actorId}
-            onPress={() => actorId && onPressActor(actorId, notification)}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
-              <UserName userId={actorId} name={actorName} style={[styles.actorName, { color: colors.text }]} />
-              <Text style={styles.actorLine}> {getNotificationVerb(notification)}</Text>
-            </View>
-          </Pressable>
-          {!!notification.body?.trim() && (
-            <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={2}>
-              {notification.body.trim()}
-            </Text>
-          )}
-          <Text style={[styles.time, { color: colors.textMuted }]}>{formatTime(sentAt)}</Text>
-        </View>
-
-        {canFollowBack && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Follow back ${actorName}`}
-            disabled={followBusy}
-            onPress={() => actorId && onFollowBack(notification)}
-            style={[
-              styles.actionButton,
-              styles.primaryAction,
-              { backgroundColor: accent, opacity: followBusy ? 0.75 : 1 },
-            ]}
-          >
-            {followBusy ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Text style={styles.primaryActionText}>Follow back</Text>
-            )}
-          </Pressable>
+        {!!notification.body?.trim() && (
+          <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={3}>
+            {notification.body.trim()}
+          </Text>
         )}
 
-        {showFollowState && (
-          <View style={[styles.actionButton, styles.secondaryAction, { borderColor: colors.border }]}>
-            <Ionicons name="checkmark" size={14} color={colors.textSecondary} />
-            <Text style={[styles.secondaryActionText, { color: colors.textSecondary }]}>Following</Text>
+        {hasActions && (
+          <View style={styles.actionsRow}>
+            {canFollowBack && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Follow back ${actorName}`}
+                disabled={followBusy}
+                onPress={() => actorId && onFollowBack(notification)}
+                style={[styles.actionButton, { backgroundColor: accent, opacity: followBusy ? 0.75 : 1 }]}
+              >
+                {followBusy ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.primaryActionText}>Follow back</Text>
+                )}
+              </Pressable>
+            )}
+
+            {showFollowState && (
+              <View style={[styles.actionButton, styles.secondaryAction, { borderColor: colors.border }]}>
+                <Ionicons name="checkmark" size={13} color={colors.textSecondary} />
+                <Text style={[styles.secondaryActionText, { color: colors.textSecondary }]}>Following</Text>
+              </View>
+            )}
+
+            {showContentAction && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => onContentAction(notification)}
+                style={[styles.actionButton, styles.secondaryAction, { borderColor: colors.border }]}
+              >
+                <Text style={[styles.secondaryActionText, { color: accent }]} numberOfLines={1}>
+                  {notification.cta_label}
+                </Text>
+                <Ionicons name="arrow-forward" size={12} color={accent} />
+              </Pressable>
+            )}
           </View>
         )}
 
-        {showContentAction && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => onContentAction(notification)}
-            style={[styles.actionButton, styles.secondaryAction, { borderColor: colors.border }]}
-          >
-            <Text style={[styles.secondaryActionText, { color: accent }]} numberOfLines={1}>
-              {notification.cta_label}
-            </Text>
-            <Ionicons name="arrow-forward" size={13} color={accent} />
-          </Pressable>
-        )}
+        <Text style={[styles.time, { color: colors.textMuted }]}>{formatTime(sentAt)}</Text>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  bubbleRow: {
+    flexDirection: "row",
+    justifyContent: "flex-start",
+    paddingLeft: 10,
+    paddingRight: 52,
+    marginBottom: 2,
+  },
+  bubble: {
     position: "relative",
-    marginHorizontal: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderRadius: 16,
+    maxWidth: "100%",
+    borderRadius: 18,
+    paddingHorizontal: 10,
+    paddingTop: 7,
+    paddingBottom: 4,
+    gap: 3,
   },
   unreadDot: {
     position: "absolute",
-    top: 9,
-    right: 9,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
+    top: 7,
+    right: 7,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
-  row: {
+  headRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 6,
   },
-  actorTapTarget: {
-    alignSelf: "flex-start",
-  },
-  copy: {
-    flex: 1,
+  headText: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    flexShrink: 1,
     minWidth: 0,
-    gap: 3,
   },
-  actorLine: {
+  actorName: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontFamily: "Inter_700Bold",
+  },
+  verb: {
     fontSize: 14,
     lineHeight: 19,
     fontFamily: "Inter_400Regular",
   },
-  actorName: {
-    fontFamily: "Inter_700Bold",
-  },
   body: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 17,
     fontFamily: "Inter_400Regular",
   },
+  actionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 2,
+  },
   time: {
+    alignSelf: "flex-end",
     fontSize: 10,
     lineHeight: 14,
     fontFamily: "Inter_400Regular",
   },
   actionButton: {
-    minHeight: 34,
-    maxWidth: 104,
-    paddingHorizontal: 9,
-    borderRadius: 18,
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: 16,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-  },
-  primaryAction: {
-    minWidth: 86,
   },
   primaryActionText: {
     color: "#FFFFFF",
@@ -252,11 +322,10 @@ const styles = StyleSheet.create({
   },
   secondaryAction: {
     borderWidth: 1,
-    minWidth: 34,
   },
   secondaryActionText: {
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 11,
+    lineHeight: 14,
     fontFamily: "Inter_600SemiBold",
     textAlign: "center",
     flexShrink: 1,

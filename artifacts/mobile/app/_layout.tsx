@@ -53,6 +53,7 @@ import { LanguageProvider } from "@/context/LanguageContext";
 import { AdvancedFeaturesProvider } from "@/context/AdvancedFeaturesContext";
 import { ChatPreferencesProvider } from "@/context/ChatPreferencesContext";
 import { DataModeProvider } from "@/context/DataModeContext";
+import { StoryAvailabilityProvider } from "@/context/StoryAvailabilityContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ToastContainer } from "@/components/ui/ToastContainer";
 import AlertModal from "@/components/ui/AlertModal";
@@ -779,6 +780,7 @@ export default function RootLayout() {
                         <AnimationGuardInit />
                         <CallProvider>
                           <ActivityTrackerSync />
+                          <StoryAvailabilityProvider />
                           <CrashReporterUserSync />
                           <CrashSupportHandler />
                           <PageWatcher />
@@ -872,7 +874,7 @@ function BootstrapErrorFallback({
           paddingHorizontal: 18,
           paddingVertical: 12,
           borderRadius: 12,
-          backgroundColor: "#258FE5",
+          backgroundColor: "#3934A3",
         }}
       >
         <Text style={{ color: "#fff", fontWeight: "600" }}>Try again</Text>

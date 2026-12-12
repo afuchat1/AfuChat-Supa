@@ -74,7 +74,14 @@ export default function PushNotificationManager() {
           response.actionIdentifier === PUSH_ACTION_DEFAULT ||
           response.actionIdentifier === PUSH_ACTION_ACCEPT_CALL;
         if (shouldOpen) {
-          if (response.actionIdentifier === PUSH_ACTION_ACCEPT_CALL && target.callId) {
+          if (target.callEvent === "missed") {
+            // A missed call opens the conversation it came from; the call
+            // itself is already over.
+            if (target.chatId) {
+              void dismissChatNotifications(target.chatId);
+              safeRouter.navigate({ pathname: "/chat/[id]", params: { id: target.chatId } } as any);
+            }
+          } else if (response.actionIdentifier === PUSH_ACTION_ACCEPT_CALL && target.callId) {
             safeRouter.navigate({ pathname: "/call/[id]", params: { id: target.callId } } as any);
           } else if (target.callId) {
             safeRouter.navigate({ pathname: "/call/[id]", params: { id: target.callId } } as any);

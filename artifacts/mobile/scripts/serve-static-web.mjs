@@ -71,6 +71,8 @@ const contentTypes = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".webp": "image/webp",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
@@ -208,6 +210,9 @@ createServer(async (request, response) => {
 
     const fileType = contentTypes[extname(filePath)] || "application/octet-stream";
     if (filePath.endsWith(".html")) {
+      // Every visitor — browser, search engine or AI agent — gets the real Expo
+      // document, so public pages keep the app's exact layout and can be
+      // rendered and screenshotted by crawlers. Only metadata is injected.
       const html = await readFile(filePath, "utf8");
       const enhancedHtml = await decoratePublicHtml(pathname, html);
       sendContent(request, response, {

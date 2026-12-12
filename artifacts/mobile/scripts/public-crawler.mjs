@@ -140,7 +140,7 @@ async function getProfile(id) {
       ["author_id", `eq.${id}`],
       ["or", "(visibility.eq.public,visibility.is.null)"],
     ]),
-    rows("posts", "id,content,image_url,article_cover_url,video_url,post_type,article_title,created_at", [
+    rows("posts", "id,slug,public_number,content,image_url,article_cover_url,video_url,post_type,article_title,created_at", [
       ["author_id", `eq.${id}`],
       ["or", "(visibility.eq.public,visibility.is.null)"],
       ["order", "created_at.desc"],
@@ -175,7 +175,7 @@ export function profileContent(data) {
     const kind = text(post.post_type || "post");
     const title = text(post.article_title || post.content || `${kind} shared on AfuChat`);
     const media = publicMedia([{ image_url: post.image_url }, { image_url: post.article_cover_url }]);
-    return `<a href="/post/${encodeURIComponent(post.id)}">${escapeHtml(title)}${media.length ? ` (${media.length} public image${media.length === 1 ? "" : "s"})` : ""} — ${escapeHtml(formatDate(post.created_at))}</a>`;
+    return `<a href="/post/${encodeURIComponent(post.public_number || post.slug || post.id)}">${escapeHtml(title)}${media.length ? ` (${media.length} public image${media.length === 1 ? "" : "s"})` : ""} — ${escapeHtml(formatDate(post.created_at))}</a>`;
   });
   const stats = [
     data.followers !== null && `Followers: ${data.followers ?? 0}`,
@@ -183,9 +183,41 @@ export function profileContent(data) {
     data.posts !== null && `Public posts: ${data.posts ?? 0}`,
   ].filter(Boolean);
 
+  const handle = text(p.handle);
+  const canonicalPath = handle ? `/@${encodeURIComponent(handle)}` : undefined;
+  const image = typeof p.avatar_url === "string" && /^https:\/\//i.test(p.avatar_url) ? p.avatar_url : null;
+  const followerLabel = data.followers === null || data.followers === undefined
+    ? ""
+    : `${Number(data.followers).toLocaleString("en-US")} followers`;
   return {
-    title: `${displayName} (@${text(p.handle)}) on AfuChat`,
-    description: text(p.bio || `${displayName}'s public AfuChat profile.`),
+    title: `${displayName} (@${handle}) on AfuChat`,
+    // Followers are part of the description so a search result states the same
+    // audience size the app shows on the profile.
+    description: text(
+      [p.bio, followerLabel && `${followerLabel} on AfuChat`].filter(Boolean).join(" · ")
+      || `${displayName}'s public AfuChat profile.`,
+    ),
+    // Every profile URL (/handle, /@handle, /contact/:id) canonicalises to one
+    // address so search engines index a single page instead of duplicates.
+    canonicalPath,
+    schemaType: "ProfilePage",
+    image,
+    schema: {
+      mainEntity: {
+        "@type": "Person",
+        name: displayName,
+        ...(handle ? { alternateName: `@${handle}` } : {}),
+        ...(canonicalPath ? { url: `https://afuchat.com${canonicalPath}` } : {}),
+        ...(image ? { image } : {}),
+        ...(followerLabel ? {
+          interactionStatistic: {
+            "@type": "InteractionCounter",
+            interactionType: "https://schema.org/FollowAction",
+            userInteractionCount: Number(data.followers),
+          },
+        } : {}),
+      },
+    },
     html: `
       <h1>${escapeHtml(displayName)}</h1>
       <p>Public AfuChat profile: @${escapeHtml(p.handle)}</p>
@@ -239,7 +271,7 @@ export async function publicPostPages() {
   // followers-only, group-only, or otherwise restricted posts.
   const posts = await rows(
     "posts",
-    "id,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
+    "id,slug,public_number,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
     [
       ["or", "(visibility.eq.public,visibility.is.null)"],
       ["order", "created_at.desc"],
@@ -254,6 +286,8 @@ export async function publicPostPages() {
         : (post.post_type === "video" && post.video_url ? "video" : "post");
       return {
         id: String(post.id),
+        slug: post.slug ? String(post.slug) : null,
+        publicNumber: post.public_number ? String(post.public_number) : null,
         kind,
         createdAt: post.created_at || null,
         videoUrl: post.video_url || null,
@@ -262,11 +296,16 @@ export async function publicPostPages() {
     });
 }
 
-async function postById(id, requiredType = null) {
+async function postById(idOrSlug, requiredType = null) {
+  // Public post URLs carry a short number (/post/1080); older links carry a
+  // slug, an encoded id, or the raw UUID.
+  const raw = String(idOrSlug || "").trim();
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw);
+  const column = isUuid ? "id" : /^\d+$/.test(raw) ? "public_number" : "slug";
   const post = await first("posts",
-    "id,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
+    "id,slug,public_number,author_id,content,image_url,created_at,view_count,like_count,post_type,visibility,article_title,article_body,video_url,audio_name,profiles!posts_author_id_fkey(display_name,handle,avatar_url,is_verified,is_organization_verified),post_images(image_url,display_order)",
     [
-      ["id", `eq.${id}`],
+      [column, `eq.${raw}`],
       ["or", "(visibility.eq.public,visibility.is.null)"],
       ...(requiredType === "video" ? [["video_url", "not.is.null"]] : []),
     ],
@@ -280,14 +319,18 @@ function postContent(post, kind = "post") {
   const author = post.profiles || {};
   const authorName = text(author.display_name || author.handle || "AfuChat user");
   const body = text(kind === "article" ? (post.article_body || post.content) : post.content);
-  const title = text(post.article_title || (kind === "article" ? "AfuChat article" : `${kind[0].toUpperCase()}${kind.slice(1)} on AfuChat`));
+  // Fall back to the post's own words so every public post gets a distinct
+  // title instead of hundreds of identical "Post on AfuChat" documents.
+  const bodyTitle = body ? `${body.slice(0, 70)}${body.length > 70 ? "…" : ""}` : "";
+  const title = text(post.article_title || bodyTitle || `${kind[0].toUpperCase()}${kind.slice(1)} on AfuChat`);
   const images = [
     post.image_url,
     ...publicMedia((post.post_images || []).sort((a, b) => (a.display_order || 0) - (b.display_order || 0))),
   ].filter(Boolean);
   return {
     title: `${title} — AfuChat`,
-    description: body || `${kind} shared by @${text(author.handle)}`,
+    description: (body || `${kind} shared by @${text(author.handle)}`).slice(0, 300),
+    schemaType: kind === "article" ? "Article" : kind === "video" ? "VideoObject" : "SocialMediaPosting",
     image: images.find((url) => typeof url === "string" && /^https:\/\//i.test(url)) || null,
     html: `
       <h1>${escapeHtml(title)}</h1>
@@ -332,6 +375,8 @@ function channelContent(channel) {
   return {
     title: `${name} (@${text(channel.handle)}) — AfuChat`,
     description: text(channel.description || `${name} is a public AfuChat channel.`),
+    schemaType: "WebPage",
+    image: typeof channel.avatar_url === "string" && /^https:\/\//i.test(channel.avatar_url) ? channel.avatar_url : null,
     html: `
       <h1>${escapeHtml(name)}</h1>
       <p>Public AfuChat channel: @${escapeHtml(channel.handle)}</p>
@@ -359,6 +404,8 @@ function companyContent(company) {
   return {
     title: `${name} — AfuChat`,
     description: text(company.tagline || company.description || `${name}'s public AfuChat company page.`),
+    schemaType: "Organization",
+    image: typeof company.logo_url === "string" && /^https:\/\//i.test(company.logo_url) ? company.logo_url : null,
     html: `
       <h1>${escapeHtml(name)}</h1>
       <p>Public AfuChat company page: ${escapeHtml(company.slug)}</p>
@@ -425,33 +472,116 @@ async function contentForPath(pathname) {
   return null;
 }
 
-export function injectMeta(html, content) {
+// Search engines, social link unfurlers and AI agents that do not execute
+// JavaScript. They get a fully server-rendered public document instead of the
+// app shell. In-app browsers (TikTok/Facebook/Instagram/Telegram webviews) are
+// deliberately NOT matched so real visitors still get the app.
+const CRAWLER_PATTERN = /(googlebot|google-inspectiontool|googleother|adsbot-google|mediapartners-google|bingbot|bingpreview|msnbot|yandexbot|yandeximages|duckduckbot|baiduspider|applebot|slurp|sogou|exabot|facebookexternalhit|facebookcatalog|meta-externalagent|facebot|twitterbot|linkedinbot|slackbot|discordbot|pinterestbot|embedly|iframely|redditbot|tumblr|skypeuripreview|vkshare|w3c_validator|bytespider|gptbot|oai-searchbot|chatgpt-user|claudebot|claude-web|anthropic-ai|perplexitybot|perplexity-user|ccbot|amazonbot|cohere-ai|youbot|diffbot|ai2bot|omgili|omgilibot|semrushbot|ahrefsbot|mj12bot|dotbot|rogerbot|screaming frog|sitebulb|scrapy|crawler|spider)/i;
+
+export function isCrawler(userAgent) {
+  return CRAWLER_PATTERN.test(String(userAgent || ""));
+}
+
+/**
+ * A complete, dependency-free HTML document for one public URL: readable
+ * content plus the metadata and structured data crawlers and unfurlers read.
+ */
+export function renderContentDocument(pathname, content) {
+  const canonicalPath = content.canonicalPath || pathname;
+  const canonicalUrl = `https://afuchat.com${canonicalPath === "/" ? "" : canonicalPath}`;
   const title = escapeHtml(content.title);
   const description = escapeHtml(content.description);
-  const metadata = `
-    <title>${title}</title>
-    <meta name="description" content="${description}">
-    <meta property="og:title" content="${title}">
-    <meta property="og:description" content="${description}">
-  `;
-  return html
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`)
-    .replace(/<meta\s+name=["']description["'][^>]*>/i, `<meta name="description" content="${description}">`)
-    .replace("</head>", `${metadata}</head>`);
+  const image = typeof content.image === "string" && /^https:\/\//i.test(content.image) ? content.image : "";
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": content.schemaType || "WebPage",
+    name: content.title,
+    description: content.description,
+    url: canonicalUrl,
+    ...(image ? { image } : {}),
+    isPartOf: { "@type": "WebSite", name: "AfuChat", url: "https://afuchat.com/" },
+    publisher: { "@type": "Organization", name: "AfuChat", url: "https://afuchat.com/" },
+  };
+  const safeSchema = JSON.stringify(schema).replaceAll("<", "\\u003c");
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><meta name="description" content="${description}">
+<link rel="canonical" href="${escapeHtml(canonicalUrl)}">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta property="og:site_name" content="AfuChat"><meta property="og:type" content="website">
+<meta property="og:title" content="${title}"><meta property="og:description" content="${description}">
+<meta property="og:url" content="${escapeHtml(canonicalUrl)}">
+${image ? `<meta property="og:image" content="${escapeHtml(image)}"><meta name="twitter:image" content="${escapeHtml(image)}">` : ""}
+<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">
+<meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">
+<script type="application/ld+json">${safeSchema}</script>
+<style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172033;font:16px/1.65 system-ui,-apple-system,sans-serif}header{padding:18px 22px;background:#fff;border-bottom:1px solid #e5e9f0}header a{color:#3934A3;text-decoration:none;font-weight:800;font-size:20px}main{max-width:780px;margin:30px auto;padding:28px;background:#fff;border:1px solid #e5e9f0;border-radius:16px;overflow-wrap:anywhere}h1{line-height:1.25}p{color:#374151}a{color:#2458d3}img,video{max-width:100%;height:auto;border-radius:12px}@media(max-width:600px){main{margin:16px;padding:20px;border-radius:12px}}</style>
+</head><body><header><a href="/">AfuChat</a></header><main>${content.html}<p><a href="${escapeHtml(pathname)}">Open AfuChat</a></p></main></body></html>`;
+}
+
+export async function publicContentForPath(pathname) {
+  if (!isConfigured()) return null;
+  const key = pathname.toLowerCase();
+  const cached = cacheGet(key);
+  if (cached !== null) return cached;
+  try {
+    return cacheSet(key, await contentForPath(pathname));
+  } catch (error) {
+    console.warn("[public-crawler] content generation failed:", error?.message || error);
+    cacheSet(key, null);
+    return null;
+  }
+}
+
+export function injectMeta(html, content, pathname = "/") {
+  const title = escapeHtml(content.title);
+  const description = escapeHtml(content.description);
+  const canonicalPath = content.canonicalPath || pathname;
+  const canonicalUrl = `https://afuchat.com${canonicalPath === "/" ? "" : canonicalPath}`;
+  const image = typeof content.image === "string" && /^https:\/\//i.test(content.image) ? content.image : "";
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": content.schemaType || "WebPage",
+    name: content.title,
+    description: content.description,
+    url: canonicalUrl,
+    ...(image ? { image } : {}),
+    ...(content.schema || {}),
+  };
+  const metadata = [
+    `<meta name="description" content="${description}">`,
+    `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">`,
+    `<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="AfuChat">`,
+    `<meta property="og:title" content="${title}">`,
+    `<meta property="og:description" content="${description}">`,
+    `<meta property="og:url" content="${escapeHtml(canonicalUrl)}">`,
+    image ? `<meta property="og:image" content="${escapeHtml(image)}">` : "",
+    `<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">`,
+    `<meta name="twitter:title" content="${title}">`,
+    `<meta name="twitter:description" content="${description}">`,
+    image ? `<meta name="twitter:image" content="${escapeHtml(image)}">` : "",
+    `<script type="application/ld+json">${JSON.stringify(schema).replaceAll("<", "\\u003c")}</script>`,
+  ].filter(Boolean).join("\n    ");
+
+  // Replace in place so repeated builds and requests never stack duplicate tags.
+  const cleaned = html
+    .replace(/<title>[\s\S]*?<\/title>\s*/gi, "")
+    .replace(/<meta\s+name=["']description["'][^>]*>\s*/gi, "")
+    .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, "")
+    .replace(/<meta\s+property=["']og:[^"']*["'][^>]*>\s*/gi, "")
+    .replace(/<meta\s+name=["']twitter:[^"']*["'][^>]*>\s*/gi, "")
+    .replace(/<meta\s+name=["']robots["'][^>]*>\s*/gi, "")
+    .replace(/<script\s+type=["']application\/ld\+json["']>[\s\S]*?<\/script>\s*/gi, "");
+
+  const withTitle = cleaned.replace("</head>", `<title>${title}</title></head>`);
+
+  return withTitle.replace("</head>", `${metadata}\n</head>`);
 }
 
 export async function decoratePublicHtml(pathname, html) {
   if (!isConfigured() || !html || !/^\/?[^?]*$/i.test(pathname)) return html;
-  const key = pathname.toLowerCase();
-  let content = cacheGet(key);
-  if (content === null) {
-    try {
-      content = await contentForPath(pathname);
-      cacheSet(key, content);
-    } catch (error) {
-      console.warn("[public-crawler] content generation failed:", error?.message || error);
-      cacheSet(key, null);
-    }
-  }
-  return content ? injectMeta(html, content) : html;
+  const content = await publicContentForPath(pathname);
+  return content ? injectMeta(html, content, pathname) : html;
 }

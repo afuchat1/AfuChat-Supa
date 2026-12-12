@@ -36,6 +36,7 @@ import { useTheme } from "@/hooks/useTheme";
 import StorySoundtrackAudio from "@/components/stories/StorySoundtrackAudio";
 import { getMusicPlaybackUri, listOfflineMusicTracks, searchMusicTracksByIds } from "@/lib/afuMusic";
 import { IMAGE_STORY_DURATION_SECONDS } from "@/lib/storyTiming";
+import { isShortNumber, resolveStoryLink } from "@/lib/shortLinks";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 
 const STORY_DURATION = IMAGE_STORY_DURATION_SECONDS * 1000;
@@ -81,7 +82,15 @@ type Viewer = {
 };
 
 export default function ViewStoryScreen() {
-  const { userId, storyId } = useLocalSearchParams<{ userId: string; storyId?: string }>();
+  const { userId: routeUserId, storyId: routeStoryId } = useLocalSearchParams<{
+    userId: string;
+    storyId?: string;
+  }>();
+  // A short story link (/stories/412) resolves to its owner and story before
+  // anything loads; links older builds open (owner UUID or base62 code) are
+  // passed through untouched.
+  const [userId, setUserId] = useState(routeUserId);
+  const [storyId, setStoryId] = useState(routeStoryId);
   const { user, profile } = useAuth();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
@@ -98,6 +107,37 @@ export default function ViewStoryScreen() {
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [mediaError, setMediaError] = useState(false);
   const [storyMusicUri, setStoryMusicUri] = useState<string | null>(null);
+
+  // Resolve a short story link (/stories/412) into its owner and story before
+  // loading. Links older builds open (owner UUID or base62 code) pass through.
+  useEffect(() => {
+    if (!routeUserId || !isShortNumber(routeUserId)) {
+      setUserId(routeUserId);
+      setStoryId(routeStoryId);
+      return;
+    }
+    let active = true;
+    resolveStoryLink(routeUserId)
+      .then((target) => {
+        if (!active) return;
+        if (target) {
+          setUserId(target.userId);
+          if (target.storyId) setStoryId(target.storyId);
+          return;
+        }
+        // Expired or missing story: stop loading so the viewer closes itself.
+        setStoriesLoaded(true);
+        setStories([]);
+      })
+      .catch(() => {
+        if (!active) return;
+        setStoriesLoaded(true);
+        setStories([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [routeUserId, routeStoryId]);
   // expo-video's web replace() calls HTMLMediaElement.play() without
   // handling its promise. Give web a new player with the resolved source
   // instead of replacing a currently loading source; native keeps the
@@ -172,7 +212,9 @@ export default function ViewStoryScreen() {
 
   // ── Load stories ────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!userId) return;
+    // A short link is resolved first; loading with the raw number would fetch
+    // nothing and close the viewer before the real owner is known.
+    if (!userId || isShortNumber(userId)) return;
     setStoriesLoaded(false);
     let cancelled = false;
     const applyStories = (rows: any[]) => {
@@ -877,7 +919,7 @@ export default function ViewStoryScreen() {
             onPress={() => { try { inPip ? storyVideoRef.current?.stopPictureInPicture() : storyVideoRef.current?.startPictureInPicture(); } catch {} }}
             activeOpacity={0.8}
           >
-            <Ionicons name={inPip ? "contract" : "expand"} size={20} color={inPip ? "#258FE5" : "#fff"} />
+            <Ionicons name={inPip ? "contract" : "expand"} size={20} color={inPip ? "#3934A3" : "#fff"} />
           </TouchableOpacity>
         )}
         <TouchableOpacity
@@ -1438,7 +1480,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#258FE5",
+    backgroundColor: "#3934A3",
     alignItems: "center",
     justifyContent: "center",
   },

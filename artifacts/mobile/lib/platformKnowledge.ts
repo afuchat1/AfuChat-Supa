@@ -24,7 +24,7 @@ const ROUTE_DESCRIPTIONS: Record<string, string> = {
   "/me": "Your profile",
   "/chat/new": "Start a direct message",
   "/moments": "Moments feed",
-  "/post/[id]": "Open a post by its id",
+  "/post/[id]": "Open a post by its readable slug",
   "/premium": "Gold and Platinum subscription plans",
   "/profile/edit": "Edit your profile",
   "/settings": "Settings",

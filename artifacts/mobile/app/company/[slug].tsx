@@ -30,6 +30,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { useOpenLink } from "@/lib/useOpenLink";
 import { supabase, supabaseUrl, supabaseAnonKey } from "@/lib/supabase";
+import { postKey } from "@/lib/postSlug";
 import { showAlert } from "@/lib/alert";
 import UserName from "@/components/ui/UserName";
 import { uploadToStorage } from "@/lib/mediaUpload";
@@ -770,7 +771,7 @@ export default function CompanyPageScreen() {
             return (
               <TouchableOpacity
                 style={[styles.postCard, { backgroundColor: colors.background, borderColor: colors.border }]}
-                onPress={() => router.push({ pathname: "/post/[id]", params: { id: item.id, org: "1" } } as any)}
+                onPress={() => router.push({ pathname: "/post/[id]", params: { id: postKey(item), org: "1" } } as any)}
                 activeOpacity={0.97}
               >
                 {/* Post header */}
@@ -824,7 +825,7 @@ export default function CompanyPageScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.likeBtn}
-                    onPress={() => router.push({ pathname: "/post/[id]", params: { id: item.id, org: "1" } } as any)}
+                    onPress={() => router.push({ pathname: "/post/[id]", params: { id: postKey(item), org: "1" } } as any)}
                     activeOpacity={0.7}
                   >
                     <Ionicons name="chatbubble-outline" size={17} color={colors.textMuted} />

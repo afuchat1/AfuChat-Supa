@@ -129,6 +129,7 @@ function getTarget(response: PushResponse) {
     storyId: stringValue(data.storyId ?? data.story_id),
     storyOwnerId: stringValue(data.storyOwnerId ?? data.story_owner_id),
     callId: stringValue(data.callId ?? data.call_id),
+    callEvent: stringValue(data.callEvent ?? data.call_event),
     callerId: stringValue(data.callerId ?? data.caller_id),
     callerName: stringValue(data.callerName ?? data.caller_name),
     callerAvatar: stringValue(data.callerAvatar ?? data.caller_avatar),
@@ -654,20 +655,22 @@ export type NotifyCallRecipientParams = {
 
 export async function notifyCallRecipient(params: NotifyCallRecipientParams) {
   if (!params.recipientId || !params.senderId || params.recipientId === params.senderId) return;
+  // A ringing call is a silent data push: it wakes the app so the phone rings
+  // and never posts a notification banner.
   const { error } = await supabase.functions.invoke("send-push-notification", {
     body: {
       recipientUserIds: [params.recipientId],
       senderId: params.senderId,
       senderName: params.callerName,
       senderAvatarUrl: params.callerAvatar ?? null,
-      title: "Incoming voice call",
-      body: `${params.callerName || "Someone"} is calling you`,
       callId: params.callId,
       chatId: params.chatId ?? null,
       categoryId: PUSH_CATEGORY_CALL,
+      callEvent: "ringing",
       channelId: PUSH_ANDROID_CHANNELS.calls.id,
       data: {
         callId: params.callId,
+        callEvent: "ringing",
         callerId: params.senderId,
         callerName: params.callerName,
         callerAvatar: params.callerAvatar ?? "",
@@ -677,4 +680,43 @@ export async function notifyCallRecipient(params: NotifyCallRecipientParams) {
     },
   });
   if (error && __DEV__) console.warn("[push] call delivery request failed", error.message);
+}
+
+export type NotifyMissedCallParams = {
+  recipientId: string;
+  callerId: string;
+  callerName: string;
+  callerAvatar?: string | null;
+  callId: string;
+  chatId?: string | null;
+};
+
+/** Only a call the recipient never answered raises a notification. */
+export async function notifyMissedCall(params: NotifyMissedCallParams) {
+  if (!params.recipientId || !params.callerId || params.recipientId === params.callerId) return;
+  const { error } = await supabase.functions.invoke("send-push-notification", {
+    body: {
+      recipientUserIds: [params.recipientId],
+      senderId: params.callerId,
+      senderName: params.callerName,
+      senderAvatarUrl: params.callerAvatar ?? null,
+      title: "Missed call",
+      body: params.callerName ? `${params.callerName} · Voice call` : "Voice call",
+      callId: params.callId,
+      chatId: params.chatId ?? null,
+      categoryId: PUSH_CATEGORY_CALL,
+      callEvent: "missed",
+      channelId: PUSH_ANDROID_CHANNELS.calls.id,
+      data: {
+        callId: params.callId,
+        callEvent: "missed",
+        callerId: params.callerId,
+        callerName: params.callerName,
+        callerAvatar: params.callerAvatar ?? "",
+        chatId: params.chatId ?? "",
+        categoryId: PUSH_CATEGORY_CALL,
+      },
+    },
+  });
+  if (error && __DEV__) console.warn("[push] missed call delivery request failed", error.message);
 }

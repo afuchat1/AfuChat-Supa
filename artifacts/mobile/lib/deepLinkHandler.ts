@@ -6,7 +6,7 @@
  * Supported URL formats:
  *   afuchat://settings              -> open Settings screen
  *   afuchat://wallet                -> open the AfuPay wallet screen
- *   afuchat://chat/:id              -> open a specific chat
+ *   afuchat://chat/:id              -> open a specific chat (UUID, encoded id or short number)
  *   afuchat://profile               -> open My Profile tab
  *   afuchat://discover              -> open Discover tab
  *   afuchat://chats                 -> open Chats tab
@@ -21,7 +21,7 @@
  *   https://afuchat.com/company/:slug -> company page
  *   https://afuchat.com/freelance/:id -> freelance listing
  *   https://afuchat.com/shop/:userId  -> user shop
- *   https://afuchat.com/stories/:userId -> story viewer
+ *   https://afuchat.com/stories/:id  -> story viewer (short number, UUID or encoded owner id)
  *   https://afuchat.com/red-envelope/:id -> red envelope
  *   https://afuchat.com/id/:afuId   -> profile by AfuID
  *   https://afuchat.com/@handle     -> user profile (with @ prefix)
@@ -29,6 +29,7 @@
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { decodeId } from "./shortId";
+import { postKey } from "./postSlug";
 import { parsePaymentReturnParams } from "./paymentReturn";
 
 export const PENDING_JOIN_KEY = "pending_join_group_id";
@@ -226,7 +227,9 @@ export async function handleIncomingUrl(
     // 2. /chat/:id -- open a specific conversation
     if (segments.length === 2 && segments[0] === "chat") {
       const chatId = decodePathSegment(segments[1]);
-      if (isChatId(chatId)) {
+      // Short conversation links (/chat/912) are resolved by the chat screen.
+      // UUID and encoded ids from older builds take the same route below.
+      if (/^\d+$/.test(chatId) || isChatId(chatId)) {
         return { type: "navigate", path: "/chat/[id]", params: { id: chatId } };
       }
     }
@@ -276,7 +279,13 @@ export async function handleIncomingUrl(
       } else if (isShortCode(code)) {
         try { const d = decodeId(code); if (isUUID(d)) postId = d; } catch {}
       }
-      if (postId) return { type: "navigate", path: "/post/[id]", params: { id: postId } };
+      if (postId) {
+        return {
+          type: "navigate",
+          path: "/post/[id]",
+          params: { id: isUUID(code) ? postKey({ id: postId }) : code },
+        };
+      }
     }
 
     // 2c. /video/:id -- video detail (UUID or base-62 shortId)
@@ -288,7 +297,13 @@ export async function handleIncomingUrl(
       } else if (isShortCode(code)) {
         try { const d = decodeId(code); if (isUUID(d)) videoId = d; } catch {}
       }
-      if (videoId) return { type: "navigate", path: "/video/[id]", params: { id: videoId } };
+      if (videoId) {
+        return {
+          type: "navigate",
+          path: "/video/[id]",
+          params: { id: isUUID(code) ? postKey({ id: videoId }) : code },
+        };
+      }
     }
 
     // 2d. /article/:id -- article detail
@@ -300,7 +315,13 @@ export async function handleIncomingUrl(
       } else if (isShortCode(articleId)) {
         try { const d = decodeId(articleId); if (isUUID(d)) resolvedId = d; } catch {}
       }
-      if (resolvedId) return { type: "navigate", path: "/article/[id]", params: { id: resolvedId } };
+      if (resolvedId) {
+        return {
+          type: "navigate",
+          path: "/article/[id]",
+          params: { id: isUUID(articleId) ? postKey({ id: resolvedId }) : articleId },
+        };
+      }
     }
 
     // 2e. /channel/:id -- legacy channel link; the route bridges into chat
@@ -328,9 +349,14 @@ export async function handleIncomingUrl(
       return { type: "navigate", path: "/app/afumarket", params: { section: "storefront", userId: segments[1] } };
     }
 
-    // 2j. /stories/:userId -- story viewer
+    // 2j. /stories/:id -- story viewer. A short story number (/stories/412) is
+    // resolved by the story link route; UUID and base62 owner links from older
+    // builds keep opening that user's stories directly.
     if (segments.length === 2 && segments[0] === "stories") {
       const code = segments[1];
+      if (/^\d+$/.test(code)) {
+        return { type: "navigate", path: "/stories/[id]", params: { id: code } };
+      }
       let userId: string | null = null;
       if (isUUID(code)) {
         userId = code;

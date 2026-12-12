@@ -31,6 +31,8 @@ import Image from "@/components/ui/OptimizedImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { sharePost } from "@/lib/share";
+import { resolvePostId } from "@/lib/postSlug";
+import { isUuid } from "@/lib/shortId";
 import { MusicShareCard } from "@/components/music/MusicShareCard";
 import { Ionicons } from "@expo/vector-icons";
 import { openExternalLink } from "@/lib/openExternalLink";
@@ -246,6 +248,8 @@ function PostImageCarousel({ images, width, onPress, onDoubleTap }: {
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Post = {
   id: string;
+  slug?: string | null;
+  public_number?: number | null;
   author_id: string;
   content: string;
   image_url: string | null;
@@ -265,7 +269,17 @@ type RecordState = "idle" | "recording" | "recorded";
 // ─── Main screen ─────────────────────────────────────────────────────────────
 export default function PostDetailScreen() {
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const { id, org } = useLocalSearchParams<{ id: string; org?: string }>();
+  const { id: routeId, org } = useLocalSearchParams<{ id: string; org?: string }>();
+  // Public links carry a readable slug (or a legacy encoded id); resolve it to
+  // the post's row id before anything loads. Raw UUID links keep working.
+  const [id, setId] = useState<string | null>(isUuid(routeId ?? "") ? (routeId as string) : null);
+  useEffect(() => {
+    let active = true;
+    if (!routeId) { setId(null); return; }
+    if (isUuid(routeId)) { setId(routeId); return; }
+    resolvePostId(routeId).then((resolved) => { if (active) setId(resolved); }).catch(() => {});
+    return () => { active = false; };
+  }, [routeId]);
   const { colors, isDark } = useTheme();
   const { accent } = useAppAccent();
   const { user, profile } = useAuth();
@@ -365,7 +379,7 @@ export default function PostDetailScreen() {
         const cachedPost = await getLocalFeedPost(id);
         if (cachedPost && !cancelled) {
           if (cachedPost.post_type === "video") {
-            router.replace({ pathname: "/video/[id]", params: { id } } as any);
+            router.replace({ pathname: "/video/[id]", params: { id: (cachedPost as any).slug || id } } as any);
             return;
           }
           const localLike = resolvePostLikePresentation(
@@ -427,7 +441,7 @@ export default function PostDetailScreen() {
           const result = await supabase
             .from("posts")
             .select(`
-              id, author_id, content, image_url, created_at, view_count, like_count, post_type, music_track_id,
+              id, slug, public_number, author_id, content, image_url, created_at, view_count, like_count, post_type, music_track_id,
               profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified),
               post_images(image_url, display_order)
             `)
@@ -441,7 +455,7 @@ export default function PostDetailScreen() {
         // Video posts belong in the full-screen, swipeable video feed. Never
         // render one inside this standard post-detail layout.
         if (!org && data.post_type === "video") {
-          router.replace({ pathname: "/video/[id]", params: { id } } as any);
+          router.replace({ pathname: "/video/[id]", params: { id: (data as any).slug || id } } as any);
           return;
         }
 
@@ -453,6 +467,8 @@ export default function PostDetailScreen() {
         if (!cancelled) {
           setPost({
             id: data.id,
+            slug: (data as any).slug ?? null,
+            public_number: (data as any).public_number ?? null,
             author_id: data.author_id,
             content: data.content ?? "",
             image_url: (data as any).image_url ?? null,
@@ -911,7 +927,7 @@ export default function PostDetailScreen() {
       {/* Author row */}
       <View style={st.authorRow}>
         <TouchableOpacity
-          onPress={() => router.push({ pathname: "/contact/[id]", params: { id: post.author_id } } as any)}
+          onPress={() => router.push((post.profile.handle ? `/@${post.profile.handle}` : { pathname: "/contact/[id]", params: { id: post.author_id } }) as any)}
           activeOpacity={0.8}
         >
           <Avatar uri={post.profile.avatar_url} name={post.profile.display_name} size={44} userId={post.author_id} />
@@ -1022,6 +1038,8 @@ export default function PostDetailScreen() {
           onPress={() => {
             void sharePost({
               postId: post.id,
+              slug: post.slug,
+              publicNumber: post.public_number,
               authorName: post.profile.display_name || post.profile.handle || "AfuChat user",
               content: post.content || "",
             });

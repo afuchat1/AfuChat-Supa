@@ -3,9 +3,9 @@
 // Import `Colors` (default) for raw palette values.
 // Import `useTheme()` for the live, resolved theme object inside components.
 
-const BRAND        = "#258FE5";   // primary brand — all interactive elements
-const BRAND_DARK   = "#1D73B7";   // pressed / darker variant of brand
-const BRAND_BLUE   = "#258FE5";   // compatibility alias for the app blue
+const BRAND        = "#3934A3";   // primary brand — all interactive elements
+const BRAND_DARK   = "#2B2780";   // pressed / darker variant of brand
+const BRAND_BLUE   = "#3934A3";   // compatibility alias for the app brand colour
 const GOLD         = "#D4A853";   // prestige / premium / ACoin
 
 // ─── Semantic status palette (theme-independent) ──────────────────────────────
@@ -55,7 +55,7 @@ const light = {
   // ── Chat bubbles ────────────────────────────────────────────────────────────
   bubble:            BRAND,
   bubbleText:        "#FFFFFF",
-  bubbleIncoming:    "#E2DBCF",
+  bubbleIncoming:    "#FFFFFF",
   bubbleIncomingText:"#1A1208",
 
   // ── Form inputs ─────────────────────────────────────────────────────────────

@@ -39,6 +39,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "@/lib/haptics";
 import { ImageViewer, useImageViewer, type PostViewerMeta } from "@/components/ImageViewer";
 import { supabase } from "@/lib/supabase";
+import { postKey } from "@/lib/postSlug";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
@@ -88,6 +89,8 @@ import FindPeopleTab from "@/components/discover/FindPeopleTab";
 
 type PostItem = {
   id: string;
+  slug?: string | null;
+  public_number?: number | null;
   author_id: string;
   content: string;
   image_url: string | null;
@@ -723,7 +726,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
       return;
     }
     // All other post types (text, image, etc.) → dedicated post detail page.
-    safeRouter.push({ pathname: "/post/[id]", params: { id: item.id, ...(item.org_page_id ? { org: "1" } : {}) } } as any);
+    safeRouter.push({ pathname: "/post/[id]", params: { id: postKey(item), ...(item.org_page_id ? { org: "1" } : {}) } } as any);
   }
 
   function capturePostImage() {
@@ -790,7 +793,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
             ) : (
               <View style={{ position: "relative" }}>
                 <TouchableOpacity
-                  onPress={() => safeRouter.push({ pathname: "/contact/[id]", params: { id: item.author_id, init_name: item.profile.display_name, init_handle: item.profile.handle, init_avatar: item.profile.avatar_url ?? "", init_verified: item.is_verified ? "1" : "0", init_org_verified: item.is_organization_verified ? "1" : "0" } } as any)}
+                  onPress={() => safeRouter.push(`/@${item.profile.handle}` as any)}
                   activeOpacity={0.8}
                 >
                   <Avatar uri={item.profile.avatar_url} name={item.profile.display_name} size={40} square={!!(item.is_organization_verified)} userId={item.author_id} />
@@ -947,7 +950,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
           {item.post_type === "music" && item.music_track_id && (
             <MusicShareCard
               trackId={item.music_track_id}
-              onOpen={() => safeRouter.push({ pathname: "/post/[id]", params: { id: item.id } })}
+              onOpen={() => safeRouter.push({ pathname: "/post/[id]", params: { id: postKey(item) } })}
             />
           )}
 
@@ -1032,9 +1035,9 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
               style={styles.footerStat}
               onPress={() => {
                 if (item.post_type === "video") {
-                  shareVideo({ postId: item.id, authorName: item.profile.display_name, caption: item.content });
+                  shareVideo({ postId: item.id, slug: item.slug, publicNumber: item.public_number, authorName: item.profile.display_name, caption: item.content });
                 } else {
-                  sharePost({ postId: item.id, authorName: item.profile.display_name, content: item.content });
+                  sharePost({ postId: item.id, slug: item.slug, publicNumber: item.public_number, authorName: item.profile.display_name, content: item.content });
                 }
               }}
               activeOpacity={0.7}
@@ -1096,7 +1099,7 @@ const PostCard = React.memo(function PostCard({ item, onToggleLike, onToggleBook
             <View style={[styles.menuHandle, { backgroundColor: colors.border }]} />
             <TouchableOpacity
               style={styles.menuItem}
-              onPress={() => { setMenuVisible(false); item.post_type === "video" ? shareVideo({ postId: item.id, authorName: item.profile.display_name, caption: item.content }) : sharePost({ postId: item.id, authorName: item.profile.display_name, content: item.content }); }}
+              onPress={() => { setMenuVisible(false); item.post_type === "video" ? shareVideo({ postId: item.id, slug: item.slug, publicNumber: item.public_number, authorName: item.profile.display_name, caption: item.content }) : sharePost({ postId: item.id, slug: item.slug, publicNumber: item.public_number, authorName: item.profile.display_name, content: item.content }); }}
             >
               <Ionicons name="share" size={22} color={colors.accent} />
               <Text style={[styles.menuItemText, { color: colors.text }]}>Share Post</Text>
@@ -1842,7 +1845,7 @@ export default function DiscoverScreen() {
       const buildFollowBaseQuery = () => supabase
         .from("posts")
         .select(`
-          id, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
+          id, slug, public_number, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
           post_type, article_title, article_body, video_url, music_track_id,
           profiles!posts_author_id_fkey(display_name, handle, avatar_url, bio, is_verified, is_organization_verified),
           post_images(image_url, display_order),
@@ -1907,7 +1910,7 @@ export default function DiscoverScreen() {
             likeSnapshotStartedAt,
           );
           return ({
-          id: p.id, author_id: p.author_id, content: p.content || "",
+          id: p.id, slug: p.slug ?? null, public_number: p.public_number ?? null, author_id: p.author_id, content: p.content || "",
           image_url: p.image_url,
           images: (p.post_images || []).sort((a: any, b: any) => a.display_order - b.display_order).map((i: any) => i.image_url),
           created_at: p.created_at, view_count: p.view_count || 0,
@@ -2006,7 +2009,7 @@ export default function DiscoverScreen() {
         : null;
 
     const fySelect = `
-      id, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
+      id, slug, public_number, author_id, content, image_url, created_at, view_count, like_count, visibility, language_code,
       post_type, article_title, article_body, video_url, music_track_id,
       profiles!posts_author_id_fkey(display_name, handle, avatar_url, bio, is_verified, is_organization_verified, country, interests, hide_posts_non_followers),
       post_images(image_url, display_order),
@@ -2751,7 +2754,7 @@ export default function DiscoverScreen() {
       try {
       const activeTab = feedTabRef.current;
       const fySelect = `
-        id, author_id, content, image_url, created_at, view_count, like_count, visibility,
+        id, slug, public_number, author_id, content, image_url, created_at, view_count, like_count, visibility,
         post_type, article_title, article_body, video_url, music_track_id,
         profiles!posts_author_id_fkey(display_name, handle, avatar_url, is_verified, is_organization_verified),
         post_images(image_url, display_order),
@@ -2795,6 +2798,8 @@ export default function DiscoverScreen() {
       // Map to PostItem
       const mappedPostsRaw: PostItem[] = newPostsData.map((p: any) => ({
         id: p.id,
+        slug: p.slug ?? null,
+        public_number: p.public_number ?? null,
         author_id: p.author_id,
         content: p.content ?? "",
         image_url: p.image_url,

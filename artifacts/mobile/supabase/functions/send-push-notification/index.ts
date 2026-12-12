@@ -257,6 +257,16 @@ async function dispatchSocialNotification(eventId: string) {
     metadata.liker_id,
     metadata.replier_id,
   ].find((value): value is string => typeof value === "string" && value.length > 0) ?? "";
+  // Every push carries the avatar of the person it is about.
+  let actorAvatarUrl = "";
+  if (actorId) {
+    const { data: actorProfile } = await admin
+      .from("profiles")
+      .select("avatar_url")
+      .eq("id", actorId)
+      .maybeSingle();
+    actorAvatarUrl = actorProfile?.avatar_url ?? "";
+  }
   const threadId = getNotificationThreadId(
     categoryId,
     userPreference?.group_notifications !== false,
@@ -268,6 +278,7 @@ async function dispatchSocialNotification(eventId: string) {
     tag: event.id,
     eventKind: event.kind,
     actorId,
+    avatarUrl: actorAvatarUrl,
     followerId: event.kind === "follow" ? actorId : "",
     followId: typeof metadata.follow_id === "string" ? metadata.follow_id : "",
     chatId: typeof metadata.chat_id === "string" ? metadata.chat_id : "",
@@ -309,6 +320,7 @@ async function dispatchSocialNotification(eventId: string) {
                     ? "commerce_notifications_v1"
                     : "social_notifications_v1",
                   sound: "default",
+                  ...(actorAvatarUrl ? { image: actorAvatarUrl } : {}),
                 },
               },
               apns: {
@@ -318,8 +330,14 @@ async function dispatchSocialNotification(eventId: string) {
                   "apns-collapse-id": event.id,
                 },
                 payload: {
-                  aps: { sound: "default", category: categoryId, "thread-id": threadId },
+                  aps: {
+                    sound: "default",
+                    category: categoryId,
+                    "thread-id": threadId,
+                    ...(actorAvatarUrl ? { "mutable-content": 1 } : {}),
+                  },
                 },
+                ...(actorAvatarUrl ? { fcm_options: { image: actorAvatarUrl } } : {}),
               },
             },
           }),
@@ -405,6 +423,9 @@ Deno.serve(async (request) => {
   const chatId = typeof body?.chatId === "string" ? body.chatId.trim() : "";
   const messageId = typeof body?.messageId === "string" ? body.messageId.trim() : "";
   const callId = typeof body?.callId === "string" ? body.callId.trim() : "";
+  // A ringing call wakes the device silently; only a missed call raises a
+  // visible notification.
+  const callEvent: "ringing" | "missed" = body?.callEvent === "missed" ? "missed" : "ringing";
   let authorizedCallRecipientId: string | null = null;
   if (categoryId === "message") {
     if (!chatId || !messageId) return json({ error: "A chat and message are required" }, 400);
@@ -435,7 +456,7 @@ Deno.serve(async (request) => {
       !call ||
       call.caller_id !== authenticatedUserId ||
       call.chat_id !== chatId ||
-      call.status !== "ringing"
+      call.status !== (callEvent === "missed" ? "missed" : "ringing")
     ) {
       return json({ error: "Not authorized to notify this call recipient" }, 403);
     }
@@ -542,18 +563,63 @@ Deno.serve(async (request) => {
   const androidChannelId = ANDROID_NOTIFICATION_CHANNELS.has(requestedChannelId)
     ? requestedChannelId
     : DEFAULT_ANDROID_NOTIFICATION_CHANNEL_ID;
+  // A group chat must never read like a 1:1 chat: the title names the group
+  // and the body names who wrote the message. Direct chats keep the familiar
+  // sender title. The chat row is read server-side so a client cannot spoof it.
+  let chat: { is_group: boolean | null; is_channel: boolean | null; name: string | null; avatar_url: string | null } | null = null;
+  if (categoryId === "message" && chatId) {
+    const { data: chatRow } = await admin
+      .from("chats")
+      .select("is_group, is_channel, name, avatar_url")
+      .eq("id", chatId)
+      .maybeSingle();
+    chat = chatRow ?? null;
+  }
+  const senderName = typeof body.senderName === "string" ? body.senderName.trim() : "";
+  const messageText = typeof body.body === "string" ? body.body.trim() : "";
+  const groupChat = Boolean(chat?.is_group || chat?.is_channel);
+  const groupName = (chat?.name ?? "").trim();
+  let notificationTitle = typeof body.title === "string" ? body.title.trim() : "";
+  let notificationBody = messageText;
+  let avatarUrl = typeof body.senderAvatarUrl === "string" ? body.senderAvatarUrl : "";
+  if (categoryId === "message") {
+    if (groupChat) {
+      notificationTitle = groupName || senderName || "AfuChat";
+      notificationBody = senderName
+        ? `${senderName}: ${messageText || "New message"}`
+        : messageText || "New message";
+      avatarUrl = (chat?.avatar_url ?? "") || avatarUrl;
+    } else {
+      notificationTitle = senderName || "AfuChat";
+      notificationBody = messageText || "New message";
+    }
+  }
+  if (categoryId === "call" && callEvent === "missed") {
+    notificationTitle = "Missed call";
+    notificationBody = senderName ? `${senderName} · Voice call` : "Voice call";
+    avatarUrl = typeof body.callerAvatar === "string" && body.callerAvatar ? body.callerAvatar : avatarUrl;
+  }
+  if (!notificationTitle) notificationTitle = "AfuChat";
+  if (!notificationBody) notificationBody = "New message";
+  // A ringing call must ring the phone instead of posting a banner, so it is
+  // delivered as a silent high-priority data message.
+  const ringOnly = categoryId === "call" && callEvent === "ringing";
   const baseData = {
     ...(body.data ?? {}),
     categoryId,
     chatId: body.chatId ?? "",
+    chatName: groupChat ? groupName : "",
+    isGroup: groupChat ? "1" : "",
     messageId: body.messageId ?? "",
     notificationId: body.notificationId ?? "",
     route: body.route ?? "",
     entityId: body.entityId ?? "",
     callId: body.callId ?? "",
+    callEvent,
     callerId: body.callerId ?? body.senderId ?? "",
     callerName: body.callerName ?? body.senderName ?? "",
     callerAvatar: body.callerAvatar ?? body.senderAvatarUrl ?? "",
+    avatarUrl,
     senderName: body.senderName ?? "",
   };
   const notificationKey = [
@@ -589,41 +655,60 @@ Deno.serve(async (request) => {
       method: "POST",
       headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        message: {
-          token: device.token,
-           notification: {
-             title: body.title || body.senderName || "AfuChat",
-             body: body.body || "New message",
-           },
-          data,
-          android: {
-            priority: "HIGH",
-            notification: {
-              tag: androidTag,
-              channel_id: androidChannelId,
-              // Use the system notification sound. The channel above is
-              // intentionally separate from older channels whose sound may
-              // have been changed to a ringtone on an existing device.
-              sound: "default",
-              // Expo Notifications reads categoryId from the FCM data
-              // payload and applies the registered Reply/Mark as read/Open
-              // actions to the system notification.
-            },
-          },
-          apns: {
-            headers: {
-              "apns-push-type": "alert",
-              "apns-priority": "10",
-              "apns-collapse-id": notificationKey,
-            },
-            payload: {
-              aps: {
-                "content-available": 1,
-                "thread-id": threadId,
+        message: ringOnly
+          ? {
+              token: device.token,
+              data,
+              android: { priority: "HIGH", ttl: "45s" },
+              apns: {
+                headers: {
+                  "apns-push-type": "background",
+                  "apns-priority": "5",
+                  "apns-collapse-id": notificationKey,
+                },
+                payload: { aps: { "content-available": 1 } },
+              },
+            }
+          : {
+              token: device.token,
+              notification: {
+                title: notificationTitle,
+                body: notificationBody,
+              },
+              data,
+              android: {
+                priority: "HIGH",
+                notification: {
+                  tag: androidTag,
+                  channel_id: androidChannelId,
+                  // Use the system notification sound. The channel above is
+                  // intentionally separate from older channels whose sound may
+                  // have been changed to a ringtone on an existing device.
+                  sound: "default",
+                  ...(avatarUrl ? { image: avatarUrl } : {}),
+                  // Expo Notifications reads categoryId from the FCM data
+                  // payload and applies the registered Reply/Mark as read/Open
+                  // actions to the system notification.
+                },
+              },
+              apns: {
+                headers: {
+                  "apns-push-type": "alert",
+                  "apns-priority": "10",
+                  "apns-collapse-id": notificationKey,
+                },
+                payload: {
+                  aps: {
+                    "content-available": 1,
+                    // Lets the app's notification service extension attach the
+                    // sender avatar image.
+                    "mutable-content": 1,
+                    "thread-id": threadId,
+                  },
+                },
+                ...(avatarUrl ? { fcm_options: { image: avatarUrl } } : {}),
               },
             },
-          },
-        },
       }),
     });
     if (response.ok) sent += 1;
