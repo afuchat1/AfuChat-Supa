@@ -38,6 +38,70 @@ type Props = {
   onContentAction: (notification: NotificationMessageData) => void;
 };
 
+const VERB_MARKERS = [
+  " liked ",
+  " followed ",
+  " started following ",
+  " reacted ",
+  " commented ",
+  " replied ",
+  " mentioned ",
+  " shared ",
+  " sent you ",
+  " tagged you ",
+];
+
+/**
+ * The notifications conversation only ever shows notification cards. When the
+ * notification metadata cannot be hydrated (offline cache, deleted event, or a
+ * realtime race) this rebuilds the card from the message that was delivered,
+ * keeping the name and action text exactly as they were written.
+ */
+export function notificationFromMessage(message: {
+  id: string;
+  encrypted_content?: string | null;
+  read_at?: string | null;
+}): NotificationMessageData {
+  const lines = (message.encrypted_content ?? "").split("\n");
+  const title = lines[0]?.trim() || null;
+  const body = lines.slice(1).join("\n").trim() || null;
+
+  let actorName = "";
+  let verb: string | null = null;
+  if (title) {
+    let markerIndex = -1;
+    for (const marker of VERB_MARKERS) {
+      const index = title.indexOf(marker);
+      if (index >= 0 && (markerIndex < 0 || index < markerIndex)) markerIndex = index;
+    }
+    if (markerIndex > 0) {
+      actorName = title.slice(0, markerIndex).trim();
+      verb = title.slice(markerIndex).trim();
+    } else {
+      verb = title;
+    }
+  }
+
+  return {
+    id: message.id,
+    message_id: message.id,
+    actor_id: null,
+    actor: actorName
+      ? { id: "", handle: null, display_name: actorName, avatar_url: null }
+      : null,
+    // A rebuilt notification never offers actions it cannot verify.
+    is_following: true,
+    kind: "generic",
+    title,
+    body,
+    cta_label: null,
+    cta_route: null,
+    entity_id: null,
+    metadata: verb ? { verb } : null,
+    read_at: message.read_at ?? null,
+  };
+}
+
 function getNotificationVerb(notification: NotificationMessageData): string {
   const metadata = notification.metadata ?? {};
   switch (notification.kind.toLowerCase()) {
@@ -93,6 +157,7 @@ export default function InAppNotificationCard({
   const actorName = actorHandle
     ? `@${actorHandle}`
     : notification.actor?.display_name?.trim() || "AfuChat user";
+  const verb = (notification.metadata?.verb as string | undefined) ?? getNotificationVerb(notification);
   const isFollow = notification.kind.toLowerCase() === "follow";
   const canFollowBack = isFollow && !!actorId && !notification.is_following;
   const showFollowState = isFollow && !!actorId && notification.is_following;
@@ -118,7 +183,7 @@ export default function InAppNotificationCard({
           />
           <View style={styles.headText}>
             <UserName userId={actorId} name={actorName} style={[styles.actorName, { color: colors.text }]} />
-            <Text style={[styles.verb, { color: colors.text }]}> {getNotificationVerb(notification)}</Text>
+            <Text style={[styles.verb, { color: colors.text }]}> {verb}</Text>
           </View>
         </Pressable>
 

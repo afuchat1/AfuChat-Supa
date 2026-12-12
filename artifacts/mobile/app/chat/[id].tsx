@@ -80,7 +80,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { useGiftPrices } from "@/hooks/useGiftPrices";
 import { Avatar } from "@/components/ui/Avatar";
-import InAppNotificationCard, { type NotificationMessageData } from "@/components/chat/InAppNotificationCard";
+import InAppNotificationCard, { notificationFromMessage, type NotificationMessageData } from "@/components/chat/InAppNotificationCard";
 import { RichText } from "@/components/ui/RichText";
 import Colors from "@/constants/colors";
 import { LinearGradient } from "@/components/ui/SafeGradient";
@@ -9179,11 +9179,11 @@ STRICT RULES:
             </View>
           </View>
         )}
-        {isNotificationsChat && item._notification ? (
+        {isNotificationsChat && (!isMe || !!item._notification) ? (
           <InAppNotificationCard
-            notification={item._notification}
+            notification={item._notification ?? notificationFromMessage(item)}
             sentAt={item.sent_at}
-            canOpenContent={!!getNotificationRoute(item._notification)}
+            canOpenContent={!!item._notification && !!getNotificationRoute(item._notification)}
             followBusy={!!notificationActorId && notificationFollowBusyIds.has(notificationActorId)}
             onPressActor={handleNotificationActorPress}
             onFollowBack={handleNotificationFollowBack}
