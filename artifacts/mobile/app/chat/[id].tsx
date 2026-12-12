@@ -755,20 +755,22 @@ function formatDateHeader(iso: string | null | undefined): string {
 }
 
 
-/** How far the tail reaches out past the bubble's edge. */
-const TAIL_WIDTH = 12;
+/** How far the tail reaches past the bubble's edge, and how far it hangs below it. */
+const TAIL_WIDTH = 10;
+const TAIL_DROP = 7;
 
 /**
  * The bubble and its tail as ONE shape: the body's rounded rectangle runs on
- * past the bottom corner, sweeps out to a soft tip and curls back into the
- * side. Drawn as a single filled path so the tail is part of the card instead
- * of a separate piece stuck onto it.
+ * past the bottom corner, sweeps out into a soft flap that dips just under the
+ * bottom edge and curls back into the side — the tail the design concept shows.
+ * Drawn as a single filled path so the tail is part of the card, not a piece
+ * stuck onto it.
  */
 function bubbleShapePath(width: number, height: number, radius: number, mirrored: boolean): string {
   const r = Math.min(radius, width / 2, height / 2);
   const left = TAIL_WIDTH;
   const right = TAIL_WIDTH + width;
-  const tailTop = Math.min(height - 2, Math.max(r + 2, height - 13));
+  const tailTop = Math.max(r + 1, height - 12.5);
   // `mirrored` reflects the whole path so own messages get the tail on the right.
   const x = (value: number) => (mirrored ? TAIL_WIDTH + width - value : value);
   const point = (px: number, py: number) => `${x(px)} ${py}`;
@@ -779,9 +781,14 @@ function bubbleShapePath(width: number, height: number, radius: number, mirrored
     `A${r} ${r} 0 0 ${sweep} ${point(right, r)}`,
     `V${height - r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(right - r, height)}`,
-    `H${x(left + 2.6)}`,
-    `C${point(left + 1.1, height)} ${point(left + 0.1, height - 1.1)} ${point(left + 0.5, height - 2.5)}`,
-    `C${point(left + 1.5, height - 6.5)} ${point(left + 4.5, height - 11)} ${point(left, tailTop)}`,
+    `H${x(left + 2.5)}`,
+    // Out of the bottom edge, down into the flap's outer tip…
+    `Q${point(left + 0.2, height + 0.4)} ${point(left - 5.5, height + 4.8)}`,
+    // …rounded at the point…
+    `Q${point(left - 8.2, height + 7.2)} ${point(left - 5.2, height + 2.8)}`,
+    // …then back up into the bubble's side.
+    `L${point(left - 1.2, height - 7.5)}`,
+    `Q${point(left - 0.2, height - 10)} ${point(left, tailTop)}`,
     `V${r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(left + r, 0)}`,
     "Z",
@@ -796,11 +803,12 @@ function BubbleSurface({ width, height, radius, isMe, color }: {
   color: string;
 }) {
   const surfaceWidth = width + TAIL_WIDTH;
+  const surfaceHeight = height + TAIL_DROP;
   return (
     <Svg
       width={surfaceWidth}
-      height={height}
-      viewBox={`0 0 ${surfaceWidth} ${height}`}
+      height={surfaceHeight}
+      viewBox={`0 0 ${surfaceWidth} ${surfaceHeight}`}
       pointerEvents="none"
       style={[st.bubbleSurface, isMe ? { right: -TAIL_WIDTH } : { left: -TAIL_WIDTH }]}
     >
@@ -12146,7 +12154,7 @@ const st = StyleSheet.create({
   // The bubble + tail drawn as one shape behind the bubble's content.
   bubbleSurface: {
     position: "absolute",
-    bottom: 0,
+    bottom: -TAIL_DROP,
     zIndex: 0,
   },
 
