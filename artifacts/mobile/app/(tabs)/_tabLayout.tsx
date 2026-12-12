@@ -500,7 +500,10 @@ export default function TabLayout() {
   return (
     <TabSwipeProvider>
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <ClassicTabLayout isLoggedIn={isLoggedIn} />
+        {/* Keyed by login state so the navigator is rebuilt when the session
+            arrives instead of mutating its route names in place, which made
+            React Navigation warn about an unhandled ROUTE_NAMES_CHANGED. */}
+        <ClassicTabLayout key={isLoggedIn ? "signed-in" : "signed-out"} isLoggedIn={isLoggedIn} />
 
         {isLoggedIn && (
           <Security2FABanner userId={user?.id} />

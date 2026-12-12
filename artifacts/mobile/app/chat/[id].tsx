@@ -756,7 +756,7 @@ function formatDateHeader(iso: string | null | undefined): string {
 
 
 /** How far the tail reaches past the bubble's edge, and how far it hangs below it. */
-const TAIL_WIDTH = 8;
+const TAIL_WIDTH = 6;
 const TAIL_DROP = 2;
 
 /**
@@ -771,7 +771,7 @@ function bubbleShapePath(width: number, height: number, radius: number, mirrored
   const left = TAIL_WIDTH;
   const right = TAIL_WIDTH + width;
   // How far up the side the tail sweeps before merging into the bubble.
-  const tailSpan = Math.max(6, Math.min(16.5, height - r - 1.5));
+  const tailSpan = Math.max(5, Math.min(12, height - r - 1.5));
   // `mirrored` reflects the whole path so own messages get the tail on the right.
   const x = (value: number) => (mirrored ? TAIL_WIDTH + width - value : value);
   const point = (px: number, py: number) => `${x(px)} ${py}`;
@@ -782,11 +782,11 @@ function bubbleShapePath(width: number, height: number, radius: number, mirrored
     `A${r} ${r} 0 0 ${sweep} ${point(right, r)}`,
     `V${height - r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(right - r, height)}`,
-    `H${x(left + 5)}`,
+    `H${x(left + left * 0.6)}`,
     // Out of the bottom edge, sweeping left…
-    `C${point(left + 1, height + 1.6)} ${point(left - 3, height - tailSpan * 0.09)} ${point(left - 5.2, height - tailSpan * 0.24)}`,
+    `C${point(left + left * 0.12, height + 1.2)} ${point(left - left * 0.38, height - tailSpan * 0.1)} ${point(left - left * 0.65, height - tailSpan * 0.24)}`,
     // …around a soft point that aims at the sender's avatar…
-    `C${point(left - 7.2, height - tailSpan * 0.53)} ${point(left - 4, height - tailSpan * 0.91)} ${point(left, height - tailSpan)}`,
+    `C${point(left - left * 0.9, height - tailSpan * 0.53)} ${point(left - left * 0.5, height - tailSpan * 0.9)} ${point(left, height - tailSpan)}`,
     // …and back into the bubble's side.
     `V${r}`,
     `A${r} ${r} 0 0 ${sweep} ${point(left + r, 0)}`,
