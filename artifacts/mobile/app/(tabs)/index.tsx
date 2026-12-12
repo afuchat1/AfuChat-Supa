@@ -299,7 +299,10 @@ function ChatRow({
       : (phonebookName || item.other_display_name);
   const avatar = item.kind === "notes" ? null : item.is_group || item.is_channel ? item.avatar_url : item.other_avatar;
   const hasUnread = item.unread_count > 0 && !wasChatRecentlyVisited(item.id);
-  const isOnlineDot = !item.is_group && !item.is_channel && isUserOnline(item.other_last_seen, item.other_show_online);
+  // Notifications is an always-reachable system account, so it stays active in
+  // the list exactly as its chat header says "Online".
+  const isOnlineDot = !item.is_group && !item.is_channel
+    && (isNotificationsChatItem(item) || isUserOnline(item.other_last_seen, item.other_show_online));
 
   return (
     <View>

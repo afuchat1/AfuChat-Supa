@@ -9096,7 +9096,9 @@ STRICT RULES:
     ? (chatInfo.channel_is_public === false ? "Private" : "Public")
     : null;
   const isNonOwnerChannel = !!chatInfo?.is_channel && !isChannelOwner;
-  const canOpenDirectProfile = !!chatInfo?.other_id && !chatInfo.is_group && !chatInfo.is_channel && !isSelfChat && !isNotificationsChat;
+  // Notifications is a normal AfuChat account, so its public profile opens
+  // from the header like any other direct conversation.
+  const canOpenDirectProfile = !!chatInfo?.other_id && !chatInfo.is_group && !chatInfo.is_channel && !isSelfChat;
   const canOpenChatInfo = !!chatInfo?.is_group || !!chatInfo?.is_channel;
   const handleOpenDirectProfile = useCallback(() => {
     if (!canOpenDirectProfile || !chatInfo?.other_id) return;
