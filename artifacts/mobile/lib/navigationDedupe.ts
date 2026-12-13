@@ -125,6 +125,54 @@ export function routeScreenIdentityFromLocation(pathname: string): string | null
   return pathname ? normalizePath(pathname) : null;
 }
 
+// ── Chat history policy ───────────────────────────────────────────────────────
+// Opening a conversation must leave nothing behind it: the page it was opened
+// from is replaced, so Back from the chat never restores it. Likewise, leaving
+// an open conversation for any page outside the chats surfaces erases the
+// conversation instead of stacking on top of it. The chats list is the chat's
+// home, so it stays underneath a chat and Back still returns to it.
+
+const CHAT_NON_CONVERSATION_SCREENS = new Set(["/chat/new", "/chat/search"]);
+const CHATS_LIST_SCREENS = new Set(["/", "/chats"]);
+
+export function isChatConversationScreen(screenIdentity: string | null | undefined): boolean {
+  if (!screenIdentity) return false;
+  if (CHAT_NON_CONVERSATION_SCREENS.has(screenIdentity)) return false;
+  return screenIdentity.startsWith("/chat/");
+}
+
+export function isChatsListScreen(screenIdentity: string | null | undefined): boolean {
+  if (!screenIdentity) return false;
+  return CHATS_LIST_SCREENS.has(screenIdentity);
+}
+
+/** The chats list plus every page that belongs to a conversation. */
+export function isChatsSurface(screenIdentity: string | null | undefined): boolean {
+  if (!screenIdentity) return false;
+  return (
+    screenIdentity === "/chats" ||
+    screenIdentity.startsWith("/chat/") ||
+    screenIdentity.startsWith("/chat-info/")
+  );
+}
+
+/** True when this navigation should replace the current screen in history. */
+export function shouldReplaceChatHistory(
+  destinationScreen: string | null,
+  currentScreen: string | null,
+): boolean {
+  if (!destinationScreen || !currentScreen) return false;
+  // Opening a conversation drops the page it was opened from.
+  if (isChatConversationScreen(destinationScreen)) {
+    return !isChatsListScreen(currentScreen);
+  }
+  // Leaving an open conversation for anything outside chats drops the chat.
+  if (isChatConversationScreen(currentScreen) && !isChatsSurface(destinationScreen)) {
+    return true;
+  }
+  return false;
+}
+
 /** Normalize duplicate native URL events, including Android scheme variants. */
 export function incomingLinkEventKey(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -193,6 +241,11 @@ export class NavigationRouteGate {
   constructor(duplicateWindowMs = 5_000, maxVisitedRoutes = 200) {
     this.duplicateWindowMs = duplicateWindowMs;
     this.maxVisitedRoutes = maxVisitedRoutes;
+  }
+
+  /** The screen identity of the focused route (route groups removed). */
+  getCurrentScreenIdentity(): string | null {
+    return this.currentScreenIdentity;
   }
 
   updateCurrentRoute(identity: string | null, screenIdentity: string | null): void {

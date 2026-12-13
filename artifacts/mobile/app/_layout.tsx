@@ -30,7 +30,7 @@ import { refreshAllPermissions } from "@/lib/permissionsManager";
 import { handleIncomingUrl } from "@/lib/deepLinkHandler";
 import { verifyDeepLinks } from "@/lib/deepLinkVerifier";
 import { incomingLinkEventKey, RecentEventGate } from "@/lib/navigationDedupe";
-import { updateCurrentRoute } from "@/lib/navigationGuard";
+import { installNavigationGuard, updateCurrentRoute } from "@/lib/navigationGuard";
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -187,6 +187,9 @@ function PageWatcher() {
   const params = useGlobalSearchParams();
   const paramsKey = JSON.stringify(params);
   useEffect(() => {
+    // Expo Router rebuilds the router singleton while the app boots, so the
+    // guard is re-installed here once the app is mounted. It is idempotent.
+    installNavigationGuard();
     updateCurrentRoute(pathname, params as Record<string, unknown>);
     setCurrentPage(resolvePageInfo(pathname));
   }, [pathname, paramsKey]);

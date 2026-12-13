@@ -8,6 +8,7 @@ import {
   routeIdentityFromLocation,
   routeScreenIdentityFromHref,
   routeScreenIdentityFromLocation,
+  shouldReplaceChatHistory,
 } from "../lib/navigationDedupe.ts";
 import { performBackNavigation } from "../lib/backNavigation.ts";
 
@@ -216,5 +217,46 @@ test("notification and deep-link variants reuse the same exact chat page", () =>
       skip: true,
       reuseVisitedRoute: false,
     },
+  );
+});
+
+test("chat history policy erases the route the user came from", () => {
+  const chatScreen = routeScreenIdentityFromHref({
+    pathname: "/chat/[id]",
+    params: { id: "conversation-123" },
+  });
+
+  // Opening a chat replaces the page it was opened from.
+  assert.equal(shouldReplaceChatHistory(chatScreen, "/discover"), true);
+  assert.equal(shouldReplaceChatHistory(chatScreen, "/settings/privacy"), true);
+  assert.equal(shouldReplaceChatHistory(chatScreen, "/chat/search"), true);
+  assert.equal(shouldReplaceChatHistory(chatScreen, "/chat/another"), true);
+
+  // The chats list is the chat's home and stays in history.
+  assert.equal(shouldReplaceChatHistory(chatScreen, "/chats"), false);
+  assert.equal(shouldReplaceChatHistory(chatScreen, "/"), false);
+
+  // Leaving an open chat for any page outside chats erases the chat.
+  assert.equal(shouldReplaceChatHistory("/discover", chatScreen), true);
+  assert.equal(shouldReplaceChatHistory("/settings", chatScreen), true);
+  assert.equal(shouldReplaceChatHistory("/me", chatScreen), true);
+
+  // Chats surfaces stay reachable from a chat through normal history.
+  assert.equal(shouldReplaceChatHistory("/chats", chatScreen), false);
+  assert.equal(shouldReplaceChatHistory("/chat/search", chatScreen), false);
+  assert.equal(shouldReplaceChatHistory("/chat/new", chatScreen), false);
+  assert.equal(
+    shouldReplaceChatHistory("/chat-info/conversation-123", chatScreen),
+    false,
+  );
+
+  // The picker and search screens are not conversations themselves.
+  assert.equal(
+    shouldReplaceChatHistory(routeScreenIdentityFromHref("/chat/search"), "/discover"),
+    false,
+  );
+  assert.equal(
+    shouldReplaceChatHistory(routeScreenIdentityFromHref("/chat/new"), "/discover"),
+    false,
   );
 });
