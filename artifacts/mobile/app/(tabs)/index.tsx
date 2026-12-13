@@ -566,7 +566,7 @@ function waitForRequest<T>(
  */
 export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boolean; onOpenChat?: (item: ChatItem, chatId: string) => void } = {}) {
   const { colors, isDark, setThemeMode } = useTheme();
-  const { user, session, isPremium, signOut, loading: authLoading } = useAuth();
+  const { user, session, signOut, loading: authLoading } = useAuth();
   // AuthContext may expose a cached "synthetic" user during Android startup so
   // the shell can render immediately. That identity is not authorized for
   // Supabase requests until the real session has been restored.
@@ -1619,13 +1619,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       key: "theme",
       label: isDark ? "Day Mode" : "Night Mode",
       icon: isDark ? "sunny-outline" : "moon-outline",
-      locked: !isPremium,
       onPress: () => {
         setQuickMenuVisible(false);
-        if (!isPremium) {
-          safeRouter.push("/premium" as any);
-          return;
-        }
         setThemeMode(isDark ? "light" : "dark");
       },
     },
