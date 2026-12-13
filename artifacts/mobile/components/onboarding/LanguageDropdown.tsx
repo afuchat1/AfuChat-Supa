@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import FlagIcon from "@/components/ui/FlagIcon";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
@@ -42,7 +43,10 @@ export default function LanguageDropdown({
   const { colors } = useTheme();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const { height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  // Wide desktop web: open the list as a centred dialog with safe padding
+  // instead of a sheet pinned to the bottom edge.
+  const centeredSheet = Platform.OS === "web" && screenWidth >= 1024;
   const [open, setOpen] = useState(false);
   const current = options.find((option) => option.code === value) ?? options[0];
 
@@ -89,7 +93,13 @@ export default function LanguageDropdown({
         onRequestClose={() => setOpen(false)}
         statusBarTranslucent
       >
-        <View style={[styles.modalRoot, compact && styles.modalRootCompact]}>
+        <View
+          style={[
+            styles.modalRoot,
+            compact && styles.modalRootCompact,
+            centeredSheet && styles.modalRootCentered,
+          ]}
+        >
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => setOpen(false)}
@@ -101,10 +111,11 @@ export default function LanguageDropdown({
             style={[
               styles.panel,
               compact && styles.panelCompact,
+              centeredSheet && styles.panelCentered,
               {
                 backgroundColor: colors.surface,
-                maxHeight: Math.round(screenHeight * 0.72),
-                paddingBottom: compact ? 8 : Math.max(insets.bottom, 14),
+                maxHeight: Math.round(screenHeight * (centeredSheet ? 0.78 : 0.72)),
+                paddingBottom: compact ? 8 : centeredSheet ? 12 : Math.max(insets.bottom, 14),
               },
             ]}
           >
@@ -231,6 +242,13 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.45)",
   },
   modalRootCompact: { justifyContent: "center", padding: 20 },
+  modalRootCentered: { justifyContent: "center", paddingHorizontal: 40, paddingVertical: 48 },
+  panelCentered: {
+    ...DESKTOP_CARD_SHADOW,
+    maxWidth: 480,
+    borderRadius: 26,
+    paddingTop: 6,
+  },
   panelCompact: {
     maxWidth: 420,
     borderRadius: 22,

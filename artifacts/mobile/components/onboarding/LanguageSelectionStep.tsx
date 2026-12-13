@@ -16,6 +16,7 @@ import { LANGUAGE_FLAGS, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
 import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
+import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import OnboardingBackdrop, { ONBOARDING_THEME } from "@/components/onboarding/OnboardingBackdrop";
 import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
 import BrandGlobe from "@/components/onboarding/BrandGlobe";
@@ -81,17 +82,13 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
     }
   }
 
-  // Desktop web: one centred card floating over the brand backdrop.
+  // Desktop web: brand column with the mascots on the left, language card on the right.
   if (desktopWeb) {
     return (
-      <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <View style={[styles.root, styles.rootDesktop, { backgroundColor: colors.background }]}>
         <StatusBar style={isDark ? "light" : "dark"} />
         <OnboardingBackdrop />
-
-        <View style={styles.desktopTopBar}>
-          <AfuBrandLockup size={28} />
-          <ThemeToggleButton size={38} />
-        </View>
+        <AuthDesktopHero />
 
         <View style={styles.paneDesktop}>
           <View
@@ -104,6 +101,9 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
               },
             ]}
           >
+            <View style={styles.cardToggle}>
+              <ThemeToggleButton size={38} />
+            </View>
             <View style={[styles.globeBadge, styles.globeBadgeDesktop]}>
               <BrandGlobe size={76} />
             </View>
@@ -280,18 +280,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: ONBOARDING_THEME.background, overflow: "hidden" },
-  desktopTopBar: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 5,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 40,
-    paddingTop: 30,
-  },
+  rootDesktop: { flexDirection: "row" },
   paneDesktop: {
     flexGrow: 1,
     flexShrink: 1,
@@ -299,8 +288,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 40,
-    paddingVertical: 48,
+    paddingHorizontal: 32,
+    paddingVertical: 40,
   },
   cardDesktop: {
     flexGrow: 0,
@@ -315,6 +304,7 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  cardToggle: { position: "absolute", top: 18, right: 18, zIndex: 2 },
   globeBadgeDesktop: { marginTop: 0, marginBottom: 20 },
   titleDesktop: { fontSize: 30, lineHeight: 38, letterSpacing: -0.8 },
   dropdownDesktop: { width: "100%", marginTop: 28 },
