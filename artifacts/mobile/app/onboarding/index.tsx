@@ -47,6 +47,7 @@ import { ensureAfuAiChat } from "@/lib/afuAiBot";
 import { checkUsernameAvailability, usernamePurchasePrompt } from "@/lib/usernameAvailability";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
+import OnboardingBackdrop from "@/components/onboarding/OnboardingBackdrop";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const TOTAL_STEPS  = 5;
@@ -1009,7 +1010,8 @@ export default function OnboardingScreen() {
 
   return (
     <React.Fragment>
-    <View style={[st.root, { backgroundColor: colors.background }]}>
+    <OnboardingBackdrop />
+    <View style={st.root}>
       <View style={desktopWeb ? st.paneDesktop : st.paneMobile}>
       <View
         style={
