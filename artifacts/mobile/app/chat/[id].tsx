@@ -9395,6 +9395,7 @@ STRICT RULES:
         {(
           <GlassBackButton onPress={() => { if (router.canGoBack()) router.back(); else router.replace("/(tabs)/chats" as any); }} icon="chevron-back" style={st.backBtn} />
         )}
+        <View style={[st.headerBar, desktopPane && [st.headerBarDesktop, { backgroundColor: colors.card }]]}>
         <TouchableOpacity
           style={st.headerProfile}
            onPress={() => {
@@ -9514,6 +9515,7 @@ STRICT RULES:
               <Ionicons name="ellipsis-vertical" size={22} color={colors.text} />
             </TouchableOpacity>
           )}
+        </View>
         </View>
       </View>
 
@@ -12111,6 +12113,21 @@ const st = StyleSheet.create({
     backgroundColor: "#fff",
   },
 
+  // Desktop: the avatar + chat menu sit on their own small bar; the back
+  // button stays outside it, directly on the canvas.
+  headerBar: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" },
+  headerBarDesktop: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto",
+    alignSelf: "center",
+    minHeight: 40,
+    borderRadius: 999,
+    paddingLeft: 2,
+    paddingRight: 8,
+    paddingVertical: 1,
+    marginLeft: 12,
+  },
   headerProfile: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   headerInfo: { flex: 1 },
   headerName: { fontSize: 16, fontFamily: "Inter_700Bold" },
