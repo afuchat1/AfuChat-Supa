@@ -29,7 +29,6 @@ import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
 import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
 import { DEFAULT_UI_LANGUAGE, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
 import { useLanguage } from "@/context/LanguageContext";
-import { safeRouter } from "@/lib/navUtils";
 import * as Haptics from "@/lib/haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
@@ -1023,10 +1022,11 @@ export default function OnboardingScreen() {
       {/* Desktop: nav controls float outside the card */}
       {desktopWeb ? (
         <View style={st.floatingBarDesktop}>
-          <GlassBackButton
-            onPress={step > 1 ? goBack : () => safeRouter.back("/(auth)/login")}
-            icon="chevron-back"
-          />
+          {step > 1 ? (
+            <GlassBackButton onPress={goBack} icon="chevron-back" />
+          ) : (
+            <View style={{ width: 40, height: 40 }} />
+          )}
           <View style={st.navActions}>
             <ThemeToggleButton size={40} />
             <LanguageDropdown
@@ -1053,10 +1053,11 @@ export default function OnboardingScreen() {
       {/* ── Top bar (mobile) ── */}
       {!desktopWeb ? (
         <View style={[st.topBar, { paddingTop: webTopInset + 8 }]}>
-          <GlassBackButton
-            onPress={step > 1 ? goBack : () => safeRouter.back("/(auth)/login")}
-            icon="chevron-back"
-          />
+          {step > 1 ? (
+            <GlassBackButton onPress={goBack} icon="chevron-back" />
+          ) : (
+            <View style={{ width: 40, height: 40 }} />
+          )}
           <View style={st.navActions}>
             <ThemeToggleButton size={40} />
             <LanguageDropdown
