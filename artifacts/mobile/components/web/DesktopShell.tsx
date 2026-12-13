@@ -110,6 +110,16 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
     [normalizedPath],
   );
 
+  // Leaving an open conversation for another destination must close it for
+  // good: replacing the entry keeps the chat out of the back stack so it is
+  // never restored as the previous screen.
+  const isConversationOpen =
+    pathname.startsWith("/chat/") && !pathname.startsWith("/chat/search");
+  const goToRoute = (route: string) => {
+    if (isConversationOpen) safeRouter.replace(route as any);
+    else safeRouter.navigate(route as any);
+  };
+
   if (!shouldShow) return <>{children}</>;
 
   return (
@@ -175,7 +185,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
             return (
               <Pressable
                 key={item.route}
-                onPress={() => safeRouter.navigate(item.route as any)}
+                onPress={() => goToRoute(item.route)}
                 accessibilityRole="button"
                 accessibilityLabel={t(item.label)}
                 accessibilityState={{ selected: isActive }}
@@ -221,7 +231,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
           ]}
         >
           <Pressable
-            onPress={() => safeRouter.navigate("/(tabs)/me" as any)}
+            onPress={() => goToRoute("/(tabs)/me")}
             accessibilityRole="button"
             accessibilityLabel="Open profile"
             style={({ pressed }) => [

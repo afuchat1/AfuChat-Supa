@@ -703,7 +703,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const isChatSearchOpen = pathname.startsWith("/chat/search");
   const openChatSearch = useCallback(() => {
     if (pathname.startsWith("/chat/search")) return;
-    safeRouter.push("/chat/search" as any);
+    // Opening search from inside a conversation closes that conversation for
+    // good — it must not come back as the previous screen.
+    if (pathname.startsWith("/chat/")) safeRouter.replace("/chat/search" as any);
+    else safeRouter.push("/chat/search" as any);
   }, [pathname]);
 
   // ── Folder state ────────────────────────────────────────────────────────────
