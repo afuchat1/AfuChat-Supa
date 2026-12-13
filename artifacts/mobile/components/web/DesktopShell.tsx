@@ -14,6 +14,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/context/LanguageContext";
 import { safeRouter } from "@/lib/navUtils";
 import { Avatar } from "@/components/ui/Avatar";
+import AfuLogo from "@/components/ui/AfuLogo";
 import { ChatsListPanel } from "@/app/(tabs)/index";
 import ChatsCanvas from "@/components/web/ChatsCanvas";
 
@@ -124,7 +125,8 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
         ]}
       >
         <View style={[styles.brandRow, !isNavExpanded && styles.brandRowCollapsed]}>
-          <View style={styles.brandIdentity}>
+          <View style={[styles.brandIdentity, !isNavExpanded && styles.brandIdentityCollapsed]}>
+            <AfuLogo size={24} color={colors.accent} />
             {isNavExpanded && (
               <Text style={[styles.brandName, { color: colors.text }]}>
                 Afu<Text style={{ color: colors.accent }}>Chat</Text>
@@ -324,6 +326,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flex: 1,
   },
+  brandIdentityCollapsed: { justifyContent: "center" },
   brandName: { fontSize: 16, lineHeight: 20, fontFamily: "Inter_700Bold", letterSpacing: -0.35 },
   collapseButton: {
     width: 24,
