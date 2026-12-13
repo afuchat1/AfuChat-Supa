@@ -634,6 +634,11 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   // matching the sidebar shell breakpoint. The chat detail route keeps using
   // `panelMode` inside DesktopShell.
   const desktopLayout = !panelMode && Platform.OS === "web" && windowWidth >= 980;
+  // The list sits on a raised card that matches the desktop sidebar card.
+  const desktopCardBg = isDark ? colors.surface : colors.card;
+  // Inside a card (desktop column or the shell's rail) the list's own surfaces
+  // use the card fill instead of painting the page background over it.
+  const listSurfaceBg = panelMode || desktopLayout ? desktopCardBg : colors.background;
 
   const updateChatActivity = useCallback((chatId: string, senderId: string, activity: ChatActivity | null) => {
     const timerKey = `${chatId}:${senderId}`;
@@ -1761,7 +1766,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       style={[
         styles.root,
         {
-          backgroundColor: colors.background,
+          backgroundColor: panelMode ? "transparent" : colors.background,
           width: panelMode ? 360 : undefined,
           borderRightWidth: panelMode ? 0.5 : 0,
           borderRightColor: colors.border,
@@ -1769,9 +1774,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       ]}
     >
       <View style={desktopLayout ? styles.desktopRow : styles.desktopStack}>
-      <View style={desktopLayout ? [styles.desktopListColumn, { borderRightColor: colors.border }] : styles.desktopStack}>
+      <View style={desktopLayout ? [styles.desktopListColumn, { backgroundColor: desktopCardBg }] : styles.desktopStack}>
       {panelMode ? (
-        <View style={[styles.panelHeader, { backgroundColor: colors.background }]}>
+        <View style={[styles.panelHeader, { backgroundColor: listSurfaceBg }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
             <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
             <Text style={[styles.panelTitle, { color: colors.text }]}>Chats</Text>
@@ -1793,7 +1798,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
           { paddingTop: insets.top + 8 },
         ]}
       >
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, zIndex: 0 }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: listSurfaceBg, zIndex: 0 }]} />
          <View style={styles.headerLeading}>
            {selectMode ? (
              <TouchableOpacity
@@ -1905,7 +1910,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
         {/* ── Folder tab bar — fixed, always visible regardless of list content ── */}
         {showFolderUI && (
-          <View style={{ backgroundColor: colors.background }}>
+          <View style={{ backgroundColor: listSurfaceBg }}>
             <ScrollView
               ref={folderScrollRef}
               horizontal
@@ -2451,8 +2456,18 @@ const styles = StyleSheet.create({
   desktopStack: { flex: 1, minHeight: 0, minWidth: 0 },
   desktopRow: { flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" },
   // Matches the desktop shell's chat rail so the list keeps its width when a
-  // conversation opens beside it.
-  desktopListColumn: { width: 344, flexShrink: 0, minHeight: 0, borderRightWidth: 1 },
+  // conversation opens beside it, and mirrors the sidebar card: same radius
+  // and shadow, with a margin so it reads as separate from the menu.
+  desktopListColumn: {
+    width: 344,
+    flexShrink: 0,
+    minHeight: 0,
+    marginVertical: 12,
+    marginLeft: 12,
+    borderRadius: 18,
+    overflow: "hidden",
+    ...({ boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any),
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",

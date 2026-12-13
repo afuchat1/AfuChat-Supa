@@ -278,7 +278,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
         <View style={styles.contentArea}>
           {isChatDetail ? (
             <View style={styles.masterDetail}>
-              <View style={[styles.chatRail, { backgroundColor: colors.background }]}>
+              <View style={[styles.chatRail, { backgroundColor: isDark ? colors.surface : colors.card }]}>
                 <ChatsListPanel />
               </View>
               <View style={styles.detailPane}>{children}</View>
@@ -411,11 +411,16 @@ const styles = StyleSheet.create({
   },
   contentArea: { flex: 1, minHeight: 0 },
   masterDetail: { flex: 1, flexDirection: "row", minWidth: 0 },
+  // The chat list sits on the same raised card as the sidebar, with a margin
+  // so it reads as separate from the menu.
   chatRail: {
     width: 344,
     flexShrink: 0,
+    marginVertical: 12,
+    marginLeft: 12,
+    borderRadius: 18,
     overflow: "hidden",
-    ...({ boxShadow: "1px 0 0 rgba(0,0,0,0.05)" } as any),
+    ...({ boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any),
   },
   detailPane: { flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden" },
 });
