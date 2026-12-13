@@ -115,7 +115,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
   return (
     <View style={[styles.shell, { backgroundColor: colors.background }]}>
       {/* Chats shares the onboarding/auth canvas: warm background with soft brand orbs. */}
-      {isChatsSurface ? <OnboardingBackdrop /> : null}
+      {isChatsSurface ? <OnboardingBackdrop intensity={1.9} /> : null}
       <View
         style={[
           styles.sidebar,
