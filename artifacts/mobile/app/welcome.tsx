@@ -143,7 +143,21 @@ function OnboardingPage({
 
       <View style={[s.topBar, { paddingTop: topInset + 12, paddingHorizontal: pagePad }]}>
         <View style={[s.topBarInner, desktopWeb && s.topBarInnerDesktop]}>
-          <AfuBrandLockup size={desktopWeb ? 32 : 26} />
+          <View style={s.topBarBrand}>
+            {desktopWeb && pageIndex > 0 ? (
+              <TouchableOpacity
+                onPress={() => onSelect(pageIndex - 1)}
+                accessibilityRole="button"
+                accessibilityLabel={t("Back")}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <View style={[s.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Ionicons name="chevron-back" size={20} color={colors.text} />
+                </View>
+              </TouchableOpacity>
+            ) : null}
+            <AfuBrandLockup size={desktopWeb ? 32 : 26} />
+          </View>
           <View style={s.topBarActions}>
           <ThemeToggleButton size={38} />
           <TouchableOpacity onPress={onSkip} hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}>
@@ -381,6 +395,15 @@ const s = StyleSheet.create({
     paddingHorizontal: 24,
   },
   topBarInnerDesktop: { maxWidth: "100%" as any, paddingHorizontal: 0 },
+  topBarBrand: { flexDirection: "row", alignItems: "center", gap: 12 },
+  backButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   topBarActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   logoImg: {
     width: 26,

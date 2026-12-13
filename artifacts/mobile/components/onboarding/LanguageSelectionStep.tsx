@@ -104,6 +104,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
             <View style={styles.cardToggle}>
               <ThemeToggleButton size={38} />
             </View>
+            <AfuBrandLockup size={28} style={styles.cardBrand} />
             <View style={[styles.globeBadge, styles.globeBadgeDesktop]}>
               <BrandGlobe size={76} />
             </View>
@@ -305,6 +306,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   cardToggle: { position: "absolute", top: 18, right: 18, zIndex: 2 },
+  cardBrand: { marginBottom: 18 },
   globeBadgeDesktop: { marginTop: 0, marginBottom: 20 },
   titleDesktop: { fontSize: 30, lineHeight: 38, letterSpacing: -0.8 },
   dropdownDesktop: { width: "100%", marginTop: 28 },
