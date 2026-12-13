@@ -39,6 +39,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import AuthDesktopHero from "@/components/web/AuthDesktopHero";
+import AuthLanguagePicker from "@/components/web/AuthLanguagePicker";
 import { GitHubLogo, GoogleLogo } from "@/components/ui/OAuthLogos";
 import Colors from "@/constants/colors";
 import {
@@ -699,6 +700,7 @@ export default function SignInScreen() {
       <AuthDesktopHero />
 
       <View style={sc.pane}>
+      <AuthLanguagePicker />
       {/* ── LANDING PANEL ── */}
       <Animated.View style={[sc.panel, { transform: [{ translateX: landingX }], pointerEvents: step === "landing" ? "auto" : "none" } as any]}>
         <ScrollView

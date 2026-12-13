@@ -14,11 +14,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 
-export type LanguageOption = {
-  code: string;
-  name: string;
-  flag: string;
-};
+import type { LanguageOption } from "@/lib/languageOptions";
+
+export type { LanguageOption };
 
 type LanguageDropdownProps = {
   options: LanguageOption[];
@@ -28,6 +26,8 @@ type LanguageDropdownProps = {
   suggestedCode?: string | null;
   /** Detected country name, shown as context inside the open list. */
   detectedCountry?: string | null;
+  /** Small pill trigger for headers and auth screens. */
+  compact?: boolean;
 };
 
 export default function LanguageDropdown({
@@ -36,6 +36,7 @@ export default function LanguageDropdown({
   onChange,
   suggestedCode,
   detectedCountry,
+  compact = false,
 }: LanguageDropdownProps) {
   const { colors } = useTheme();
   const { t } = useLanguage();
@@ -50,7 +51,7 @@ export default function LanguageDropdown({
   }
 
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, compact && styles.wrapperCompact]}>
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
@@ -58,20 +59,21 @@ export default function LanguageDropdown({
         accessibilityState={{ expanded: open }}
         style={({ pressed }) => [
           styles.trigger,
+          compact && styles.triggerCompact,
           { backgroundColor: colors.surface },
           pressed && styles.pressed,
         ]}
       >
-        <View style={[styles.flagBubble, { backgroundColor: colors.inputBg }]}>
-          <Text style={styles.flag}>{current?.flag}</Text>
+        <View style={[styles.flagBubble, compact && styles.flagBubbleCompact, { backgroundColor: colors.inputBg }]}>
+          <Text style={[styles.flag, compact && styles.flagCompact]}>{current?.flag}</Text>
         </View>
         <Text
-          style={[styles.triggerLabel, { color: colors.text }]}
+          style={[styles.triggerLabel, compact && styles.triggerLabelCompact, { color: colors.text }]}
           numberOfLines={1}
         >
           {current?.name}
         </Text>
-        <Ionicons name="chevron-down" size={20} color={colors.textSecondary} />
+        <Ionicons name="chevron-down" size={compact ? 16 : 20} color={colors.textSecondary} />
       </Pressable>
 
       <Modal
@@ -81,7 +83,7 @@ export default function LanguageDropdown({
         onRequestClose={() => setOpen(false)}
         statusBarTranslucent
       >
-        <View style={styles.modalRoot}>
+        <View style={[styles.modalRoot, compact && styles.modalRootCompact]}>
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => setOpen(false)}
@@ -92,10 +94,11 @@ export default function LanguageDropdown({
           <View
             style={[
               styles.panel,
+              compact && styles.panelCompact,
               {
                 backgroundColor: colors.surface,
                 maxHeight: Math.round(screenHeight * 0.72),
-                paddingBottom: Math.max(insets.bottom, 14),
+                paddingBottom: compact ? 8 : Math.max(insets.bottom, 14),
               },
             ]}
           >
@@ -173,6 +176,7 @@ export default function LanguageDropdown({
 
 const styles = StyleSheet.create({
   wrapper: { width: "100%", maxWidth: 560, alignSelf: "center" },
+  wrapperCompact: { width: "auto", maxWidth: 220, alignSelf: "flex-end" },
   trigger: {
     minHeight: 58,
     flexDirection: "row",
@@ -187,6 +191,14 @@ const styles = StyleSheet.create({
       web: { boxShadow: "0 6px 18px rgba(0,0,0,0.16)" } as any,
     }),
   },
+  triggerCompact: {
+    minHeight: 40,
+    gap: 8,
+    paddingLeft: 5,
+    paddingRight: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "transparent",
+  },
   pressed: { opacity: 0.82 },
   flagBubble: {
     width: 42,
@@ -195,17 +207,32 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  flagBubbleCompact: { width: 30, height: 30, borderRadius: 15 },
   flag: { fontSize: 23, lineHeight: 27 },
+  flagCompact: { fontSize: 16, lineHeight: 20 },
   triggerLabel: {
     flex: 1,
     fontSize: 16,
     fontFamily: "Inter_600SemiBold",
+  },
+  triggerLabelCompact: {
+    flexGrow: 0,
+    flexShrink: 1,
+    fontSize: 13,
   },
   modalRoot: {
     flex: 1,
     justifyContent: "flex-end",
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  modalRootCompact: { justifyContent: "center", padding: 20 },
+  panelCompact: {
+    maxWidth: 420,
+    borderRadius: 22,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 4,
   },
   panel: {
     width: "100%",

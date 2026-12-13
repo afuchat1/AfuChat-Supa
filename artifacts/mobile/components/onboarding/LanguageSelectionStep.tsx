@@ -23,25 +23,12 @@ import Svg, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
-import { LANG_LABELS, BUNDLED_UI_LANGUAGES } from "@/lib/i18n";
+import { LANGUAGE_FLAGS, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import OnboardingBackdrop, { ONBOARDING_THEME } from "@/components/onboarding/OnboardingBackdrop";
 import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
 import { detectGeo } from "@/lib/geoDetect";
 import { suggestLanguageForCountry } from "@/lib/languageSuggestion";
-
-const FLAGS: Record<string, string> = {
-  en: "🇬🇧", zh: "🇨🇳", es: "🇪🇸", fr: "🇫🇷", ar: "🇸🇦", sw: "🇰🇪",
-  am: "🇪🇹", rw: "🇷🇼", lg: "🇺🇬",
-};
-
-const LANGUAGES = BUNDLED_UI_LANGUAGES
-  .filter((code) => Boolean(FLAGS[code]))
-  .map((code) => ({
-    code,
-    name: LANG_LABELS[code],
-    flag: FLAGS[code],
-  }));
 
 function PlanetIcon() {
   return (
@@ -111,7 +98,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
   const { setPreferredLang, t, preferredLang } = useLanguage();
   // English is the default language; a stored preference wins on later visits.
   const [selected, setSelected] = useState<string>(() =>
-    preferredLang && FLAGS[preferredLang] ? preferredLang : "en",
+    preferredLang && LANGUAGE_FLAGS[preferredLang] ? preferredLang : "en",
   );
   const [saving, setSaving] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(278);
@@ -215,7 +202,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
       >
         <View style={{ width: contentWidth, maxWidth: 560, alignSelf: "center" }}>
           <LanguageDropdown
-            options={LANGUAGES}
+            options={UI_LANGUAGE_OPTIONS}
             value={selected}
             onChange={selectLanguage}
             suggestedCode={suggested}

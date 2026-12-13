@@ -18,6 +18,7 @@ import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import AfuTextInput from "@/components/ui/AfuTextInput";
 import AuthContent from "@/components/ui/AuthContent";
 import AuthDesktopHero from "@/components/web/AuthDesktopHero";
+import AuthLanguagePicker from "@/components/web/AuthLanguagePicker";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/context/LanguageContext";
@@ -93,6 +94,8 @@ export default function ResetPasswordNative() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <AuthDesktopHero />
+      <View style={{ flex: 1, minWidth: 0, position: "relative" }}>
+      <AuthLanguagePicker />
       <ScrollView
         style={{ flex: 1, minWidth: 0 }}
         contentContainerStyle={[
@@ -245,6 +248,7 @@ export default function ResetPasswordNative() {
         )}
         </AuthContent>
       </ScrollView>
+      </View>
     </KeyboardAvoidingView>
   );
 }
