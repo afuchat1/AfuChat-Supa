@@ -61,19 +61,24 @@ export default function LanguageDropdown({
           styles.trigger,
           compact && styles.triggerCompact,
           { backgroundColor: colors.surface },
+          compact && { borderColor: colors.border },
           pressed && styles.pressed,
         ]}
       >
-        <View style={[styles.flagBubble, compact && styles.flagBubbleCompact, { backgroundColor: colors.inputBg }]}>
+        <View style={[styles.flagBubble, compact && styles.flagBubbleCompact, { backgroundColor: compact ? "transparent" : colors.inputBg }]}>
           <Text style={[styles.flag, compact && styles.flagCompact]}>{current?.flag}</Text>
         </View>
-        <Text
-          style={[styles.triggerLabel, compact && styles.triggerLabelCompact, { color: colors.text }]}
-          numberOfLines={1}
-        >
-          {current?.name}
-        </Text>
-        <Ionicons name="chevron-down" size={compact ? 16 : 20} color={colors.textSecondary} />
+        {!compact && (
+          <>
+            <Text
+              style={[styles.triggerLabel, { color: colors.text }]}
+              numberOfLines={1}
+            >
+              {current?.name}
+            </Text>
+            <Ionicons name="chevron-down" size={20} color={colors.textSecondary} />
+          </>
+        )}
       </Pressable>
 
       <Modal
@@ -191,11 +196,16 @@ const styles = StyleSheet.create({
       web: { boxShadow: "0 6px 18px rgba(0,0,0,0.16)" } as any,
     }),
   },
+  // Icon-only round button used on the auth screens' headers.
   triggerCompact: {
-    minHeight: 40,
-    gap: 8,
-    paddingLeft: 5,
-    paddingRight: 12,
+    width: 44,
+    height: 44,
+    minHeight: 44,
+    borderRadius: 22,
+    gap: 0,
+    paddingLeft: 0,
+    paddingRight: 0,
+    justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "transparent",
   },
@@ -207,18 +217,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  flagBubbleCompact: { width: 30, height: 30, borderRadius: 15 },
+  flagBubbleCompact: { width: 32, height: 32, borderRadius: 16 },
   flag: { fontSize: 23, lineHeight: 27 },
   flagCompact: { fontSize: 16, lineHeight: 20 },
   triggerLabel: {
     flex: 1,
     fontSize: 16,
     fontFamily: "Inter_600SemiBold",
-  },
-  triggerLabelCompact: {
-    flexGrow: 0,
-    flexShrink: 1,
-    fontSize: 13,
   },
   modalRoot: {
     flex: 1,
