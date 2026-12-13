@@ -13,6 +13,7 @@ import {
 import { StatusBar } from "expo-status-bar";
 import Image from "@/components/ui/OptimizedImage";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
 
 const IL_MESSAGING  = require("@/assets/illustrations/messaging.webp");
 const IL_COMMUNITY  = require("@/assets/illustrations/community.webp");
@@ -142,6 +143,8 @@ function OnboardingPage({
       <View style={[s.topBar, { paddingTop: topInset + 12, paddingHorizontal: pagePad }]}>
         <View style={[s.topBarInner, desktopWeb && s.topBarInnerDesktop]}>
           <AfuBrandLockup size={20} />
+          <View style={s.topBarActions}>
+          <ThemeToggleButton size={38} />
           <TouchableOpacity onPress={onSkip} hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}>
             <View style={[s.skipPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text
@@ -154,6 +157,7 @@ function OnboardingPage({
               </Text>
             </View>
           </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -376,6 +380,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 24,
   },
   topBarInnerDesktop: { maxWidth: "100%" as any, paddingHorizontal: 0 },
+  topBarActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   logoImg: {
     width: 26,
     height: 26,

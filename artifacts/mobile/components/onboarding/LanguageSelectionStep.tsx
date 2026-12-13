@@ -25,6 +25,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 import { LANGUAGE_FLAGS, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
 import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import OnboardingBackdrop, { ONBOARDING_THEME } from "@/components/onboarding/OnboardingBackdrop";
 import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
@@ -157,6 +158,9 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
 
         <View style={styles.paneDesktop}>
           <View style={[styles.cardDesktop, { backgroundColor: colors.cardSurface, borderColor: colors.border }]}>
+            <View style={styles.cardToggle}>
+              <ThemeToggleButton size={38} />
+            </View>
             <View style={[styles.globeBadge, styles.globeBadgeDesktop]}>
               <PlanetIcon />
             </View>
@@ -242,7 +246,10 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
           }}
         >
           <View style={styles.headerInner}>
-            <AfuBrandLockup size={20} />
+            <View style={styles.headerTopRow}>
+              <AfuBrandLockup size={20} />
+              <ThemeToggleButton size={38} />
+            </View>
 
             <View style={[styles.hero, isMobile && styles.heroMobile]}>
               <View style={styles.globeBadge}>
@@ -355,6 +362,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   globeBadgeDesktop: { marginTop: 4, marginBottom: 22 },
+  cardToggle: { position: "absolute", top: 18, right: 18, zIndex: 2 },
   dropdownDesktop: { width: "100%", marginTop: 26 },
   continueButtonDesktop: { marginTop: 24 },
   content: { flex: 1, paddingHorizontal: 22 },
@@ -396,6 +404,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   headerInner: { width: "100%", maxWidth: 560, alignSelf: "center" },
+  headerTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   bottomFooter: {
     position: "relative",
     alignItems: "center",
