@@ -597,7 +597,6 @@ export default function OnboardingScreen() {
               backgroundColor: colors.inputBg,
               borderColor: focusedField === "displayName" ? colors.accent : colors.inputBg,
             }]}>
-              <Ionicons name="person" size={18} color={focusedField === "displayName" ? colors.accent : colors.textMuted} style={st.fieldIcon} />
               <TextInput
                 ref={displayNameInputRef}
                 appearance="embedded"
@@ -624,12 +623,6 @@ export default function OnboardingScreen() {
               backgroundColor: colors.inputBg,
               borderColor: focusedField === "handle" ? colors.accent : colors.inputBg,
             }]}>
-              <Ionicons
-                name="at"
-                size={18}
-                color={handleStatus === "available" ? "#34C759" : handleStatus === "taken" || handleStatus === "invalid_format" ? "#FF3B30" : focusedField === "handle" ? colors.accent : colors.textMuted}
-                style={st.fieldIcon}
-              />
               <TextInput
                 ref={handleInputRef}
                 appearance="embedded"
