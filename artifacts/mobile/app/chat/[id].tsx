@@ -2212,6 +2212,10 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                   const _compactInlineMeta =
                     !canSpeak &&
                     !msg.edited_at &&
+                    /* A quoted reply can be wider than its own text, so the inline
+                       timestamp would stop mid-bubble — replies always use the
+                       ghost so the timestamp stays on the bubble's end edge. */
+                    !replyPreview &&
                     !displayText.includes("\n") &&
                     displayText.trim().length <= 18;
                   // Ghost: same color as bubble background → visually invisible on all platforms.
