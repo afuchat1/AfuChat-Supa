@@ -25,6 +25,7 @@ const NAV_ITEMS = [
   { route: "/(tabs)/discover", label: "Discover", icon: "compass" },
   { route: "/(tabs)/shorts", label: "Shorts", icon: "play-circle" },
   { route: "/(tabs)/apps", label: "Apps", icon: "grid" },
+  { route: "/settings", label: "Settings", icon: "settings" },
 ] as const;
 
 // Routes that own the whole viewport (calls, stories, players, cameras) or are
@@ -64,6 +65,8 @@ function normalizePath(pathname: string): string {
   if (pathname === "/apps") return "/(tabs)/apps";
   if (pathname === "/me") return "/(tabs)/me";
   if (pathname === "/search") return "/(tabs)/search";
+  // Settings sub-pages keep the Settings entry active in the sidebar.
+  if (pathname === "/settings" || pathname.startsWith("/settings/")) return "/settings";
   return pathname;
 }
 
