@@ -920,8 +920,10 @@ export default function OnboardingScreen() {
   function renderCountryPicker() {
     return (
       <Modal visible={showCountryPicker} animationType="slide" presentationStyle="pageSheet">
-        <View style={[st.modalContainer, { backgroundColor: colors.background }]}>
-          <View style={[st.modalHeader, { borderBottomColor: colors.border }]}>
+        <View style={[st.modalOverlay, desktopWeb && st.modalOverlayDesktop]}>
+        <OnboardingBackdrop />
+        <View style={[st.modalContainer, desktopWeb && st.modalContainerDesktop, { backgroundColor: desktopWeb ? colors.cardSurface : "transparent" }]}>
+          <View style={[st.modalHeader, { borderBottomColor: colors.border, paddingTop: desktopWeb ? 16 : insets.top + 12 }]}>
             <Text style={[st.modalTitle, { color: colors.text }]}>Select Country</Text>
             <TouchableOpacity onPress={() => { setShowCountryPicker(false); setCountrySearch(""); }}>
               <Ionicons name="close" size={24} color={colors.text} />
@@ -961,7 +963,9 @@ export default function OnboardingScreen() {
               </TouchableOpacity>
             )}
             keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: desktopWeb ? 16 : insets.bottom + 16 }}
           />
+        </View>
         </View>
       </Modal>
     );
@@ -1291,7 +1295,25 @@ const st = StyleSheet.create({
   nextBtnText: { color: "#fff", fontSize: 17, fontFamily: "Inter_600SemiBold" },
 
   // Modals
+  modalOverlay: { flex: 1 },
+  modalOverlayDesktop: {
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+  },
   modalContainer: { flex: 1 },
+  modalContainerDesktop: {
+    flexGrow: 0,
+    flexShrink: 1,
+    flexBasis: "auto",
+    width: "100%",
+    maxWidth: 520,
+    height: "82%",
+    borderRadius: 24,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(0,0,0,0.12)",
+  },
   modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 16 },
   modalTitle:  { fontSize: 18, fontFamily: "Inter_600SemiBold" },
   searchShell: { flexDirection: "row", alignItems: "center", margin: 16, borderRadius: 999, paddingHorizontal: 12, height: 44, gap: 8 },
