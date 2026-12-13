@@ -187,6 +187,12 @@ function OnboardingPage({
           style={s.cardTopBorder}
         />
 
+        {desktopWeb ? (
+          <View style={s.cardBrand}>
+            <AfuBrandLockup size={28} />
+          </View>
+        ) : null}
+
         <View>
           <Text style={[s.title, { color: colors.text }]}>{t(slide.title)}</Text>
           <Text style={[s.subtitle, { color: colors.textSecondary }]}>{t(slide.subtitle)}</Text>
@@ -509,6 +515,7 @@ const s = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     ...DESKTOP_CARD_SHADOW,
   },
+  cardBrand: { alignItems: "center", marginBottom: 22 },
   cardTopBorder: {
     position: "absolute",
     top: 0, left: 26, right: 26,
