@@ -6,6 +6,14 @@ import { Platform } from "react-native";
 const DESKTOP_MIN_WIDTH = 980;
 
 /**
+ * True when a conversation is open in the web desktop shell's detail pane, so
+ * the chat can share the chat list's card surface instead of the page canvas.
+ */
+export function isDesktopChatPane(width: number): boolean {
+  return Platform.OS === "web" && width >= DESKTOP_MIN_WIDTH;
+}
+
+/**
  * True when the web desktop shell is showing the chats surface, which paints
  * its own full-display canvas behind the floating cards. Navigator scenes stay
  * transparent there so the canvas is visible across the whole display instead

@@ -139,6 +139,7 @@ import { useChatPreferences, CHAT_THEME_COLORS, BUBBLE_RADIUS } from "@/context/
 import { useAdvancedFeatures } from "@/context/AdvancedFeaturesContext";
 import { useDataMode } from "@/context/DataModeContext";
 import { markChatVisited, setActiveChatId, clearActiveChatId } from "@/lib/chatVisited";
+import { isDesktopChatPane } from "@/lib/desktopCanvas";
 import { getProfileCache, setProfileCache } from "@/lib/profileCache";
 import { subscribeToChat, broadcastToUserInbox } from "@/lib/globalMessageEvents";
 import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase, aiRequestHeaders, aiTransformTone, aiFixText, aiEmojifyText } from "@/lib/aiHelper";
@@ -2869,6 +2870,9 @@ function ChatScreen({ chatId }: { chatId: string }) {
   }, [user?.id, id, isDraft, chatPrefs.screenshot_protection]);
 
   const insets = useSafeAreaInsets();
+  // On the desktop shell the conversation shares the chat list's card surface.
+  const { width: screenWidth } = useWindowDimensions();
+  const chatSurfaceBg = isDesktopChatPane(screenWidth) ? colors.card : colors.background;
   const [messages, setMessages] = useState<Message[]>(() => {
     const warm = getWarmLocalMessages(id);
     if (!warm) return [];
@@ -9383,9 +9387,9 @@ STRICT RULES:
 
   return (
     <ChatFontSizeCtx.Provider value={effectiveChatFontSize}>
-    <View style={[st.root, { backgroundColor: colors.background }]}>
+    <View style={[st.root, { backgroundColor: chatSurfaceBg }]}>
       <WallpaperOverlay wallpaper={chatAppearance?.wallpaper} dark={isDark} />
-      <View style={[st.header, { backgroundColor: colors.background, paddingTop: insets.top + 4, borderBottomColor: colors.border }]}>
+      <View style={[st.header, { backgroundColor: chatSurfaceBg, paddingTop: insets.top + 4, borderBottomColor: colors.border }]}>
         {(
           <GlassBackButton onPress={() => { if (router.canGoBack()) router.back(); else router.replace("/(tabs)/chats" as any); }} icon="chevron-back" style={st.backBtn} />
         )}
@@ -9568,7 +9572,7 @@ STRICT RULES:
 
       {/* ── Stranger message-request banner ── */}
       {isStranger && chatInfo?.other_id && !isNotificationsChat && (
-        <View style={[st.strangerBanner, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+        <View style={[st.strangerBanner, { backgroundColor: chatSurfaceBg, borderBottomColor: colors.border }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 }}>
             <View style={[st.strangerIconWrap, { backgroundColor: "#FF9500" + "18" }]}>
               <Ionicons name="person-add" size={18} color="#FF9500" />
@@ -9646,7 +9650,7 @@ STRICT RULES:
       )}
 
       {/* ── Message list — fills remaining space, padded so content clears the floating input ── */}
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: chatSurfaceBg }}>
         {loading && messages.length === 0 ? (
           <ChatLoadingSkeleton />
         ) : messages.length === 0 ? (
