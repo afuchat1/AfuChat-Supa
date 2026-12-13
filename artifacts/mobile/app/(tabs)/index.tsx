@@ -698,9 +698,13 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     });
   }, []);
 
+  // The search card is already open on this route — pressing the header icon
+  // again must not push a duplicate screen (which remounts it and re-fetches).
+  const isChatSearchOpen = pathname.startsWith("/chat/search");
   const openChatSearch = useCallback(() => {
+    if (pathname.startsWith("/chat/search")) return;
     safeRouter.push("/chat/search" as any);
-  }, []);
+  }, [pathname]);
 
   // ── Folder state ────────────────────────────────────────────────────────────
   const [folders, setFolders]           = useState<ChatFolder[]>([]);
@@ -1892,10 +1896,12 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
              <>
                <TouchableOpacity
                  onPress={openChatSearch}
+                 disabled={isChatSearchOpen}
                  hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                 style={styles.headerAction}
+                 style={[styles.headerAction, isChatSearchOpen && { opacity: 0.4 }]}
                  activeOpacity={0.7}
                  accessibilityRole="button"
+                 accessibilityState={{ disabled: isChatSearchOpen }}
                  accessibilityLabel="Search chats"
                  testID="chat-search"
                >
