@@ -122,7 +122,7 @@ export default function ResetPasswordNative() {
           style={s.back}
           onPress={() => step === "code" ? setStep("email") : router.back()}
           icon="chevron-back"
-          label={step === "code" ? "Back" : "Sign in"}
+          label={step === "code" ? t("Back") : t("Sign in")}
         />
 
         {/* Icon — flat, no box */}
@@ -135,12 +135,12 @@ export default function ResetPasswordNative() {
 
         {/* Title */}
         <Text style={[s.title, { color: colors.text }]}>
-          {step === "email" ? "Forgot password?" : "Create new password"}
+          {step === "email" ? t("Forgot password?") : t("Create new password")}
         </Text>
         <Text style={[s.sub, { color: colors.textMuted }]}>
           {step === "email"
-            ? "Enter your email and we'll send a 6-digit reset code."
-            : `Code sent to ${email}. Enter it below with your new password.`}
+            ? t("Enter your email and we'll send a 6-digit reset code.")
+            : t("Code sent to {{email}}. Enter it below with your new password.", { email })}
         </Text>
 
         {/* Error */}

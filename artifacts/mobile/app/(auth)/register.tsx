@@ -159,6 +159,7 @@ const gm = StyleSheet.create({
 // ─── Email verify modal ────────────────────────────────────────────────────────
 function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent }: { visible: boolean; email: string; onClose: () => void; onVerified: () => void; isDark: boolean; accent: string }) {
   const { colors } = useTheme();
+  const { t } = useLanguage();
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -212,18 +213,18 @@ function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent 
     <GlassModal visible={visible} onClose={onClose} isDark={isDark}>
       <View style={{ paddingHorizontal: 24, paddingTop: 22, paddingBottom: 24 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-          <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: colors.text }}>Verify your email</Text>
+          <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: colors.text }}>{t("Verify your email")}</Text>
           <TouchableOpacity onPress={onClose} hitSlop={12}><Ionicons name="close" size={20} color={colors.iconMuted} /></TouchableOpacity>
         </View>
         <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.textSecondary, marginBottom: 20, lineHeight: 20 }}>
-          {sending ? "Sending verification code…" : `We sent a 6-digit code to ${email}`}
+          {sending ? t("Sending verification code…") : t("We sent a 6-digit code to {{email}}", { email })}
         </Text>
         <View style={{ gap: 12 }}>
           <AuthInput
             inputRef={codeInputRef}
             testID="signup-email-code-input"
             icon="keypad"
-            placeholder="6-digit code"
+            placeholder={t("6-digit code")}
             value={code}
             onChangeText={(value: string) => setCode(value.replace(/\D/g, "").slice(0, 6))}
             keyboardType="number-pad"
@@ -236,11 +237,11 @@ function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent 
           />
           <TouchableOpacity style={[sc.primaryBtn, (loading || sending || code.length !== 6) && { opacity: 0.6 }]} onPress={verify} disabled={loading || sending || code.length !== 6} activeOpacity={0.85}>
             <LinearGradient colors={[accent, Colors.brandDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={sc.primaryGrad}>
-              {(loading || sending) ? <ActivityIndicator color="#fff" size="small" /> : <Text style={sc.primaryText}>Verify email</Text>}
+              {(loading || sending) ? <ActivityIndicator color="#fff" size="small" /> : <Text style={sc.primaryText}>{t("Verify email")}</Text>}
             </LinearGradient>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => { setCode(""); sentRef.current = false; sendCode(); }} disabled={sending} style={{ alignSelf: "center", paddingVertical: 4 }}>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: accent }}>{sending ? "Sending…" : "Resend code"}</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: accent }}>{sending ? t("Sending…") : t("Resend code")}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -532,7 +533,7 @@ export default function SignUpScreen() {
           <View style={{ alignItems: "center", marginBottom: 48 }}>
             <AfuBrandLockup size={20} style={{ marginBottom: 14 }} />
             <View style={sc.freeBadge}>
-              <Text style={[sc.freeBadgeText, { color: colors.text }]}>Free forever</Text>
+              <Text style={[sc.freeBadgeText, { color: colors.text }]}>{t("Free forever")}</Text>
             </View>
           </View>
 
@@ -617,7 +618,7 @@ export default function SignUpScreen() {
 
             <View style={{ gap: 14 }}>
               <AuthInput
-                icon="mail" placeholder="Email address"
+                icon="mail" placeholder={t("Email address")}
                 inputRef={emailRef}
                 value={email} onChangeText={setEmail}
                 keyboardType="email-address" autoComplete="email"
@@ -630,7 +631,7 @@ export default function SignUpScreen() {
               />
               <AuthInput
                 inputRef={pwdRef}
-                icon="lock-closed" placeholder="Password (min. 8 characters)"
+                icon="lock-closed" placeholder={t("Password (min. 8 characters)")}
                 value={password} onChangeText={setPassword}
                 secureTextEntry={!showPwd} autoComplete="new-password"
                 testID="signup-password-input"
@@ -649,16 +650,16 @@ export default function SignUpScreen() {
             <View style={{ gap: 14, marginTop: 20, marginBottom: 24 }}>
               <Checkbox checked={ageOk} onToggle={() => setAgeOk(p => !p)} isDark={isDark} accent={accent}>
                 <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.textSecondary, lineHeight: 19, flex: 1, minWidth: 0, textAlign: "left" }}>
-                  {"I confirm I am "}
-                  <Text style={{ fontFamily: "Inter_600SemiBold", color: colors.text }}>13 years of age or older</Text>
+                  {`${t("I confirm I am")} `}
+                  <Text style={{ fontFamily: "Inter_600SemiBold", color: colors.text }}>{t("13 years of age or older")}</Text>
                 </Text>
               </Checkbox>
               <Checkbox checked={termsOk} onToggle={() => setTermsOk(p => !p)} isDark={isDark} accent={accent}>
                 <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.textSecondary, lineHeight: 19, flex: 1, minWidth: 0, textAlign: "left" }}>
-                  {"I agree to the "}
-                  <Text style={{ color: accent, fontFamily: "Inter_500Medium" }} onPress={() => router.push("/terms")}>Terms of Service</Text>
-                  {" "}and{" "}
-                  <Text style={{ color: accent, fontFamily: "Inter_500Medium" }} onPress={() => router.push("/privacy")}>Privacy Policy</Text>
+                  {`${t("I agree to the")} `}
+                  <Text style={{ color: accent, fontFamily: "Inter_500Medium" }} onPress={() => router.push("/terms")}>{t("Terms of Service")}</Text>
+                  {` ${t("and")} `}
+                  <Text style={{ color: accent, fontFamily: "Inter_500Medium" }} onPress={() => router.push("/privacy")}>{t("Privacy Policy")}</Text>
                 </Text>
               </Checkbox>
             </View>

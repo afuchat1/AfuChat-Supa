@@ -190,24 +190,24 @@ function ForgotPasswordModal({ visible, onClose, accent }: { visible: boolean; o
       <View style={{ paddingHorizontal: 24, paddingTop: 22, paddingBottom: 24 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
           <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: colors.text }}>
-            {step === "email" ? "Reset password" : "New password"}
+            {step === "email" ? t("Reset password") : t("New password")}
           </Text>
           <TouchableOpacity onPress={onClose} hitSlop={12}>
             <Ionicons name="close" size={20} color={colors.iconMuted} />
           </TouchableOpacity>
         </View>
         <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.textSecondary, marginBottom: 20, lineHeight: 20 }}>
-          {step === "email" ? "Enter your email to receive a reset code" : `Reset code sent to ${email}`}
+          {step === "email" ? t("Enter your email to receive a reset code") : t("Reset code sent to {{email}}", { email })}
         </Text>
         <View style={{ gap: 12 }}>
           {step === "email" ? (
             <>
-              <AuthInput icon="mail" placeholder="Email address" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" returnKeyType="go" onSubmitEditing={sendCode} accent={accent} />
+              <AuthInput icon="mail" placeholder={t("Email address")} value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" returnKeyType="go" onSubmitEditing={sendCode} accent={accent} />
               <TouchableOpacity style={[sc.primaryBtn, loading && { opacity: 0.6 }]} onPress={sendCode} disabled={loading} activeOpacity={0.85}>
                 <LinearGradient colors={[accent, Colors.brandDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={sc.primaryGrad}>
                   {loading ? <ActivityIndicator color="#fff" size="small" /> : (
                     <Text style={sc.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-                      Send reset code
+                      {t("Send reset code")}
                     </Text>
                   )}
                 </LinearGradient>
@@ -215,22 +215,22 @@ function ForgotPasswordModal({ visible, onClose, accent }: { visible: boolean; o
             </>
           ) : (
             <>
-              <AuthInput icon="keypad" placeholder="6-digit code from email" value={code} onChangeText={setCode} keyboardType="number-pad" accent={accent} />
-              <AuthInput icon="lock-closed" placeholder="New password" value={newPwd} onChangeText={setNewPwd} secureTextEntry={!showPwd} accent={accent}
+              <AuthInput icon="keypad" placeholder={t("6-digit code from email")} value={code} onChangeText={setCode} keyboardType="number-pad" accent={accent} />
+              <AuthInput icon="lock-closed" placeholder={t("New password")} value={newPwd} onChangeText={setNewPwd} secureTextEntry={!showPwd} accent={accent}
                 rightElement={<TouchableOpacity onPress={() => setShowPwd(p => !p)} style={{ padding: 4 }}><Ionicons name={showPwd ? "eye-off" : "eye"} size={17} color={colors.iconMuted} /></TouchableOpacity>}
               />
-              <AuthInput icon="lock-closed" placeholder="Confirm password" value={confirmPwd} onChangeText={setConfirmPwd} secureTextEntry={!showPwd} returnKeyType="go" onSubmitEditing={doReset} accent={accent} />
+              <AuthInput icon="lock-closed" placeholder={t("Confirm password")} value={confirmPwd} onChangeText={setConfirmPwd} secureTextEntry={!showPwd} returnKeyType="go" onSubmitEditing={doReset} accent={accent} />
               <TouchableOpacity style={[sc.primaryBtn, loading && { opacity: 0.6 }]} onPress={doReset} disabled={loading} activeOpacity={0.85}>
                 <LinearGradient colors={[accent, Colors.brandDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={sc.primaryGrad}>
                   {loading ? <ActivityIndicator color="#fff" size="small" /> : (
                     <Text style={sc.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-                      Update password
+                      {t("Update password")}
                     </Text>
                   )}
                 </LinearGradient>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setStep("email")} style={{ alignSelf: "center", paddingVertical: 4 }}>
-                <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: accent }}>← Back / Resend</Text>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: accent }}>{t("← Back / Resend")}</Text>
               </TouchableOpacity>
             </>
           )}
@@ -243,6 +243,7 @@ function ForgotPasswordModal({ visible, onClose, accent }: { visible: boolean; o
 // ─── Email verify modal ────────────────────────────────────────────────────────
 function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent }: { visible: boolean; email: string; onClose: () => void; onVerified: () => void; isDark: boolean; accent: string }) {
   const { colors } = useTheme();
+  const { t } = useLanguage();
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -275,11 +276,11 @@ function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent 
   }
 
   async function verify() {
-    if (code.length !== 6) return showAlert("Enter code", "Please enter the 6-digit code from your email.");
+    if (code.length !== 6) return showAlert(t("Enter code"), t("Please enter the 6-digit code from your email."));
     setLoading(true);
     const { error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: "signup" });
     setLoading(false);
-    if (error) showAlert("Invalid code", "The code is incorrect or expired. Try resending.");
+    if (error) showAlert(t("Invalid code"), t("The code is incorrect or expired. Try resending."));
     else {
       Keyboard.dismiss();
       onVerified();
@@ -290,18 +291,18 @@ function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent 
     <GlassModal visible={visible} onClose={onClose}>
       <View style={{ paddingHorizontal: 24, paddingTop: 22, paddingBottom: 24 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-          <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: colors.text }}>Verify your email</Text>
+          <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: colors.text }}>{t("Verify your email")}</Text>
           <TouchableOpacity onPress={onClose} hitSlop={12}><Ionicons name="close" size={20} color={colors.iconMuted} /></TouchableOpacity>
         </View>
         <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.textSecondary, marginBottom: 20, lineHeight: 20 }}>
-          {sending ? "Sending verification code…" : `We sent a 6-digit code to ${email}`}
+          {sending ? t("Sending verification code…") : t("We sent a 6-digit code to {{email}}", { email })}
         </Text>
         <View style={{ gap: 12 }}>
           <AuthInput
             inputRef={codeInputRef}
             testID="login-email-code-input"
             icon="keypad"
-            placeholder="6-digit code"
+            placeholder={t("6-digit code")}
             value={code}
             onChangeText={(value: string) => setCode(value.replace(/\D/g, "").slice(0, 6))}
             keyboardType="number-pad"
@@ -316,13 +317,13 @@ function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent 
             <LinearGradient colors={[accent, Colors.brandDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={sc.primaryGrad}>
               {(loading || sending) ? <ActivityIndicator color="#fff" size="small" /> : (
                 <Text style={sc.primaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-                  Verify email
+                  {t("Verify email")}
                 </Text>
               )}
             </LinearGradient>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => { setCode(""); sentRef.current = false; sendCode(); }} disabled={sending} style={{ alignSelf: "center", paddingVertical: 4 }}>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: accent }}>{sending ? "Sending…" : "Resend code"}</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: accent }}>{sending ? t("Sending…") : t("Resend code")}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -769,7 +770,7 @@ export default function SignInScreen() {
           {/* Divider */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginVertical: 24 }}>
             <View style={{ flex: 1, height: 0.5, backgroundColor: colors.separator }} />
-            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: colors.textMuted, letterSpacing: 0.4 }}>or</Text>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: colors.textMuted, letterSpacing: 0.4 }}>{t("or")}</Text>
             <View style={{ flex: 1, height: 0.5, backgroundColor: colors.separator }} />
           </View>
 
@@ -825,7 +826,7 @@ export default function SignInScreen() {
             <View style={{ gap: 14 }}>
               <AuthInput
                 icon={idIcon}
-                placeholder="Email, @username, or phone"
+                placeholder={t("Email, @username, or phone")}
                 value={identifier} onChangeText={setIdentifier}
                 keyboardType={idType === "phone" ? "phone-pad" : "email-address"}
                 autoComplete="username"
@@ -834,7 +835,7 @@ export default function SignInScreen() {
               />
               <AuthInput
                 inputRef={pwdRef}
-                icon="lock-closed" placeholder="Password"
+                icon="lock-closed" placeholder={t("Password")}
                 value={password} onChangeText={setPassword}
                 secureTextEntry={!showPwd} autoComplete="current-password"
                 returnKeyType="go" onSubmitEditing={handleLogin}

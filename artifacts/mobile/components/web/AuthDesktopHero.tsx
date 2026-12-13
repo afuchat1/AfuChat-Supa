@@ -36,7 +36,7 @@ export default function AuthDesktopHero() {
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.eyebrow}>{t("AFUCHAT FOR DESKTOP")}</Text>
+        <Text style={styles.eyebrow}>{t("AfuChat for desktop")}</Text>
         <Text style={styles.title}>{t("Connect, share, be you.")}</Text>
         <Text style={styles.subtitle}>
           {t("Everything you love about AfuChat, with room to breathe on the big screen.")}
@@ -79,6 +79,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: "Inter_700Bold",
     letterSpacing: 1.6,
+    textTransform: "uppercase",
     color: "rgba(255,255,255,0.72)",
     marginBottom: 18,
   },

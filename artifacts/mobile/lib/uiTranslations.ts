@@ -2,6 +2,7 @@ import {
   AFUCHAT_BRAND_NAME,
   normalizeAfuChatBrandName,
 } from "./brandName";
+import { AUTH_SCREEN_TRANSLATIONS } from "./authScreenTranslations";
 
 export type UiLanguage = "en" | "sw" | "fr" | "es" | "ar" | "zh" | "am" | "rw" | "lg";
 
@@ -3311,6 +3312,7 @@ const AUTH_LOGIN_TRANSLATIONS: Record<UiLanguage, TranslationTable> = {
 
 for (const language of BUNDLED_UI_LANGUAGES) {
   Object.assign(SEMANTIC_UI_TABLES[language], AUTH_LOGIN_TRANSLATIONS[language]);
+  Object.assign(SEMANTIC_UI_TABLES[language], AUTH_SCREEN_TRANSLATIONS[language] ?? {});
 }
 
 const REGISTERED_UI_TEXTS = new Set<string>();
