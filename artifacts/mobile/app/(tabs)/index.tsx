@@ -182,6 +182,12 @@ type ChatItem = {
 };
 
 let chatListMemberChannelSequence = 0;
+// Supabase returns an existing channel for a matching topic, and React can run
+// this effect again before the previous async removeChannel finishes (Strict
+// Mode, fast auth transitions) — even inside the same millisecond. Realtime
+// rejects callbacks added after subscribe(), so every subscription lifecycle
+// gets its own topic.
+let chatListRealtimeChannelSequence = 0;
 
 function isNotificationsChatItem(item: ChatItem): boolean {
   return [item.other_handle, item.other_display_name, item.name]
@@ -1443,7 +1449,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     // chat. The client still verifies the chat ID below, while Supabase does
     // the first-stage filtering server-side.
     const realtimeChatIds = chatIds.slice(0, 100);
-    const msgChannel = supabase.channel(`chatlist-messages:${user.id}:${Date.now()}`);
+    const msgChannel = supabase.channel(
+      `chatlist-messages:${user.id}:${Date.now().toString(36)}:${++chatListRealtimeChannelSequence}`,
+    );
     msgChannel.on(
         "postgres_changes",
         {
@@ -1530,7 +1538,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     // Also subscribe to chat-level updates (pinning, archiving, name changes)
     // We filter client-side since Supabase realtime doesn't support IN filters
     const chatChannel = supabase
-      .channel(`chatlist-chats:${user.id}:${Date.now()}`)
+      .channel(
+        `chatlist-chats:${user.id}:${Date.now().toString(36)}:${++chatListRealtimeChannelSequence}`,
+      )
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "chats" },
