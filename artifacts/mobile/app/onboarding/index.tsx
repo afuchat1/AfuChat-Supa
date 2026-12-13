@@ -30,6 +30,7 @@ import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
 import { DEFAULT_UI_LANGUAGE, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
 import { useLanguage } from "@/context/LanguageContext";
 import { localizedCountryName } from "@/lib/countryNames";
+import { formatDate } from "@/lib/i18n";
 import * as Haptics from "@/lib/haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
@@ -232,6 +233,27 @@ export default function OnboardingScreen() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [step]);
+
+  // The last step is the full profile preview: give its scroll area a visible,
+  // themed scrollbar on web so long summaries read as scrollable.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-onboarding-summary-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      [data-afu-scroll="onboarding-summary"] { scrollbar-width: thin; scrollbar-color: ${colors.textMuted} transparent; }
+      [data-afu-scroll="onboarding-summary"]::-webkit-scrollbar { width: 8px; }
+      [data-afu-scroll="onboarding-summary"]::-webkit-scrollbar-track { background: transparent; }
+      [data-afu-scroll="onboarding-summary"]::-webkit-scrollbar-thumb {
+        background: ${colors.textMuted}80;
+        border-radius: 999px;
+      }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
 
   function goNext() {
     if (step >= TOTAL_STEPS) return;
@@ -607,6 +629,16 @@ export default function OnboardingScreen() {
   const years = Array.from({ length: currentYear - 1920 - 12 }, (_, i) => currentYear - 13 - i);
   const days  = Array.from({ length: getDaysInMonth(dobMonth, dobYear) }, (_, i) => i + 1);
 
+  // Month names follow the selected UI language instead of staying English.
+  const monthName = (month: number, style: "long" | "short" = "long") => {
+    if (!month) return "";
+    try {
+      return formatDate(new Date(2020, month - 1, 15), preferredLang, { month: style });
+    } catch {
+      return style === "short" ? MONTHS[month - 1].slice(0, 3) : MONTHS[month - 1];
+    }
+  };
+
   // ── Step renderers (identical content to original) ───────────────────────────
   function renderStep1() {
     return (
@@ -817,7 +849,7 @@ export default function OnboardingScreen() {
                   <Text style={[st.dobSelectorText, {
                     color: (part === "day" ? dobDay : part === "month" ? dobMonth : dobYear) ? colors.text : colors.textMuted,
                   }]}>
-                    {part === "day" ? (dobDay || t("Day")) : part === "month" ? (dobMonth ? MONTHS[dobMonth - 1].slice(0, 3) : t("Month")) : (dobYear || t("Year"))}
+                    {part === "day" ? (dobDay || t("Day")) : part === "month" ? (dobMonth ? monthName(dobMonth, "short") : t("Month")) : (dobYear || t("Year"))}
                   </Text>
                   <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
                 </TouchableOpacity>
@@ -858,7 +890,7 @@ export default function OnboardingScreen() {
         <View style={st.fieldsGroup}>
           <View>
             <Text style={[st.interestCount, { color: colors.textSecondary, textAlign: "left", marginBottom: 10 }]}>
-              {selectedInterests.size}/3 minimum selected
+              {selectedInterests.size}/3
             </Text>
             <View style={st.interestsGrid}>
               {INTERESTS.map(({ id, label, icon }) => {
@@ -870,7 +902,7 @@ export default function OnboardingScreen() {
                     onPress={() => toggleInterest(id)}
                   >
                     <Ionicons name={icon as any} size={16} color={sel ? "#fff" : colors.textMuted} />
-                    <Text style={[st.interestText, { color: sel ? "#fff" : colors.text }]}>{label}</Text>
+                    <Text style={[st.interestText, { color: sel ? "#fff" : colors.text }]}>{t(label)}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -924,8 +956,8 @@ export default function OnboardingScreen() {
             [t("Username"), `@${handle.replace(/[^a-zA-Z0-9_]/g,"").toLowerCase()}`],
                   [t("Country"),  `${selectedCountry?.flag ?? ""} ${selectedCountry ? countryNameOf(selectedCountry) : "N/A"}`],
             [t("Phone"),    `${selectedCountry?.dial ?? ""} ${phoneNumber}`],
-            ["Born",     `${dobDay} ${MONTHS[dobMonth - 1] ?? ""} ${dobYear}`],
-                  ["Gender",   gender === "male" ? "Male" : gender === "female" ? "Female" : "N/A"],
+            [t("Date of Birth"), `${dobDay} ${monthName(dobMonth)} ${dobYear}`],
+                  [t("Gender"),   gender === "male" ? t("Male") : gender === "female" ? t("Female") : "N/A"],
           ].map(([label, val]) => (
             <View key={label} style={st.summaryRow}>
               <Text style={[st.summaryLabel, { color: colors.textMuted }]}>{label}</Text>
@@ -946,10 +978,24 @@ export default function OnboardingScreen() {
         <OnboardingBackdrop />
         <View style={[st.modalContainer, desktopWeb && st.modalContainerDesktop, { backgroundColor: desktopWeb ? colors.cardSurface : "transparent" }]}>
           <View style={[st.modalHeader, { borderBottomColor: colors.border, paddingTop: desktopWeb ? 16 : insets.top + 12 }]}>
-            <Text style={[st.modalTitle, { color: colors.text }]}>{t("Select Country")}</Text>
-            <TouchableOpacity onPress={() => { setShowCountryPicker(false); setCountrySearch(""); }}>
-              <Ionicons name="close" size={24} color={colors.text} />
+            <TouchableOpacity
+              onPress={() => { setShowCountryPicker(false); setCountrySearch(""); }}
+              accessibilityRole="button"
+              accessibilityLabel={t("Go back")}
+              hitSlop={8}
+            >
+              <Ionicons name="chevron-back" size={24} color={colors.text} />
             </TouchableOpacity>
+            <Text numberOfLines={1} style={[st.modalTitle, { color: colors.text }]}>{t("Select Country")}</Text>
+            <View style={st.modalHeaderActions}>
+              <ThemeToggleButton size={34} />
+              <LanguageDropdown
+                compact
+                options={UI_LANGUAGE_OPTIONS}
+                value={preferredLang ?? DEFAULT_UI_LANGUAGE}
+                onChange={(code) => { void setPreferredLang(code); }}
+              />
+            </View>
           </View>
           <FlatList
             data={filteredCountries}
@@ -998,7 +1044,7 @@ export default function OnboardingScreen() {
     let data: { label: string; value: number }[] = [];
     let title = "";
     if (showDobPicker === "day")        { data = days.map((d) => ({ label: String(d), value: d })); title = t("Select Day"); }
-    else if (showDobPicker === "month") { data = MONTHS.map((m, i) => ({ label: m, value: i + 1 })); title = t("Select Month"); }
+    else if (showDobPicker === "month") { data = MONTHS.map((_, i) => ({ label: monthName(i + 1), value: i + 1 })); title = t("Select Month"); }
     else                                { data = years.map((y) => ({ label: String(y), value: y })); title = t("Select Year"); }
 
     return (
@@ -1007,10 +1053,24 @@ export default function OnboardingScreen() {
           <OnboardingBackdrop />
           <View style={[st.modalContainer, desktopWeb && st.modalContainerDesktop, { backgroundColor: desktopWeb ? colors.cardSurface : "transparent" }]}>
             <View style={[st.modalHeader, { borderBottomColor: colors.border, paddingTop: desktopWeb ? 16 : insets.top + 12 }]}>
-              <Text style={[st.modalTitle, { color: colors.text }]}>{title}</Text>
-              <TouchableOpacity onPress={() => setShowDobPicker(null)}>
-                <Ionicons name="close" size={24} color={colors.text} />
+              <TouchableOpacity
+                onPress={() => setShowDobPicker(null)}
+                accessibilityRole="button"
+                accessibilityLabel={t("Go back")}
+                hitSlop={8}
+              >
+                <Ionicons name="chevron-back" size={24} color={colors.text} />
               </TouchableOpacity>
+              <Text numberOfLines={1} style={[st.modalTitle, { color: colors.text }]}>{title}</Text>
+              <View style={st.modalHeaderActions}>
+                <ThemeToggleButton size={34} />
+                <LanguageDropdown
+                  compact
+                  options={UI_LANGUAGE_OPTIONS}
+                  value={preferredLang ?? DEFAULT_UI_LANGUAGE}
+                  onChange={(code) => { void setPreferredLang(code); }}
+                />
+              </View>
             </View>
             <FlatList
               data={data}
@@ -1114,7 +1174,8 @@ export default function OnboardingScreen() {
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={step === TOTAL_STEPS}
+        {...(Platform.OS === "web" ? ({ dataSet: { "afu-scroll": "onboarding-summary" } } as any) : {})}
       >
         {stepRenderers[step - 1]()}
       </KeyboardAwareScrollView>
@@ -1142,7 +1203,7 @@ export default function OnboardingScreen() {
             <ActivityIndicator color="#fff" />
           ) : (
             <Text style={[st.nextBtnText, { color: canProceed() ? "#fff" : colors.textMuted }]}>
-              {step === TOTAL_STEPS ? "Get Started" : "Continue"}
+              {step === TOTAL_STEPS ? t("Get Started") : t("Continue")}
             </Text>
           )}
         </Pressable>
@@ -1340,8 +1401,9 @@ const st = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(0,0,0,0.12)",
   },
-  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 16 },
-  modalTitle:  { fontSize: 18, fontFamily: "Inter_600SemiBold" },
+  modalHeader: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 16 },
+  modalTitle:  { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, fontSize: 18, fontFamily: "Inter_600SemiBold", textAlign: "center" },
+  modalHeaderActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   searchShell: { flexDirection: "row", alignItems: "center", margin: 16, borderRadius: 999, paddingHorizontal: 12, height: 44, gap: 8 },
   searchInput: { flex: 1, fontSize: 16, fontFamily: "Inter_400Regular", height: 44 },
   countryItem: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
