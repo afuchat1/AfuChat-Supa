@@ -150,7 +150,7 @@ export default function IndexScreen() {
     // Use cachedId OR user?.id so SecureStore-restored sessions also skip the wait.
     if (cachedId || user?.id) {
       redirected.current = true;
-      if (hasSession && profileReady && profile?.onboarding_completed === false) {
+      if (hasSession && profileReady && profile?.onboarding_completed !== true) {
         safeRouter.replace("/onboarding");
       } else {
         safeRouter.replace("/(tabs)/chats");

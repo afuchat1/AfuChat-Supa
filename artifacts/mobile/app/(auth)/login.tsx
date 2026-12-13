@@ -38,6 +38,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
+import { getPostAuthDestination } from "@/lib/postAuthDestination";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import AuthLanguagePicker from "@/components/web/AuthLanguagePicker";
@@ -573,6 +574,7 @@ export default function SignInScreen() {
         else showAlert("Sign in failed", msg || "An unexpected error occurred. Please try again.");
         return;
       }
+      let postAuthRoute: any = "/(tabs)/chats";
       if (data.user) {
         if (!data.user.email_confirmed_at) {
           await supabase.auth.signOut();
@@ -580,7 +582,12 @@ export default function SignInScreen() {
           Keyboard.dismiss();
           setVerifyEmail(resolvedEmail); setVerifyVisible(true); return;
         }
-        const { data: prof } = await supabase.from("profiles").select("scheduled_deletion_at, account_deleted").eq("id", data.user.id).single();
+        const { data: prof } = await supabase.from("profiles").select("scheduled_deletion_at, account_deleted, onboarding_completed").eq("id", data.user.id).single();
+        // Signing in is unchanged, except that an account which never finished
+        // profile setup lands back in onboarding instead of the app home.
+        if (prof?.onboarding_completed !== true) {
+          postAuthRoute = { pathname: "/onboarding", params: { userId: data.user.id } } as any;
+        }
         if (prof?.account_deleted) {
           setLoading(false); await supabase.auth.signOut();
           showAlert("Account Deleted", "This account has been permanently deleted."); return;
@@ -596,7 +603,7 @@ export default function SignInScreen() {
       }
       if (data.session) storeSessionForBio(data.session.refresh_token, resolvedEmail);
       setLoading(false);
-      router.replace("/(tabs)/chats");
+      router.replace(postAuthRoute);
     } finally {
       isSubmittingRef.current = false;
     }
@@ -884,7 +891,18 @@ export default function SignInScreen() {
       <EmailVerifyModal
         visible={verifyVisible} email={verifyEmail}
         onClose={() => { Keyboard.dismiss(); setVerifyVisible(false); }}
-        onVerified={() => { Keyboard.dismiss(); setVerifyVisible(false); router.replace("/(tabs)/chats"); }}
+        onVerified={async () => {
+          Keyboard.dismiss();
+          setVerifyVisible(false);
+          const { data } = await supabase.auth.getUser();
+          const uid = data.user?.id;
+          if (!uid) { router.replace("/(tabs)/chats"); return; }
+          try {
+            router.replace((await getPostAuthDestination(uid)) as any);
+          } catch {
+            router.replace("/(tabs)/chats");
+          }
+        }}
         isDark={isDark} accent={accent}
       />
     </View>

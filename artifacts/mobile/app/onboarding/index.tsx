@@ -46,6 +46,8 @@ import UserName from "@/components/ui/UserName";
 import { ensureAfuAiChat } from "@/lib/afuAiBot";
 import { checkUsernameAvailability, usernamePurchasePrompt } from "@/lib/usernameAvailability";
 import OnboardingBackdrop from "@/components/onboarding/OnboardingBackdrop";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const TOTAL_STEPS  = 5;
@@ -1043,8 +1045,21 @@ export default function OnboardingScreen() {
     <React.Fragment>
     <OnboardingBackdrop />
     <View style={st.root}>
+      <View style={desktopWeb ? st.paneDesktop : st.paneMobile}>
+      <View
+        style={
+          desktopWeb
+            ? [st.cardDesktop, DESKTOP_CARD_SHADOW, { backgroundColor: colors.cardSurface, borderColor: colors.border }]
+            : st.cardMobile
+        }
+      >
+      {desktopWeb ? (
+        <View style={st.cardBrandRow}>
+          <AfuBrandLockup size={36} />
+        </View>
+      ) : null}
       {/* ── Top bar ── */}
-      <View style={[st.topBar, desktopWeb && st.topBarDesktop, { paddingTop: webTopInset + 8 }]}>
+      <View style={[st.topBar, desktopWeb && st.topBarDesktop, { paddingTop: desktopWeb ? 10 : webTopInset + 8 }]}>
         {step > 1 ? (
           <GlassBackButton onPress={goBack} icon="chevron-back" />
         ) : (
@@ -1084,7 +1099,7 @@ export default function OnboardingScreen() {
         style={[
           st.bottomBar,
           desktopWeb && st.bottomBarDesktop,
-          { paddingBottom: desktopWeb ? 34 : Math.max(insets.bottom, 16) },
+          { paddingBottom: desktopWeb ? 0 : Math.max(insets.bottom, 16) },
         ]}
       >
         <Pressable
@@ -1108,6 +1123,9 @@ export default function OnboardingScreen() {
         </Pressable>
       </KeyboardStickyView>
 
+      </View>
+      </View>
+
       {renderCountryPicker()}
       {renderDobPicker()}
     </View>
@@ -1119,6 +1137,30 @@ export default function OnboardingScreen() {
 // ─── Styles ────────────────────────────────────────────────────────────────────
 const st = StyleSheet.create({
   root:    { flex: 1 },
+
+  // Desktop: brand column + centered form card
+  paneMobile: { flex: 1, minHeight: 0 },
+  cardMobile: { flex: 1, minHeight: 0 },
+  paneDesktop: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto" as any,
+    minWidth: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    paddingVertical: 40,
+  },
+  cardDesktop: {
+    width: "100%",
+    maxWidth: 560,
+    maxHeight: "92%",
+    flexShrink: 1,
+    borderRadius: 32,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  cardBrandRow: { alignItems: "center", paddingTop: 28 },
 
   // Header
   topBar: {
@@ -1132,9 +1174,9 @@ const st = StyleSheet.create({
     paddingBottom:  12,
   },
   topBarDesktop: {
-    maxWidth: 840,
-    paddingHorizontal: 24,
-    paddingBottom: 16,
+    maxWidth: "100%",
+    paddingHorizontal: 32,
+    paddingBottom: 6,
   },
   stepIndicator: { fontSize: 14, fontFamily: "Inter_500Medium", flexShrink: 1, minWidth: 0, textAlign: "center" },
 
@@ -1167,15 +1209,11 @@ const st = StyleSheet.create({
     minWidth: 0,
   },
   scrollContentDesktop: {
-    maxWidth: 840,
-    paddingHorizontal: 40,
-    paddingTop: 36,
-    paddingBottom: 40,
-    flexGrow: 0,
-    borderRadius: 28,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginTop: 8,
-    marginBottom: 120,
+    maxWidth: "100%",
+    paddingHorizontal: 32,
+    paddingTop: 8,
+    paddingBottom: 12,
+    flexGrow: 1,
   },
 
   // Step content layout
@@ -1255,13 +1293,15 @@ const st = StyleSheet.create({
     alignItems: "center",
   },
   bottomBarDesktop: {
-    maxWidth: 840,
+    position: "relative",
+    maxWidth: "100%",
     left: 0,
     right: 0,
-    alignSelf: "center",
+    alignSelf: "stretch",
     backgroundColor: "transparent",
-    paddingHorizontal: 40,
-    paddingTop: 16,
+    paddingHorizontal: 32,
+    paddingTop: 10,
+    paddingBottom: 28,
   },
   nextBtn:     { width: "100%", maxWidth: 560, height: NEXT_BUTTON_HEIGHT, borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 1 },
   nextBtnText: { color: "#fff", fontSize: 17, fontFamily: "Inter_600SemiBold" },

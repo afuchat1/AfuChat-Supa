@@ -33,6 +33,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
+import { getPostAuthDestination } from "@/lib/postAuthDestination";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import AuthLanguagePicker from "@/components/web/AuthLanguagePicker";
@@ -268,7 +269,12 @@ export default function SignUpScreen() {
   // race: SIGNED_IN fires → setUser() → this effect → router.replace("/(tabs)/chats")
   // which overwrote the intentional router.replace("/onboarding") and sent
   // the new user back to the start of onboarding with a fresh (empty) state.
-  useEffect(() => { if (user) router.replace("/(tabs)/chats"); }, []);
+  useEffect(() => {
+    if (!user) return;
+    void getPostAuthDestination(user.id)
+      .then((destination) => router.replace(destination as any))
+      .catch(() => router.replace("/(tabs)/chats"));
+  }, []);
 
   const [step, setStep] = useState<"landing" | "email">("landing");
   const [email, setEmail] = useState("");
