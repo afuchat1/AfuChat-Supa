@@ -583,9 +583,6 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="person-add-outline" size={20} color={colors.accent} />
-          </View>
           <Text style={[st.stepTitle, { color: colors.text }]}>Create your profile</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Choose the name people see and a username they can use to find you."}
@@ -597,7 +594,7 @@ export default function OnboardingScreen() {
             <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Display Name</Text>
             <View style={[st.field, {
               backgroundColor: colors.inputBg,
-              borderColor: focusedField === "displayName" ? colors.accent : colors.border,
+              borderColor: focusedField === "displayName" ? colors.accent : colors.inputBg,
             }]}>
               <Ionicons name="person" size={18} color={focusedField === "displayName" ? colors.accent : colors.textMuted} style={st.fieldIcon} />
               <TextInput
@@ -624,7 +621,7 @@ export default function OnboardingScreen() {
             <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Username</Text>
             <View style={[st.field, {
               backgroundColor: colors.inputBg,
-              borderColor: focusedField === "handle" ? colors.accent : colors.border,
+              borderColor: focusedField === "handle" ? colors.accent : colors.inputBg,
             }]}>
               <Ionicons
                 name="at"
@@ -690,9 +687,6 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="phone-portrait-outline" size={20} color={colors.accent} />
-          </View>
           <Text style={[st.stepTitle, { color: colors.text }]}>Add account recovery</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Add a number to recover your account and find people you know. It is never shown publicly."}
@@ -728,7 +722,7 @@ export default function OnboardingScreen() {
                 </View>
                 <View style={[st.phoneField, {
                   backgroundColor: colors.inputBg,
-                  borderColor: focusedField === "phone" ? colors.accent : colors.border,
+                  borderColor: focusedField === "phone" ? colors.accent : colors.inputBg,
                   flex: 1,
                 }]}>
                   <TextInput
@@ -776,9 +770,6 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="calendar-outline" size={20} color={colors.accent} />
-          </View>
           <Text style={[st.stepTitle, { color: colors.text }]}>Set your profile details</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Your birthday is private and used only for age verification and recommendations."}
@@ -830,9 +821,6 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="sparkles-outline" size={20} color={colors.accent} />
-          </View>
           <Text style={[st.stepTitle, { color: colors.text }]}>Personalize your feed</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Pick at least three interests to shape the people, communities and conversations you discover."}
@@ -869,9 +857,6 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="camera-outline" size={20} color={colors.accent} />
-          </View>
           <Text style={[st.stepTitle, { color: colors.text }]}>Finish your profile</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {googleProfile.avatarUrl && !avatarUri
@@ -1166,32 +1151,31 @@ const st = StyleSheet.create({
   scrollContentDesktop: {
     maxWidth: "100%",
     paddingHorizontal: 32,
-    paddingTop: 8,
-    paddingBottom: 12,
+    paddingTop: 14,
+    paddingBottom: 16,
     flexGrow: 1,
   },
 
   // Step content layout
-  stepContent: { width: "100%", minWidth: 0, gap: 22 },
-  stepHeader:  { width: "100%", minWidth: 0, alignItems: "stretch", gap: 7 },
-  stepIconBadge: { width: 38, height: 38, alignSelf: "flex-start", borderRadius: 13, alignItems: "center", justifyContent: "center", marginBottom: 2 },
+  stepContent: { width: "100%", minWidth: 0, gap: 20 },
+  stepHeader:  { width: "100%", minWidth: 0, alignItems: "stretch", gap: 8 },
   stepTitle:   { width: "100%", minWidth: 0, flexShrink: 1, fontSize: 24, fontFamily: "Inter_700Bold", textAlign: "left", letterSpacing: -0.4 },
   stepDesc:    { width: "100%", minWidth: 0, flexShrink: 1, fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "left", lineHeight: 21, paddingHorizontal: 0 },
 
   // Form fields
-  fieldsGroup: { gap: 16 },
-  fieldWrap:   { gap: 7 },
+  fieldsGroup: { gap: 18 },
+  fieldWrap:   { gap: 8 },
   fieldLabel:  { minWidth: 0, flexShrink: 1, fontSize: 13, fontFamily: "Inter_600SemiBold", paddingLeft: 2 },
   field: {
     flexDirection: "row",
     alignItems:    "center",
     borderRadius:  999,
-    paddingHorizontal: 14,
-    height: 52,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 18,
+    height: 56,
+    borderWidth: 1,
   },
   fieldIcon:   { marginRight: 10 },
-  input:       { flex: 1, minWidth: 0, fontSize: 16, fontFamily: "Inter_400Regular", height: 52, outlineStyle: "none" } as any,
+  input:       { flex: 1, minWidth: 0, fontSize: 16, fontFamily: "Inter_400Regular", height: 56, outlineStyle: "none" } as any,
   fieldHint:   { minWidth: 0, flexShrink: 1, fontSize: 12, fontFamily: "Inter_400Regular", paddingLeft: 2 },
   errorHint:   { minWidth: 0, flexShrink: 1, fontSize: 12, fontFamily: "Inter_500Medium",  paddingLeft: 2, color: "#FF3B30" },
   successHint: { minWidth: 0, flexShrink: 1, fontSize: 12, fontFamily: "Inter_500Medium",  paddingLeft: 2, color: "#34C759" },
@@ -1203,16 +1187,16 @@ const st = StyleSheet.create({
   countryName:  { fontSize: 16, fontFamily: "Inter_400Regular", flex: 1, minWidth: 0, flexShrink: 1 },
   placeholderText: { fontSize: 16, fontFamily: "Inter_400Regular", flex: 1, minWidth: 0, flexShrink: 1 },
   phoneRow:     { width: "100%", minWidth: 0, flexDirection: "row", gap: 8 },
-  dialCodeBox:  { flexDirection: "row", alignItems: "center", borderRadius: 999, paddingHorizontal: 12, height: 52, minWidth: 90, flexShrink: 0 },
+  dialCodeBox:  { flexDirection: "row", alignItems: "center", borderRadius: 999, paddingHorizontal: 16, height: 56, minWidth: 90, flexShrink: 0 },
   dialCodeText: { fontSize: 15, fontFamily: "Inter_500Medium" },
-  phoneField:   { minWidth: 0, flexDirection: "row", alignItems: "center", borderRadius: 999, paddingHorizontal: 14, height: 52, borderWidth: StyleSheet.hairlineWidth },
+  phoneField:   { minWidth: 0, flexDirection: "row", alignItems: "center", borderRadius: 999, paddingHorizontal: 18, height: 56, borderWidth: 1 },
 
   // DOB / gender
   dobRow:          { width: "100%", minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
-  dobSelector:     { minWidth: 0, flexShrink: 1, height: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 999, paddingHorizontal: 14 },
+  dobSelector:     { minWidth: 0, flexShrink: 1, height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 999, paddingHorizontal: 18 },
   dobSelectorText: { minWidth: 0, flexShrink: 1, fontSize: 15, fontFamily: "Inter_500Medium" },
   genderRow:       { width: "100%", minWidth: 0, flexDirection: "row", gap: 12 },
-  genderBtn:       { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 52, paddingHorizontal: 16, borderRadius: 999 },
+  genderBtn:       { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 56, paddingHorizontal: 16, borderRadius: 999 },
   genderText:      { minWidth: 0, flexShrink: 1, fontSize: 16, fontFamily: "Inter_600SemiBold" },
 
   // Interests
