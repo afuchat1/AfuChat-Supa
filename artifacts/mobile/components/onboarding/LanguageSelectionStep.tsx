@@ -104,7 +104,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
             <View style={styles.cardToggle}>
               <ThemeToggleButton size={38} />
             </View>
-            <AfuBrandLockup size={28} style={styles.cardBrand} />
+            <AfuBrandLockup size={36} style={styles.cardBrand} />
             <View style={[styles.globeBadge, styles.globeBadgeDesktop]}>
               <BrandGlobe size={76} />
             </View>

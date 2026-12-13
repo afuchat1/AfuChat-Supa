@@ -156,7 +156,7 @@ function OnboardingPage({
                 </View>
               </TouchableOpacity>
             ) : null}
-            <AfuBrandLockup size={desktopWeb ? 32 : 26} />
+            {desktopWeb ? null : <AfuBrandLockup size={26} />}
           </View>
           <View style={s.topBarActions}>
           <ThemeToggleButton size={38} />
@@ -189,7 +189,7 @@ function OnboardingPage({
 
         {desktopWeb ? (
           <View style={s.cardBrand}>
-            <AfuBrandLockup size={28} />
+            <AfuBrandLockup size={36} />
           </View>
         ) : null}
 
