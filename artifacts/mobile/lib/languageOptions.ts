@@ -19,7 +19,12 @@ export const LANGUAGE_FLAGS: Record<string, string> = {
 
 export const DEFAULT_UI_LANGUAGE = "en";
 
-export const UI_LANGUAGE_OPTIONS: LanguageOption[] = BUNDLED_UI_LANGUAGES
+/** Bundled language codes ranked alphabetically by their English name. */
+export const ALPHABETICAL_UI_LANGUAGES: string[] = [...BUNDLED_UI_LANGUAGES].sort((a, b) =>
+  (LANG_LABELS[a] ?? a).localeCompare(LANG_LABELS[b] ?? b, "en"),
+);
+
+export const UI_LANGUAGE_OPTIONS: LanguageOption[] = ALPHABETICAL_UI_LANGUAGES
   .filter((code) => Boolean(LANGUAGE_FLAGS[code]))
   .map((code) => ({
     code,

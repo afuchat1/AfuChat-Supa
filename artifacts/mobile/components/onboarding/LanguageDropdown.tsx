@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Modal,
   Platform,
@@ -49,6 +49,27 @@ export default function LanguageDropdown({
   const centeredSheet = Platform.OS === "web" && screenWidth >= 1024;
   const [open, setOpen] = useState(false);
   const current = options.find((option) => option.code === value) ?? options[0];
+
+  // Web: the language list gets a visible, themed scrollbar so it reads as
+  // scrollable. Native uses the platform indicator below.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-language-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      [data-afu-scroll="languages"] { scrollbar-width: thin; scrollbar-color: ${colors.textMuted} transparent; }
+      [data-afu-scroll="languages"]::-webkit-scrollbar { width: 8px; }
+      [data-afu-scroll="languages"]::-webkit-scrollbar-track { background: transparent; }
+      [data-afu-scroll="languages"]::-webkit-scrollbar-thumb {
+        background: ${colors.textMuted}80;
+        border-radius: 999px;
+      }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
 
   function chooseLanguage(code: string) {
     setOpen(false);
@@ -142,7 +163,9 @@ export default function LanguageDropdown({
             </View>
 
             <ScrollView
-              showsVerticalScrollIndicator={false}
+              showsVerticalScrollIndicator
+              persistentScrollbar
+              {...({ dataSet: { "afu-scroll": "languages" } } as any)}
               contentContainerStyle={styles.list}
             >
               {options.map((option) => {

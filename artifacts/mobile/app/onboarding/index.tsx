@@ -383,6 +383,17 @@ export default function OnboardingScreen() {
     return digits.startsWith("0") ? digits.replace(/^0+/, "") : digits;
   }
 
+  // Longest national number the selected country's plan allows (Uganda: 9
+  // digits after the trunk 0), so the field cannot accept extra digits.
+  function maxPhoneDigits(): number {
+    if (!selectedCountry) return 15;
+    return Math.max(...selectedCountry.phoneLength);
+  }
+
+  function limitPhoneDigits(raw: string): string {
+    return normalizeLocalNumber(raw).slice(0, maxPhoneDigits());
+  }
+
   function formatPhoneForDisplay(raw: string): string {
     if (!selectedCountry) return raw;
     const local = normalizeLocalNumber(raw);
@@ -737,7 +748,7 @@ export default function OnboardingScreen() {
                       placeholder="e.g. 772 123 456"
                       placeholderTextColor={colors.textMuted}
                       value={phoneNumber}
-                      onChangeText={(t) => setPhoneNumber(formatPhoneForDisplay(t))}
+                      onChangeText={(t) => setPhoneNumber(formatPhoneForDisplay(limitPhoneDigits(t)))}
                       keyboardType="phone-pad"
                       onFocus={() => focusInput("phone", phoneInputRef)}
                       onBlur={() => blurInput("phone", phoneInputRef)}

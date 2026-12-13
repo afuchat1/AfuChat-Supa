@@ -13,11 +13,12 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
-import { LANG_LABELS, BUNDLED_UI_LANGUAGES } from "@/lib/i18n";
+import { LANG_LABELS } from "@/lib/i18n";
+import { ALPHABETICAL_UI_LANGUAGES } from "@/lib/languageOptions";
 import FlagIcon from "@/components/ui/FlagIcon";
 import Colors from "@/constants/colors";
 
-const LANG_LIST = BUNDLED_UI_LANGUAGES.map((code) => ({
+const LANG_LIST = ALPHABETICAL_UI_LANGUAGES.map((code) => ({
   code,
   name: LANG_LABELS[code],
 }));

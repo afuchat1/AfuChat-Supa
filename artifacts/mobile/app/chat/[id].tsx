@@ -132,7 +132,8 @@ import {
 } from "@/lib/chatAttachmentMetadata";
 import { syncPendingMessages } from "@/lib/offlineSync";
 import { translateUserContent, detectMessageLanguage } from "@/lib/translate";
-import { BUNDLED_UI_LANGUAGES, LANG_LABELS } from "@/lib/i18n";
+import { LANG_LABELS } from "@/lib/i18n";
+import { ALPHABETICAL_UI_LANGUAGES } from "@/lib/languageOptions";
 import { useLanguage } from "@/context/LanguageContext";
 import { useChatPreferences, CHAT_THEME_COLORS, BUBBLE_RADIUS } from "@/context/ChatPreferencesContext";
 import { useAdvancedFeatures } from "@/context/AdvancedFeaturesContext";
@@ -11309,7 +11310,7 @@ STRICT RULES:
           </View>
         )}
         <ScrollView style={{ maxHeight: 320, marginTop: 4 }} showsVerticalScrollIndicator={false} bounces={false}>
-          {BUNDLED_UI_LANGUAGES.map((code) => (
+          {ALPHABETICAL_UI_LANGUAGES.map((code) => (
             <TouchableOpacity
               key={code}
               style={{
