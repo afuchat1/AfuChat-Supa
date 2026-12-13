@@ -699,7 +699,7 @@ export default function SignInScreen() {
       </View>
 
       {/* ── Desktop brand column ── */}
-      <AuthDesktopHero />
+      <AuthDesktopHero showBrand={false} />
 
       <View style={sc.pane}>
       <AuthLanguagePicker />

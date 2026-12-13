@@ -18,8 +18,13 @@ const HIGHLIGHTS = [
   { icon: "sparkles-outline", label: "Calls, moments, and AI in one place" },
 ] as const;
 
+type AuthDesktopHeroProps = {
+  /** Hide the top brand lockup when the form card already carries the logo. */
+  showBrand?: boolean;
+};
+
 /** Brand column shown beside the auth forms on wide screens. Renders nothing on mobile. */
-export default function AuthDesktopHero() {
+export default function AuthDesktopHero({ showBrand = true }: AuthDesktopHeroProps) {
   const { width } = useWindowDimensions();
   const { t } = useLanguage();
   if (Platform.OS !== "web" || width < AUTH_DESKTOP_BREAKPOINT) return null;
@@ -35,9 +40,11 @@ export default function AuthDesktopHero() {
       <View style={[styles.glow, styles.glowTop]} />
       <View style={[styles.glow, styles.glowBottom]} />
 
-      <View style={styles.top}>
-        <AfuBrandLockup size={34} wordmarkColor="#FFFFFF" />
-      </View>
+      {showBrand ? (
+        <View style={styles.top}>
+          <AfuBrandLockup size={34} wordmarkColor="#FFFFFF" />
+        </View>
+      ) : null}
 
       <View style={styles.body}>
         <Text style={styles.title}>{t("Connect, share, be you.")}</Text>

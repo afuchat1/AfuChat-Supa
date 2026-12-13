@@ -514,7 +514,7 @@ export default function SignUpScreen() {
       </View>
 
       {/* ── Desktop brand column ── */}
-      <AuthDesktopHero />
+      <AuthDesktopHero showBrand={false} />
 
       <View style={sc.pane}>
       <AuthLanguagePicker />
