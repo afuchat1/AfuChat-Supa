@@ -1027,7 +1027,7 @@ export default function OnboardingScreen() {
         </View>
       ) : null}
       {/* ── Top bar ── */}
-      <View style={[st.topBar, desktopWeb && st.topBarDesktop, { paddingTop: desktopWeb ? 10 : webTopInset + 8 }]}>
+      <View style={[st.topBar, desktopWeb && st.topBarDesktop, { paddingTop: desktopWeb ? 0 : webTopInset + 8 }]}>
         {step > 1 ? (
           <GlassBackButton onPress={goBack} icon="chevron-back" />
         ) : (
@@ -1045,7 +1045,7 @@ export default function OnboardingScreen() {
         contentContainerStyle={[
           st.scrollContent,
           desktopWeb && [st.scrollContentDesktop, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
-          { paddingBottom: desktopWeb ? 40 : insets.bottom + 140 },
+          { paddingBottom: desktopWeb ? 24 : insets.bottom + 140 },
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
@@ -1120,7 +1120,7 @@ const st = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
-  cardBrandRow: { alignItems: "center", paddingTop: 28 },
+  cardBrandRow: { alignItems: "center", paddingTop: 24, paddingBottom: 8 },
 
   // Header
   topBar: {
@@ -1134,9 +1134,16 @@ const st = StyleSheet.create({
     paddingBottom:  12,
   },
   topBarDesktop: {
+    position: "absolute",
+    top: 16,
+    left: 16,
+    right: 16,
+    width: "auto",
+    zIndex: 2,
     maxWidth: "100%",
-    paddingHorizontal: 32,
-    paddingBottom: 6,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
   },
   pagerOuter: { flex: 1, minHeight: 0 },
   pagerOuterDesktop: { width: "100%" },
@@ -1153,9 +1160,9 @@ const st = StyleSheet.create({
   },
   scrollContentDesktop: {
     maxWidth: "100%",
-    paddingHorizontal: 32,
-    paddingTop: 14,
-    paddingBottom: 16,
+    paddingHorizontal: 24,
+    paddingTop: 10,
+    paddingBottom: 24,
     flexGrow: 1,
   },
 
@@ -1242,9 +1249,9 @@ const st = StyleSheet.create({
     right: 0,
     alignSelf: "stretch",
     backgroundColor: "transparent",
-    paddingHorizontal: 32,
-    paddingTop: 10,
-    paddingBottom: 28,
+    paddingHorizontal: 24,
+    paddingTop: 8,
+    paddingBottom: 24,
   },
   nextBtn:     { width: "100%", maxWidth: 560, height: NEXT_BUTTON_HEIGHT, borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 1 },
   nextBtnText: { color: "#fff", fontSize: 17, fontFamily: "Inter_600SemiBold" },
