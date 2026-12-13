@@ -1,0 +1,123 @@
+import React from "react";
+import { Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "@/components/ui/SafeGradient";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import { useLanguage } from "@/context/LanguageContext";
+import Colors from "@/constants/colors";
+
+export const AUTH_DESKTOP_BREAKPOINT = 1024;
+
+const HIGHLIGHTS = [
+  { icon: "chatbubbles-outline", label: "Private, real-time conversations" },
+  { icon: "people-outline", label: "Communities and channels" },
+  { icon: "sparkles-outline", label: "Calls, moments, and AI in one place" },
+] as const;
+
+/** Brand column shown beside the auth forms on wide screens. Renders nothing on mobile. */
+export default function AuthDesktopHero() {
+  const { width } = useWindowDimensions();
+  const { t } = useLanguage();
+  if (Platform.OS !== "web" || width < AUTH_DESKTOP_BREAKPOINT) return null;
+
+  return (
+    <View style={styles.hero}>
+      <LinearGradient
+        colors={[Colors.brand, Colors.brandDark]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={[styles.glow, styles.glowTop]} />
+      <View style={[styles.glow, styles.glowBottom]} />
+
+      <View style={styles.top}>
+        <AfuBrandLockup size={22} wordmarkColor="#FFFFFF" />
+      </View>
+
+      <View style={styles.body}>
+        <Text style={styles.eyebrow}>{t("AFUCHAT FOR DESKTOP")}</Text>
+        <Text style={styles.title}>{t("Connect, share, be you.")}</Text>
+        <Text style={styles.subtitle}>
+          {t("Everything you love about AfuChat, with room to breathe on the big screen.")}
+        </Text>
+        <View style={styles.highlights}>
+          {HIGHLIGHTS.map((item) => (
+            <View key={item.label} style={styles.highlightRow}>
+              <View style={styles.highlightIcon}>
+                <Ionicons name={item.icon as any} size={15} color="#FFFFFF" />
+              </View>
+              <Text style={styles.highlightText}>{t(item.label)}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <Text style={styles.footer}>{`© ${new Date().getFullYear()} AfuChat Technologies Limited`}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: {
+    width: "44%",
+    maxWidth: 640,
+    minWidth: 380,
+    flexShrink: 0,
+    overflow: "hidden",
+    paddingHorizontal: 56,
+    paddingTop: 44,
+    paddingBottom: 36,
+    justifyContent: "space-between",
+  },
+  glow: { position: "absolute", borderRadius: 999, backgroundColor: "#FFFFFF" },
+  glowTop: { width: 460, height: 460, top: -160, right: -150, opacity: 0.08 },
+  glowBottom: { width: 380, height: 380, bottom: -140, left: -120, opacity: 0.06 },
+  top: { flexDirection: "row", alignItems: "center" },
+  body: { flex: 1, justifyContent: "center", paddingVertical: 40 },
+  eyebrow: {
+    fontSize: 11,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 1.6,
+    color: "rgba(255,255,255,0.72)",
+    marginBottom: 18,
+  },
+  title: {
+    fontSize: 46,
+    lineHeight: 54,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: -1.4,
+    color: "#FFFFFF",
+  },
+  subtitle: {
+    fontSize: 16,
+    lineHeight: 26,
+    fontFamily: "Inter_400Regular",
+    color: "rgba(255,255,255,0.78)",
+    marginTop: 18,
+    maxWidth: 400,
+  },
+  highlights: { marginTop: 36, gap: 16 },
+  highlightRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  highlightIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  highlightText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: "Inter_500Medium",
+    color: "rgba(255,255,255,0.92)",
+  },
+  footer: {
+    fontSize: 11.5,
+    fontFamily: "Inter_400Regular",
+    color: "rgba(255,255,255,0.6)",
+  },
+});

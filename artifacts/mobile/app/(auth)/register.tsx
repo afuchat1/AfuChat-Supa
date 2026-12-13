@@ -33,6 +33,7 @@ import { useAppAccent } from "@/context/AppAccentContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import { GitHubLogo, GoogleLogo } from "@/components/ui/OAuthLogos";
 import Colors from "@/constants/colors";
 import {
@@ -498,7 +499,7 @@ export default function SignUpScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, overflow: "hidden" }}>
+    <View style={{ flex: 1, backgroundColor: colors.background, overflow: "hidden", flexDirection: desktopWeb ? "row" : "column" }}>
       <StatusBar style={isDark ? "light" : "dark"} />
 
       {/* ── Background orbs ── */}
@@ -508,6 +509,10 @@ export default function SignUpScreen() {
         <SoftOrb cx={SW * 0.40} cy={SH * 0.88} size={180} color={accent} />
       </View>
 
+      {/* ── Desktop brand column ── */}
+      <AuthDesktopHero />
+
+      <View style={sc.pane}>
       {/* ── LANDING PANEL ── */}
       <Animated.View style={[sc.panel, { transform: [{ translateX: landingX }], pointerEvents: step === "landing" ? "auto" : "none" } as any]}>
         <ScrollView
@@ -517,7 +522,7 @@ export default function SignUpScreen() {
           keyboardShouldPersistTaps="handled"
         >
         <AuthContent style={[
-          { flexGrow: 1, paddingHorizontal: 28, paddingTop: webTopInset + 40, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 32 },
+          { flexGrow: 1, paddingHorizontal: 28, paddingTop: desktopWeb ? 32 : webTopInset + 40, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 32 },
           desktopWeb && [sc.desktopLandingCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
         ]}>
 
@@ -590,7 +595,7 @@ export default function SignUpScreen() {
             ref={formScrollRef}
             style={{ flex: 1 }}
             contentContainerStyle={[
-              { flexGrow: 1, paddingTop: webTopInset + 16, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 40 },
+              { flexGrow: 1, paddingTop: desktopWeb ? 32 : webTopInset + 16, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 40 },
               desktopWeb && sc.desktopFormScroll,
             ]}
             keyboardShouldPersistTaps="handled"
@@ -680,6 +685,7 @@ export default function SignUpScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </Animated.View>
+      </View>
 
       <EmailVerifyModal
         visible={verifyVisible} email={verifyEmail}
@@ -698,10 +704,13 @@ export default function SignUpScreen() {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const sc = StyleSheet.create({
+  pane: { flex: 1, minWidth: 0, position: "relative", overflow: "hidden" },
   panel: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
   desktopLandingCard: {
-    flex: 0,
     flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto",
+    maxWidth: 460,
     marginVertical: "auto" as any,
     paddingHorizontal: 40,
     paddingVertical: 34,
@@ -712,6 +721,7 @@ const sc = StyleSheet.create({
   desktopFormCard: {
     flexGrow: 0,
     width: "100%",
+    maxWidth: 460,
     padding: 36,
     borderRadius: 30,
     borderWidth: StyleSheet.hairlineWidth,

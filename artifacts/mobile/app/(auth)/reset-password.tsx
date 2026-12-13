@@ -17,6 +17,7 @@ import { GlassBackButton } from "@/components/ui/GlassBackButton";
 import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import AfuTextInput from "@/components/ui/AfuTextInput";
 import AuthContent from "@/components/ui/AuthContent";
+import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/context/LanguageContext";
@@ -88,17 +89,19 @@ export default function ResetPasswordNative() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: colors.background, flexDirection: desktopWeb ? "row" : "column" }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
+      <AuthDesktopHero />
       <ScrollView
+        style={{ flex: 1, minWidth: 0 }}
         contentContainerStyle={[
           s.root,
           desktopWeb && s.rootDesktop,
           {
             backgroundColor: colors.background,
             paddingTop: desktopWeb
-              ? Math.max(67, insets.top + 24)
+              ? 32
               : Math.max(56, insets.top + 24),
           },
         ]}
@@ -252,7 +255,7 @@ const s = StyleSheet.create({
   authCardDesktop: {
     flexGrow: 0,
     width: "100%",
-    maxWidth: 560,
+    maxWidth: 460,
     padding: 36,
     borderRadius: 28,
     borderWidth: StyleSheet.hairlineWidth,
