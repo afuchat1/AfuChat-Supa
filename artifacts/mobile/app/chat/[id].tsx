@@ -2219,7 +2219,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                   // so the last line of text never crowds or overlaps the timestamp.
                    const _iconPad = isMe ? "   " : " "; // space for checkmark icon + margins
                    const _speakPad = canSpeak ? " ".repeat(18) : "";
-                  const ghost = _compactInlineMeta || Platform.OS === "web" ? null : (
+                  const ghost = _compactInlineMeta ? null : (
                     <Text style={{ color: bubbleColor, fontSize: 11, fontFamily: "Inter_400Regular", includeFontPadding: false }}>
                        {"   "}{_speakPad}{msg.edited_at ? "edited  " : ""}{_timeStr}{_iconPad}
                     </Text>
@@ -2287,11 +2287,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                              style={[
                                st.bubbleText,
                                { color: textColor, fontSize: _fontSize, lineHeight: _lineH },
-                               _compactInlineMeta
-                                 ? { flexShrink: 1 }
-                                 : Platform.OS === "web"
-                                 ? { paddingRight: _tsWidth }
-                                 : null,
+                               _compactInlineMeta ? { flexShrink: 1 } : null,
                              ]}
                               linkColor={isMe ? "#FFFFFF" : BRAND}
                              tail={ghost}
