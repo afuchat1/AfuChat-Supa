@@ -5,9 +5,9 @@
  * router.push / router.replace / router.navigate / router.back across the
  * entire app is deduplicated — repeated actions are dropped, the route already
  * in front is not pushed again, and previously visited routes are reused from
- * the stack. It also applies the chat history policy: opening a conversation
- * replaces the page it was opened from, and leaving an open conversation for a
- * page outside chats replaces the conversation, so neither stays in history.
+ * the stack. It also applies the sub-page chain policy: Back only walks a
+ * chain, and a page that is left behind (a sibling, or a sub-page left for a
+ * different chain) is replaced in history so Back never restores it.
  *
  * Expo Router rebuilds the singleton's methods while the app boots, so the
  * patch is installed from the root layout after mount (`installNavigationGuard`)
@@ -21,7 +21,7 @@ import {
   routeIdentityFromLocation,
   routeScreenIdentityFromHref,
   routeScreenIdentityFromLocation,
-  shouldReplaceChatHistory,
+  shouldReplaceChainHistory,
 } from "./navigationDedupe";
 import { performBackNavigation } from "./backNavigation";
 
@@ -120,7 +120,7 @@ function markPatched<F extends (...args: any[]) => void>(fn: F): F {
 }
 
 function replacesCurrentScreen(href: unknown): boolean {
-  return shouldReplaceChatHistory(
+  return shouldReplaceChainHistory(
     routeScreenIdentityFromHref(href),
     routeGate.getCurrentScreenIdentity(),
   );
@@ -146,9 +146,8 @@ export function installNavigationGuard(): void {
     if (!acquire(keyFor("push", args))) return;
     const decision = routeDecision("push", args);
     if (decision.skip) return;
-    // Opening a conversation replaces the page it was opened from, and leaving
-    // a conversation for a page outside chats replaces the conversation, so
-    // the previous route stops existing and Back never returns to it.
+    // A page left behind (a sibling page, or a sub-page left for a different
+    // chain) is replaced in history, so Back never returns to it.
     const replacesCurrent = replacesCurrentScreen(args[0]);
     runWithMountRetry(() => {
       if (replacesCurrent) _origReplace(...args);
@@ -183,7 +182,7 @@ export function installNavigationGuard(): void {
     if (!acquire(keyFor("navigate", args))) return;
     if (routeDecision("navigate", args).skip) return;
     // The desktop sidebar navigates with `navigate`; it must follow the same
-    // history policy so an open chat is erased when another page is opened.
+    // history policy so a page left behind is erased when another page opens.
     const replacesCurrent = replacesCurrentScreen(args[0]);
     runWithMountRetry(() => {
       if (replacesCurrent) _origReplace(...args);

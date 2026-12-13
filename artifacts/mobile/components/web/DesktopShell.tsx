@@ -110,14 +110,11 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
     [normalizedPath],
   );
 
-  // Leaving an open conversation for another destination must close it for
-  // good: replacing the entry keeps the chat out of the back stack so it is
-  // never restored as the previous screen.
-  const isConversationOpen =
-    pathname.startsWith("/chat/") && !pathname.startsWith("/chat/search");
+  // The navigation guard owns history: leaving a page (a conversation, a
+  // sub-page) replaces it, so the sidebar always navigates and never stacks a
+  // route the guard would have erased.
   const goToRoute = (route: string) => {
-    if (isConversationOpen) safeRouter.replace(route as any);
-    else safeRouter.navigate(route as any);
+    safeRouter.navigate(route as any);
   };
 
   if (!shouldShow) return <>{children}</>;

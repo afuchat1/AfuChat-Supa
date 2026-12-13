@@ -8,7 +8,7 @@ import {
   routeIdentityFromLocation,
   routeScreenIdentityFromHref,
   routeScreenIdentityFromLocation,
-  shouldReplaceChatHistory,
+  shouldReplaceChainHistory,
 } from "../lib/navigationDedupe.ts";
 import { performBackNavigation } from "../lib/backNavigation.ts";
 
@@ -220,43 +220,80 @@ test("notification and deep-link variants reuse the same exact chat page", () =>
   );
 });
 
-test("chat history policy erases the route the user came from", () => {
-  const chatScreen = routeScreenIdentityFromHref({
-    pathname: "/chat/[id]",
-    params: { id: "conversation-123" },
-  });
-
-  // Opening a chat replaces the page it was opened from.
-  assert.equal(shouldReplaceChatHistory(chatScreen, "/discover"), true);
-  assert.equal(shouldReplaceChatHistory(chatScreen, "/settings/privacy"), true);
-  assert.equal(shouldReplaceChatHistory(chatScreen, "/chat/search"), true);
-  assert.equal(shouldReplaceChatHistory(chatScreen, "/chat/another"), true);
-
+test("a sub-page stacks on the chain root so Back returns to it", () => {
+  // profile → followers → Back → profile
+  assert.equal(shouldReplaceChainHistory("/followers", "/@john"), false);
+  assert.equal(shouldReplaceChainHistory("/@john", "/followers"), false);
+  // profile → chat → Back → profile (a profile page is a chain root)
+  assert.equal(shouldReplaceChainHistory("/chat/conversation-123", "/@john"), false);
+  assert.equal(shouldReplaceChainHistory("/chat/conversation-123", "/contact/user-1"), false);
+  assert.equal(shouldReplaceChainHistory("/followers", "/contact/user-1"), false);
+  // settings → privacy → Back → settings
+  assert.equal(shouldReplaceChainHistory("/settings/privacy", "/settings"), false);
+  // chat → its own info page → Back → chat
+  assert.equal(
+    shouldReplaceChainHistory("/chat-info/conversation-123", "/chat/conversation-123"),
+    false,
+  );
+  assert.equal(
+    shouldReplaceChainHistory(
+      "/chat-info/appearance/conversation-123",
+      "/chat-info/conversation-123",
+    ),
+    false,
+  );
   // The chats list is the chat's home and stays in history.
-  assert.equal(shouldReplaceChatHistory(chatScreen, "/chats"), false);
-  assert.equal(shouldReplaceChatHistory(chatScreen, "/"), false);
+  assert.equal(shouldReplaceChainHistory("/chat/conversation-123", "/chats"), false);
+  assert.equal(shouldReplaceChainHistory("/chat/conversation-123", "/"), false);
+  assert.equal(shouldReplaceChainHistory("/chats", "/chat/conversation-123"), false);
+});
 
-  // Leaving an open chat for any page outside chats erases the chat.
-  assert.equal(shouldReplaceChatHistory("/discover", chatScreen), true);
-  assert.equal(shouldReplaceChatHistory("/settings", chatScreen), true);
-  assert.equal(shouldReplaceChatHistory("/me", chatScreen), true);
+test("leaving a sub-page for another chain erases the page left behind", () => {
+  // profile → followers → chat → Back → profile (the followers page is gone)
+  assert.equal(shouldReplaceChainHistory("/chat/conversation-123", "/followers"), true);
+  // The chain root underneath is kept.
+  assert.equal(shouldReplaceChainHistory("/chat/conversation-123", "/@john"), false);
+  assert.equal(shouldReplaceChainHistory("/@john", "/post/post-7"), true);
+  assert.equal(shouldReplaceChainHistory("/settings/privacy", "/chat/conversation-123"), true);
+  // A root page always stays underneath the page opened from it.
+  assert.equal(shouldReplaceChainHistory("/settings/privacy", "/discover"), false);
+  assert.equal(shouldReplaceChainHistory("/post/post-7", "/chats"), false);
+});
 
-  // Chats surfaces stay reachable from a chat through normal history.
-  assert.equal(shouldReplaceChatHistory("/chats", chatScreen), false);
-  assert.equal(shouldReplaceChatHistory("/chat/search", chatScreen), false);
-  assert.equal(shouldReplaceChatHistory("/chat/new", chatScreen), false);
+test("sibling pages replace each other app-wide instead of stacking", () => {
+  // chat A → chat B → Back → wherever chat A came from.
   assert.equal(
-    shouldReplaceChatHistory("/chat-info/conversation-123", chatScreen),
-    false,
+    shouldReplaceChainHistory("/chat/conversation-456", "/chat/conversation-123"),
+    true,
   );
-
-  // The picker and search screens are not conversations themselves.
+  // Two settings sub-pages, two posts, two profiles.
   assert.equal(
-    shouldReplaceChatHistory(routeScreenIdentityFromHref("/chat/search"), "/discover"),
-    false,
+    shouldReplaceChainHistory("/settings/security", "/settings/privacy"),
+    true,
   );
+  assert.equal(shouldReplaceChainHistory("/post/post-8", "/post/post-7"), true);
+  assert.equal(shouldReplaceChainHistory("/@jane", "/@john"), true);
+  assert.equal(shouldReplaceChainHistory("/contact/user-2", "/contact/user-1"), true);
+  assert.equal(shouldReplaceChainHistory("/app/app-two", "/app/app-one"), true);
+  // A conversation's info page for another conversation is a sibling too.
   assert.equal(
-    shouldReplaceChatHistory(routeScreenIdentityFromHref("/chat/new"), "/discover"),
+    shouldReplaceChainHistory("/chat-info/conversation-456", "/chat/conversation-123"),
+    true,
+  );
+});
+
+test("the picker and search screens belong to the chats chain", () => {
+  assert.equal(shouldReplaceChainHistory("/chat/conversation-123", "/chat/search"), true);
+  assert.equal(shouldReplaceChainHistory("/chat/conversation-123", "/chat/new"), true);
+  assert.equal(shouldReplaceChainHistory("/chat/search", "/chat/conversation-123"), true);
+  assert.equal(shouldReplaceChainHistory("/chat/search", "/chats"), false);
+  assert.equal(shouldReplaceChainHistory("/chat/new", "/chats"), false);
+});
+
+test("the same screen never replaces itself", () => {
+  assert.equal(shouldReplaceChainHistory("/chats", "/chats"), false);
+  assert.equal(
+    shouldReplaceChainHistory("/chat/conversation-123", "/chat/conversation-123"),
     false,
   );
 });

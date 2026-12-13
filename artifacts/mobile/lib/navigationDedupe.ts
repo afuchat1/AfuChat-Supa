@@ -125,52 +125,102 @@ export function routeScreenIdentityFromLocation(pathname: string): string | null
   return pathname ? normalizePath(pathname) : null;
 }
 
-// ── Chat history policy ───────────────────────────────────────────────────────
-// Opening a conversation must leave nothing behind it: the page it was opened
-// from is replaced, so Back from the chat never restores it. Likewise, leaving
-// an open conversation for any page outside the chats surfaces erases the
-// conversation instead of stacking on top of it. The chats list is the chat's
-// home, so it stays underneath a chat and Back still returns to it.
+// ── Sub-page chain policy ─────────────────────────────────────────────────────
+// Back exists only for walking a sub-page chain: a chain root and the pages
+// opened from it. A page that is left behind is erased from history, so Back
+// never restores a screen the user has already moved on from.
+//
+//   profile → followers → Back → profile          (a deeper page stacks)
+//   profile → chat → Back → profile               (a root stays underneath)
+//   profile → followers → chat → Back → profile   (the followers page is gone)
+//   chat A → chat B → Back → wherever A came from (chat A is gone)
+//
+// The same rules apply app-wide: sibling pages (two settings pages, two posts,
+// two profiles, two conversations) replace each other instead of stacking.
 
-const CHAT_NON_CONVERSATION_SCREENS = new Set(["/chat/new", "/chat/search"]);
-const CHATS_LIST_SCREENS = new Set(["/", "/chats"]);
+/** Route families: screens in one family share a chain. */
+const CHAIN_SECTION_ALIASES: Record<string, string> = {
+  chat: "chats",
+  "chat-info": "chats",
+  contact: "profile",
+  id: "profile",
+  followers: "profile",
+};
 
-export function isChatConversationScreen(screenIdentity: string | null | undefined): boolean {
-  if (!screenIdentity) return false;
-  if (CHAT_NON_CONVERSATION_SCREENS.has(screenIdentity)) return false;
-  return screenIdentity.startsWith("/chat/");
+/** Screens that belong to a chain but are not its root. */
+const CHAIN_NON_ROOT_SCREENS = new Set(["/followers"]);
+
+/** A profile page is an entry point wherever its route lives. */
+const CHAIN_ROOT_PREFIXES = ["/contact/", "/id/"];
+
+function chainSegments(screenIdentity: string): string[] {
+  return normalizePath(screenIdentity).split("/").filter(Boolean);
 }
 
-export function isChatsListScreen(screenIdentity: string | null | undefined): boolean {
-  if (!screenIdentity) return false;
-  return CHATS_LIST_SCREENS.has(screenIdentity);
+/** The chain a screen belongs to (for example `profile`, `chats`, `settings`). */
+export function chainSectionOf(screenIdentity: string | null | undefined): string | null {
+  if (!screenIdentity) return null;
+  const [first = ""] = chainSegments(screenIdentity);
+  if (!first) return "home";
+  if (first.startsWith("@")) return "profile";
+  return CHAIN_SECTION_ALIASES[first] ?? first;
 }
 
-/** The chats list plus every page that belongs to a conversation. */
-export function isChatsSurface(screenIdentity: string | null | undefined): boolean {
+/** A chain root is an entry page: a tab, a profile, or a section index. */
+export function isChainRootScreen(screenIdentity: string | null | undefined): boolean {
   if (!screenIdentity) return false;
+  const segments = chainSegments(screenIdentity);
+  if (segments.length === 0) return true;
+  if (segments.length === 1) return !CHAIN_NON_ROOT_SCREENS.has(`/${segments[0]}`);
+  const screen = `/${segments.join("/")}`;
+  return CHAIN_ROOT_PREFIXES.some((prefix) => screen.startsWith(prefix));
+}
+
+/** True when the destination sits one level deeper inside the current chain. */
+function isChainChildScreen(destinationScreen: string, currentScreen: string): boolean {
+  const destination = chainSegments(destinationScreen);
+  const current = chainSegments(currentScreen);
+  if (destination.length > current.length) return true;
+  // A conversation's info pages are children of that conversation.
   return (
-    screenIdentity === "/chats" ||
-    screenIdentity.startsWith("/chat/") ||
-    screenIdentity.startsWith("/chat-info/")
+    destination.length === 2 &&
+    current.length === 2 &&
+    destination[0] === "chat-info" &&
+    current[0] === "chat" &&
+    destination[1] === current[1]
   );
 }
 
 /** True when this navigation should replace the current screen in history. */
-export function shouldReplaceChatHistory(
+export function shouldReplaceChainHistory(
   destinationScreen: string | null,
   currentScreen: string | null,
 ): boolean {
   if (!destinationScreen || !currentScreen) return false;
-  // Opening a conversation drops the page it was opened from.
-  if (isChatConversationScreen(destinationScreen)) {
-    return !isChatsListScreen(currentScreen);
+  if (destinationScreen === currentScreen) return false;
+
+  const destinationSection = chainSectionOf(destinationScreen);
+  const currentSection = chainSectionOf(currentScreen);
+  const currentIsRoot = isChainRootScreen(currentScreen);
+
+  if (destinationSection !== currentSection) {
+    // Leaving the chain erases the page left behind, unless that page is the
+    // root the new page is opened from.
+    return !currentIsRoot;
   }
-  // Leaving an open conversation for anything outside chats drops the chat.
-  if (isChatConversationScreen(currentScreen) && !isChatsSurface(destinationScreen)) {
-    return true;
+
+  if (currentIsRoot) {
+    // The root stays underneath everything opened from it, but one root does
+    // not stack on another root of the same chain (profile → profile).
+    return isChainRootScreen(destinationScreen);
   }
-  return false;
+
+  // A deeper page in the same chain stacks on top of the current page.
+  if (isChainChildScreen(destinationScreen, currentScreen)) return false;
+  // Returning to the chain root reuses the entry already in the stack.
+  if (isChainRootScreen(destinationScreen)) return false;
+  // Sideways to a sibling page: the page left behind is erased.
+  return true;
 }
 
 /** Normalize duplicate native URL events, including Android scheme variants. */
