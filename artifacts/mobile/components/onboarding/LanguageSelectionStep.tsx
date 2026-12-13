@@ -15,7 +15,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { LANGUAGE_FLAGS, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
-import AuthDesktopHero from "@/components/web/AuthDesktopHero";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import OnboardingBackdrop, { ONBOARDING_THEME } from "@/components/onboarding/OnboardingBackdrop";
 import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
 import BrandGlobe from "@/components/onboarding/BrandGlobe";
@@ -81,24 +81,34 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
     }
   }
 
-  // Desktop web: brand column on the left, language card on the right.
+  // Desktop web: one centred card floating over the brand backdrop.
   if (desktopWeb) {
     return (
-      <View style={[styles.root, styles.rootDesktop, { backgroundColor: colors.background }]}>
+      <View style={[styles.root, { backgroundColor: colors.background }]}>
         <StatusBar style={isDark ? "light" : "dark"} />
         <OnboardingBackdrop />
-        <AuthDesktopHero />
+
+        <View style={styles.desktopTopBar}>
+          <AfuBrandLockup size={28} />
+          <ThemeToggleButton size={38} />
+        </View>
 
         <View style={styles.paneDesktop}>
-          <View style={[styles.cardDesktop, { backgroundColor: colors.cardSurface, borderColor: colors.border }]}>
-            <View style={styles.cardToggle}>
-              <ThemeToggleButton size={38} />
-            </View>
+          <View
+            style={[
+              styles.cardDesktop,
+              DESKTOP_CARD_SHADOW,
+              {
+                backgroundColor: colors.cardSurface,
+                borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(23,20,74,0.07)",
+              },
+            ]}
+          >
             <View style={[styles.globeBadge, styles.globeBadgeDesktop]}>
-              <BrandGlobe size={72} />
+              <BrandGlobe size={76} />
             </View>
             <Text
-              style={[styles.title, { color: colors.text }]}
+              style={[styles.title, styles.titleDesktop, { color: colors.text }]}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.72}
@@ -270,7 +280,18 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: ONBOARDING_THEME.background, overflow: "hidden" },
-  rootDesktop: { flexDirection: "row" },
+  desktopTopBar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 5,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 40,
+    paddingTop: 30,
+  },
   paneDesktop: {
     flexGrow: 1,
     flexShrink: 1,
@@ -279,25 +300,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 40,
-    paddingVertical: 40,
+    paddingVertical: 48,
   },
   cardDesktop: {
     flexGrow: 0,
     flexShrink: 0,
     flexBasis: "auto" as any,
     width: "100%",
-    maxWidth: 460,
+    maxWidth: 480,
     alignItems: "center",
-    paddingHorizontal: 36,
-    paddingTop: 34,
-    paddingBottom: 30,
-    borderRadius: 30,
+    paddingHorizontal: 40,
+    paddingTop: 40,
+    paddingBottom: 34,
+    borderRadius: 32,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  globeBadgeDesktop: { marginTop: 4, marginBottom: 22 },
-  cardToggle: { position: "absolute", top: 18, right: 18, zIndex: 2 },
-  dropdownDesktop: { width: "100%", marginTop: 26 },
-  continueButtonDesktop: { marginTop: 24 },
+  globeBadgeDesktop: { marginTop: 0, marginBottom: 20 },
+  titleDesktop: { fontSize: 30, lineHeight: 38, letterSpacing: -0.8 },
+  dropdownDesktop: { width: "100%", marginTop: 28 },
+  continueButtonDesktop: { marginTop: 28, minHeight: 52 },
   content: { flex: 1, paddingHorizontal: 22 },
   contentDesktop: { paddingHorizontal: 40, justifyContent: "center" },
   headerPositioner: {
