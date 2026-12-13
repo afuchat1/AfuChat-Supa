@@ -1865,6 +1865,64 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   // becoming part of the message text.
   const useInlineTimestamp = isPlainText && !msg._isAi && !flatSurface;
 
+  // ── One timestamp, always at the end of the content ────────────────────────
+  // Shared by plain text bubbles and media captions, so no bubble ends in a
+  // second, mostly-empty line just to hold the time.
+  const inlineTimeStr = formatMsgTime(msg.sent_at);
+  const statusIconName =
+    msg.status === "failed" ? "alert-circle" :
+    isPending ? "time" :
+    msg.status === "read" ? "checkmark-done" :
+    msg.status === "delivered" ? "checkmark-done" : "checkmark";
+  const statusIconColor =
+    msg.status === "failed" ? "#FF4444" :
+    isPending ? rcptSent :
+    msg.status === "read" ? rcptRead :
+    msg.status === "delivered" ? rcptDelivered :
+    rcptSent;
+  const renderInlineMeta = (metaStyle: any) => (
+    <View style={[st.metaRow, metaStyle]}>
+      {speakButton}
+      {msg.edited_at && (
+        <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted, marginRight: 3 }]}>edited</Text>
+      )}
+      <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted }]}>
+        {inlineTimeStr}
+      </Text>
+      {isMe && (
+        <TouchableOpacity onPress={() => onStatusPress?.(msg)} hitSlop={8} activeOpacity={0.65} disabled={!onStatusPress}>
+          <Ionicons
+            name={statusIconName}
+            size={14}
+            color={statusIconColor}
+            style={{ marginLeft: 2 }}
+          />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
+  // A captioned image keeps the time inline, at the very end of the caption
+  // text — never on an extra line under it, and never floating at the bubble's
+  // far edge when the last line stops halfway.
+  const captionOwnsMeta =
+    hasImage && !!hasTextContent && !canSpeak && !msg.edited_at && !hideTimestamp && !useSelectablePlainText;
+  const renderCaption = (text: string) => (
+    <RichText
+      style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
+      linkColor={isMe ? "#FFFFFF" : BRAND}
+      tail={
+        <Text>
+          {"  "}
+          <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted }]}>{inlineTimeStr}</Text>
+          {isMe ? <Ionicons name={statusIconName} size={11} color={statusIconColor} style={{ marginLeft: 3 }} /> : null}
+        </Text>
+      }
+    >
+      {text}
+    </RichText>
+  );
+
   const replyIconOpacity = swipeX.interpolate({
     inputRange: isMe ? [-SWIPE_THRESHOLD, -10, 0] : [0, 10, SWIPE_THRESHOLD],
     outputRange: isMe ? [1, 0.3, 0] : [0, 0.3, 1],
@@ -2004,13 +2062,15 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                   )}
               </TouchableOpacity>
               {hasTextContent && (
-                useSelectablePlainText ? (
-                  <AutoSelectMessageText
-                    value={displayText}
-                    style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
-                  />
-                ) : (
-                  <RichText style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]} linkColor={isMe ? "#FFFFFF" : BRAND}>{displayText}</RichText>
+                captionOwnsMeta ? renderCaption(displayText) : (
+                  useSelectablePlainText ? (
+                    <AutoSelectMessageText
+                      value={displayText}
+                      style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
+                    />
+                  ) : (
+                    <RichText style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]} linkColor={isMe ? "#FFFFFF" : BRAND}>{displayText}</RichText>
+                  )
                 )
               )}
             </>
@@ -2235,38 +2295,6 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                        {"   "}{_speakPad}{msg.edited_at ? "edited  " : ""}{_timeStr}{_iconPad}
                     </Text>
                   );
-                  const renderMeta = (metaStyle: any) => (
-                    <View style={[st.metaRow, metaStyle]}>
-                      {speakButton}
-                      {msg.edited_at && (
-                        <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted, marginRight: 3 }]}>edited</Text>
-                      )}
-                      <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted }]}>
-                        {_timeStr}
-                      </Text>
-                      {isMe && (
-                        <TouchableOpacity onPress={() => onStatusPress?.(msg)} hitSlop={8} activeOpacity={0.65} disabled={!onStatusPress}>
-                          <Ionicons
-                            name={
-                              msg.status === "failed" ? "alert-circle" :
-                              isPending ? "time" :
-                              msg.status === "read" ? "checkmark-done" :
-                              msg.status === "delivered" ? "checkmark-done" : "checkmark"
-                            }
-                            size={14}
-                            color={
-                              msg.status === "failed" ? "#FF4444" :
-                              isPending ? rcptSent :
-                              msg.status === "read" ? rcptRead :
-                              msg.status === "delivered" ? rcptDelivered :
-                              rcptSent
-                            }
-                            style={{ marginLeft: 2 }}
-                          />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  );
                   return (
                     <>
                       <TouchableOpacity
@@ -2306,9 +2334,9 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                              {displayText}
                            </RichText>
                          )}
-                          {_compactInlineMeta && renderMeta({ position: "relative", marginLeft: 5, flexShrink: 0 })}
+                          {_compactInlineMeta && renderInlineMeta({ position: "relative", marginLeft: 5, flexShrink: 0 })}
                       </TouchableOpacity>
-                       {!_compactInlineMeta && renderMeta({ position: "absolute", bottom: 3, right: 8 })}
+                       {!_compactInlineMeta && renderInlineMeta({ position: "absolute", bottom: 3, right: 8 })}
                     </>
                   );
                 })()
@@ -2386,7 +2414,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               Plain text messages render their timestamp inline in the text flow above.
               hideTimestamp suppresses the time text but keeps the read-receipt icon
               so the user still gets delivery confirmation in regular chats. */}
-           {!useInlineTimestamp && (
+           {!useInlineTimestamp && !captionOwnsMeta && (
              <View
                style={[
                  st.metaRow,
