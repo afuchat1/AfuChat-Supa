@@ -1513,9 +1513,12 @@ function MediaUploadIndicator({ kind, isMe }: { kind: "image" | "video"; isMe: b
   );
 }
 
-function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, avatarSlot, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled }: {
+function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, avatarSlot, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled, isChatAdmin, currentUserId }: {
   msg: Message;
   isMe: boolean;
+  /** Group/channel admin — may see everyone who reacted. */
+  isChatAdmin?: boolean;
+  currentUserId?: string;
   isChannel?: boolean;
   showTail: boolean;
   showName: boolean;
@@ -1572,6 +1575,9 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   });
   const [groupAttachUris, setGroupAttachUris] = useState<Record<string, string>>({});
   const [fileDownloading, setFileDownloading] = useState(false);
+  // Natural shape of the attachment once it loads, so portraits stay tall and
+  // landscapes stay wide instead of everything being cropped to one ratio.
+  const [naturalAspect, setNaturalAspect] = useState<number | null>(null);
 
   useEffect(() => {
     const url  = msg.attachment_url;
@@ -1857,6 +1863,38 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   const hasStoryReply = msg.attachment_url && msg.attachment_type === "story_reply";
   const hasTextContent = msg.encrypted_content && !["📷 Photo", "🎥 Video", "GIF"].includes(msg.encrypted_content);
 
+  // Attachments own the bubble. The photo/video cancels the bubble's inner
+  // padding so it bleeds to the bubble's own edges, while the caption and the
+  // timestamp stay inset — the card reads as one solid shape instead of an
+  // image floating inside a padded box.
+  const mediaBleeds = !flatSurface && (hasImage || hasVideo || hasFile);
+  // Media bubbles carry no sender name (the avatar already identifies the
+  // sender), so only a reply preview can push the media down.
+  const mediaHasHeader = !!replyPreview;
+  const mediaWrapStyle = mediaBleeds
+    ? [st.mediaBleed, mediaHasHeader ? null : st.mediaBleedFlushTop]
+    : null;
+
+  // Attachment shape: the media keeps its own orientation, clamped so a very
+  // tall portrait cannot fill the screen and a very wide landscape cannot run
+  // past the bubble. The bubble then simply wraps whatever height that is.
+  const mediaMaxHeight = Math.round(ATTACH_W * 1.32);
+  const aspectFloor = ATTACH_W / mediaMaxHeight;
+  const aspectCeiling = 2;
+  const rawAspect =
+    naturalAspect && Number.isFinite(naturalAspect) && naturalAspect > 0
+      ? naturalAspect
+      : ATTACH_W / ATTACH_H;
+  const mediaAspect = Math.min(aspectCeiling, Math.max(aspectFloor, rawAspect));
+  const handleMediaLoad = (event: any) => {
+    const source = event?.source;
+    if (source?.width && source?.height) setNaturalAspect(source.width / source.height);
+  };
+  const mediaImageStyle = [
+    mediaBleeds ? st.attachImageBleed : st.attachImage,
+    { aspectRatio: mediaAspect },
+  ];
+
   // Plain text messages get an inline (WhatsApp-style) timestamp.
   // All other types (image, audio, file, sticker, AI) keep the metaRow below.
   const isPlainText = !hasImage && !hasVideo && !hasMusic && !hasAudio && !hasFile && !hasStoryReply && !isSticker;
@@ -1864,6 +1902,68 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   // Speak is rendered in the metadata row, so it can share this line without
   // becoming part of the message text.
   const useInlineTimestamp = isPlainText && !msg._isAi && !flatSurface;
+
+  // ── One timestamp, always at the end of the content ────────────────────────
+  // Shared by plain text bubbles and media captions, so no bubble ends in a
+  // second, mostly-empty line just to hold the time.
+  const inlineTimeStr = formatMsgTime(msg.sent_at);
+  const statusIconName =
+    msg.status === "failed" ? "alert-circle" :
+    isPending ? "time" :
+    msg.status === "read" ? "checkmark-done" :
+    msg.status === "delivered" ? "checkmark-done" : "checkmark";
+  const statusIconColor =
+    msg.status === "failed" ? "#FF4444" :
+    isPending ? rcptSent :
+    msg.status === "read" ? rcptRead :
+    msg.status === "delivered" ? rcptDelivered :
+    rcptSent;
+  const renderInlineMeta = (metaStyle: any) => (
+    <View style={[st.metaRow, metaStyle]}>
+      {speakButton}
+      {msg.edited_at && (
+        <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted, marginRight: 3 }]}>edited</Text>
+      )}
+      <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted }]}>
+        {inlineTimeStr}
+      </Text>
+      {isMe && (
+        <TouchableOpacity onPress={() => onStatusPress?.(msg)} hitSlop={8} activeOpacity={0.65} disabled={!onStatusPress}>
+          <Ionicons
+            name={statusIconName}
+            size={14}
+            color={statusIconColor}
+            style={{ marginLeft: 2 }}
+          />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
+  // A captioned image keeps the time on the bubble's end edge, exactly like a
+  // normal text bubble: a ghost spacer reserves room at the end of the last
+  // caption line and the single real timestamp is pinned bottom-right.
+  const captionOwnsMeta =
+    hasImage && !!hasTextContent && !canSpeak && !msg.edited_at && !hideTimestamp && !useSelectablePlainText;
+  const renderCaption = (text: string) => (
+    <>
+      <RichText
+        style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
+        linkColor={isMe ? "#FFFFFF" : BRAND}
+        tail={
+          <Text
+            aria-hidden={Platform.OS === "web" ? true : undefined}
+            style={{ color: Platform.OS === "web" ? "transparent" : bubbleColor, fontSize: 11, fontFamily: "Inter_400Regular", includeFontPadding: false }}
+          >
+            {"   "}{inlineTimeStr}{isMe ? "   " : " "}
+          </Text>
+        }
+      >
+        {text}
+      </RichText>
+      {renderInlineMeta({ position: "absolute", bottom: 3, right: 8 })}
+    </>
+  );
 
   const replyIconOpacity = swipeX.interpolate({
     inputRange: isMe ? [-SWIPE_THRESHOLD, -10, 0] : [0, 10, SWIPE_THRESHOLD],
@@ -1898,6 +1998,10 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
         isMe ? st.bubbleContainerMe : st.bubbleContainerOther,
         flatSurface && { maxWidth: "100%" },
       ]}>
+        {/* The bubble and its tail are wrapped together so the tail stays
+            anchored to the bubble's own bottom edge while the reaction row
+            below it grows independently. */}
+        <View style={[st.bubbleShape, flatSurface && { maxWidth: "100%" }]}>
         {showTail && !flatSurface && bubbleBox && (
           <BubbleSurface
             width={bubbleBox.w}
@@ -1926,7 +2030,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             isPending && { opacity: 0.6 },
             !flatSurface && chatPrefsLocal.compact_mode && { paddingVertical: 5 },
           ]}>
-          {!isMe && showName && (senderName || msg.sender?.avatar_url) && (
+          {!isMe && showName && !mediaBleeds && (senderName || msg.sender?.avatar_url) && (
             onSenderPress ? (
               <TouchableOpacity
                 onPress={() => onSenderPress(msg.sender_id)}
@@ -1958,6 +2062,10 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             <View style={[StyleSheet.absoluteFill, { backgroundColor: BRAND + "38", borderRadius: chatRadius ?? 18, pointerEvents: "none" }]} />
           )}
 
+          {/* Zero-height spacer that gives a media bubble its width, since the
+              bleeding photo itself stretches to whatever width that is. */}
+          {mediaBleeds && <View style={st.mediaSizingSpacer} />}
+
           {hasImage ? (
             <>
                 <TouchableOpacity
@@ -1970,28 +2078,34 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                 onLongPress={messageLongPress}
                 delayLongPress={300}
                 activeOpacity={0.9}
-                  style={{ position: "relative" }}
+                  style={mediaWrapStyle ?? { position: "relative", maxWidth: "100%" }}
               >
                 {groupedImageUrls.length > 0 ? (
-                  <View style={st.imageGroupGrid}>
+                  <View style={mediaBleeds ? st.imageGroupGridBleed : st.imageGroupGrid}>
                     {groupedImageUrls.map((url, index) => (
                       <ExpoImage
                         key={`${url}-${index}`}
                         source={{ uri: groupAttachUris[url] ?? url }}
-                        style={groupedImageUrls.length === 1 ? st.attachImage : st.imageGroupTile}
+                        style={
+                          groupedImageUrls.length === 1
+                            ? mediaImageStyle
+                            : (mediaBleeds ? st.imageGroupTileBleed : st.imageGroupTile)
+                        }
                         contentFit="cover"
                         cachePolicy="memory-disk"
                         transition={0}
+                        onLoad={groupedImageUrls.length === 1 ? handleMediaLoad : undefined}
                       />
                     ))}
                   </View>
                 ) : (
                   <ExpoImage
                     source={{ uri: attachUri || msg.attachment_url! }}
-                    style={st.attachImage}
+                    style={mediaImageStyle}
                     contentFit="cover"
                     cachePolicy="memory-disk"
                     transition={0}
+                    onLoad={handleMediaLoad}
                     autoplay={msg.attachment_type !== "gif" || chatPrefsLocal.autoplay_gifs}
                   />
                 )}
@@ -2000,22 +2114,24 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                   )}
               </TouchableOpacity>
               {hasTextContent && (
-                useSelectablePlainText ? (
-                  <AutoSelectMessageText
-                    value={displayText}
-                    style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
-                  />
-                ) : (
-                  <RichText style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]} linkColor={isMe ? "#FFFFFF" : BRAND}>{displayText}</RichText>
+                captionOwnsMeta ? renderCaption(displayText) : (
+                  useSelectablePlainText ? (
+                    <AutoSelectMessageText
+                      value={displayText}
+                      style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
+                    />
+                  ) : (
+                    <RichText style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]} linkColor={isMe ? "#FFFFFF" : BRAND}>{displayText}</RichText>
+                  )
                 )
               )}
             </>
           ) : hasVideo ? (
-            <TouchableOpacity onLongPress={messageLongPress} delayLongPress={300} activeOpacity={0.9} style={{ position: "relative" }}>
-              <View style={[st.attachVideo, { backgroundColor: colors.backgroundSecondary }]}>
+            <TouchableOpacity onLongPress={messageLongPress} delayLongPress={300} activeOpacity={0.9} style={mediaWrapStyle ?? { position: "relative", maxWidth: "100%" }}>
+              <View style={[mediaBleeds ? st.attachVideoBleed : st.attachVideo, { backgroundColor: colors.backgroundSecondary }]}>
                 <VideoPreview
                   uri={msg.attachment_url!}
-                  style={{ width: "100%", height: "100%", borderRadius: 8 }}
+                  style={{ width: "100%", height: "100%", borderRadius: mediaBleeds ? 0 : 8 }}
                   contentFit="cover"
                   nativeControls
                   isLooping={false}
@@ -2071,7 +2187,8 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               )}
             </TouchableOpacity>
           ) : hasFile ? (
-            <ChatFileAttachmentCard
+            <View style={mediaWrapStyle}><ChatFileAttachmentCard
+              flush={mediaBleeds}
               fileName={msg.attachment_name ?? getChatAttachmentName(null, msg.attachment_url)}
               mimeType={msg.attachment_mime_type}
               fileSize={msg.attachment_size}
@@ -2093,7 +2210,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               onDownload={() => void handleFileAction("download")}
               onOpen={() => void handleFileAction("open")}
               onSaveOrShare={() => void handleFileAction("save")}
-            />
+            /></View>
           ) : hasStoryReply ? (
             (() => {
               // Parse encoded storyUserId prefix: "storyUserId:{uid}|{display text}"
@@ -2208,6 +2325,10 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                   const _compactInlineMeta =
                     !canSpeak &&
                     !msg.edited_at &&
+                    /* A quoted reply can be wider than its own text, so the inline
+                       timestamp would stop mid-bubble — replies always use the
+                       ghost so the timestamp stays on the bubble's end edge. */
+                    !replyPreview &&
                     !displayText.includes("\n") &&
                     displayText.trim().length <= 18;
                   // Ghost: same color as bubble background → visually invisible on all platforms.
@@ -2215,42 +2336,17 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                   // so the last line of text never crowds or overlaps the timestamp.
                    const _iconPad = isMe ? "   " : " "; // space for checkmark icon + margins
                    const _speakPad = canSpeak ? " ".repeat(18) : "";
-                  const ghost = _compactInlineMeta || Platform.OS === "web" ? null : (
-                    <Text style={{ color: bubbleColor, fontSize: 11, fontFamily: "Inter_400Regular", includeFontPadding: false }}>
+                  const ghost = _compactInlineMeta ? null : (
+                    <Text
+                      aria-hidden={Platform.OS === "web" ? true : undefined}
+                      /* Invisible space reservation: it keeps the end of the last
+                         text line free so the single absolute timestamp sits at
+                         the bubble's right edge, on that line when it fits and on
+                         the next line when it does not. Transparent on web so the
+                         reserved text can never show through a highlight/theme. */
+                      style={{ color: Platform.OS === "web" ? "transparent" : bubbleColor, fontSize: 11, fontFamily: "Inter_400Regular", includeFontPadding: false }}>
                        {"   "}{_speakPad}{msg.edited_at ? "edited  " : ""}{_timeStr}{_iconPad}
                     </Text>
-                  );
-                  const renderMeta = (metaStyle: any) => (
-                    <View style={[st.metaRow, metaStyle]}>
-                      {speakButton}
-                      {msg.edited_at && (
-                        <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted, marginRight: 3 }]}>edited</Text>
-                      )}
-                      <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted }]}>
-                        {_timeStr}
-                      </Text>
-                      {isMe && (
-                        <TouchableOpacity onPress={() => onStatusPress?.(msg)} hitSlop={8} activeOpacity={0.65} disabled={!onStatusPress}>
-                          <Ionicons
-                            name={
-                              msg.status === "failed" ? "alert-circle" :
-                              isPending ? "time" :
-                              msg.status === "read" ? "checkmark-done" :
-                              msg.status === "delivered" ? "checkmark-done" : "checkmark"
-                            }
-                            size={14}
-                            color={
-                              msg.status === "failed" ? "#FF4444" :
-                              isPending ? rcptSent :
-                              msg.status === "read" ? rcptRead :
-                              msg.status === "delivered" ? rcptDelivered :
-                              rcptSent
-                            }
-                            style={{ marginLeft: 2 }}
-                          />
-                        </TouchableOpacity>
-                      )}
-                    </View>
                   );
                   return (
                     <>
@@ -2283,11 +2379,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                              style={[
                                st.bubbleText,
                                { color: textColor, fontSize: _fontSize, lineHeight: _lineH },
-                               _compactInlineMeta
-                                 ? { flexShrink: 1 }
-                                 : Platform.OS === "web"
-                                 ? { paddingRight: _tsWidth }
-                                 : null,
+                               _compactInlineMeta ? { flexShrink: 1 } : null,
                              ]}
                               linkColor={isMe ? "#FFFFFF" : BRAND}
                              tail={ghost}
@@ -2295,9 +2387,9 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                              {displayText}
                            </RichText>
                          )}
-                          {_compactInlineMeta && renderMeta({ position: "relative", marginLeft: 5, flexShrink: 0 })}
+                          {_compactInlineMeta && renderInlineMeta({ position: "relative", marginLeft: 5, flexShrink: 0 })}
                       </TouchableOpacity>
-                       {!_compactInlineMeta && renderMeta({ position: "absolute", bottom: 3, right: 8 })}
+                       {!_compactInlineMeta && renderInlineMeta({ position: "absolute", bottom: 3, right: 8 })}
                     </>
                   );
                 })()
@@ -2375,7 +2467,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               Plain text messages render their timestamp inline in the text flow above.
               hideTimestamp suppresses the time text but keeps the read-receipt icon
               so the user still gets delivery confirmation in regular chats. */}
-           {!useInlineTimestamp && (
+           {!useInlineTimestamp && !captionOwnsMeta && (
              <View
                style={[
                  st.metaRow,
@@ -2417,13 +2509,17 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             </View>
           )}
         </Pressable>
+        </View>
 
-          {/* Reactions float over the bubble's bottom edge so they never
-              resize the bubble or move the conversation. */}
+          {/* Reactions get their own row under the bubble, so they never cover
+              the timestamp or read receipt, and never touch the next message. */}
           {chatPrefsLocal.reactions_enabled && (
             <MessageReactions
               reactions={msg.reactions ?? []}
               isMe={isMe}
+              messageId={msg.id}
+              currentUserId={currentUserId}
+              isChatAdmin={isChatAdmin}
               onReactionPress={(emoji) => onReactionPress?.(msg, emoji)}
             />
           )}
@@ -9210,6 +9306,8 @@ STRICT RULES:
           <MessageBubble
             msg={item}
             isMe={isMe}
+            isChatAdmin={iAmChatAdmin}
+            currentUserId={user?.id}
             isChannel={!!chatInfo?.is_channel}
             showTail
             showAvatar={isSenderRunEnd(index)}
@@ -12102,6 +12200,13 @@ const st = StyleSheet.create({
     bottom: -TAIL_DROP,
     zIndex: 0,
   },
+  // Shrink-wraps the bubble so the tail keeps measuring against the bubble
+  // itself, even when the reaction row below it makes the message taller.
+  bubbleShape: {
+    position: "relative",
+    maxWidth: "100%",
+    flexShrink: 1,
+  },
 
   bubble: {
     paddingHorizontal: 8,
@@ -12172,7 +12277,9 @@ const st = StyleSheet.create({
   },
   translateChipText: { fontSize: 10, fontFamily: "Inter_500Medium" },
 
-  attachImage: { width: ATTACH_W, height: ATTACH_H, borderRadius: 10 },
+  // maxWidth keeps the media inside the bubble on narrow/desktop columns, so the
+  // timestamp below it lands on the bubble's end edge instead of inside the image.
+  attachImage: { width: ATTACH_W, aspectRatio: ATTACH_W / ATTACH_H, maxWidth: "100%", borderRadius: 10 },
   imageGroupGrid: {
     width: ATTACH_W,
     maxWidth: "100%",
@@ -12186,7 +12293,30 @@ const st = StyleSheet.create({
     width: (ATTACH_W - 2) / 2,
     height: (ATTACH_H - 2) / 2,
   },
-  attachVideo: { width: ATTACH_W, height: ATTACH_H, borderRadius: 10, overflow: "hidden" },
+  attachVideo: { width: ATTACH_W, aspectRatio: ATTACH_W / ATTACH_H, maxWidth: "100%", borderRadius: 10, overflow: "hidden" },
+
+  // Media that owns the bubble. The wrapper cancels the bubble's inner padding
+  // (8px sides, 5px top) so the photo/video runs to the bubble's own edges; the
+  // bubble's clipped rounded shape supplies the corners and the caption below
+  // keeps its normal inset.
+  mediaBleed: { position: "relative", alignSelf: "stretch", marginHorizontal: -8 },
+  mediaBleedFlushTop: { marginTop: -5 },
+  // Gives a media bubble its width — the bleeding media then fills it.
+  mediaSizingSpacer: { width: ATTACH_W, height: 0 },
+  attachImageBleed: { width: "100%", aspectRatio: ATTACH_W / ATTACH_H, borderRadius: 0 },
+  imageGroupGridBleed: {
+    width: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 2,
+    overflow: "hidden",
+  },
+  imageGroupTileBleed: {
+    flexBasis: "48%",
+    flexGrow: 1,
+    aspectRatio: (ATTACH_W - 2) / (ATTACH_H - 2),
+  },
+  attachVideoBleed: { width: "100%", aspectRatio: ATTACH_W / ATTACH_H, borderRadius: 0, overflow: "hidden" },
   audioRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 180 },
   fileRow: { flexDirection: "row", alignItems: "center", gap: 10, maxWidth: 260 },
   fileIconBg: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },

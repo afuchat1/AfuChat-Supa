@@ -13,6 +13,8 @@ type Props = {
   mimeType?: string | null;
   fileSize?: number | null;
   caption?: string | null;
+  /** Fills the bubble edge to edge — the bubble supplies the corners. */
+  flush?: boolean;
   isMe: boolean;
   isDownloaded: boolean;
   isDownloading?: boolean;
@@ -28,6 +30,7 @@ export default function ChatFileAttachmentCard({
   mimeType,
   fileSize,
   caption,
+  flush = false,
   isMe,
   isDownloaded,
   isDownloading = false,
@@ -51,8 +54,9 @@ export default function ChatFileAttachmentCard({
     <View
       style={[
         styles.card,
+        flush && styles.cardFlush,
         {
-          backgroundColor: cardBackground,
+          backgroundColor: flush ? "transparent" : cardBackground,
           borderColor: isMe ? "rgba(255,255,255,0.18)" : colors.border,
         },
       ]}
@@ -142,6 +146,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
     gap: 7,
+  },
+  cardFlush: {
+    width: "100%",
+    borderWidth: 0,
+    borderRadius: 0,
+    // Matches the bubble's own inner inset so content stays aligned with text.
+    paddingHorizontal: 8,
+    paddingVertical: 8,
   },
   header: { flexDirection: "row", alignItems: "center", gap: 8 },
   fileBadge: {

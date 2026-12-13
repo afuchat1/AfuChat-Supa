@@ -1,24 +1,49 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
+import { supabase } from "@/lib/supabase";
+import { Avatar } from "@/components/ui/Avatar";
+import UserName from "@/components/ui/UserName";
+import SwipeableBottomSheet from "@/components/SwipeableBottomSheet";
 
 const NATIVE_DRIVER = Platform.OS !== "web";
 
 export type ChatReaction = { emoji: string; count: number; myReaction: boolean };
 
+type Reactor = { id: string; name: string; avatar: string | null };
+
+// Reactor lists are cached per message + emoji so reopening a list is instant,
+// and a press-in prefetch means the first open usually has data ready already.
+const REACTOR_CACHE_TTL = 60_000;
+const reactorCache = new Map<string, { at: number; rows: Reactor[] }>();
+
+async function fetchReactorRows(messageId: string, emoji: string): Promise<any[]> {
+  const { data } = await supabase
+    .from("message_reactions")
+    .select("user_id, profiles(id, display_name, avatar_url)")
+    .eq("message_id", messageId)
+    .eq("reaction", emoji);
+  return (data || []) as any[];
+}
+
 type Props = {
   reactions: ChatReaction[];
   isMe: boolean;
+  /** Message the reactions belong to — used to list who reacted. */
+  messageId?: string;
+  currentUserId?: string;
+  /** Group/channel admins see every reactor; everyone else only their own. */
+  isChatAdmin?: boolean;
   onReactionPress?: (emoji: string) => void;
 };
 
 /**
- * Reactions float over the bottom edge of a message bubble instead of sitting
- * in the message flow. Being absolutely positioned means adding or removing a
- * reaction can never resize the bubble or shift the conversation, so the
- * message itself stays exactly where it was.
+ * Reactions sit in their own row directly under the bubble, aligned to the
+ * message's side. Keeping them out of the bubble means they can never cover
+ * the timestamp or the read receipt, and giving them their own row means they
+ * can never collide with the next message either.
  */
-export default function MessageReactions({ reactions, isMe, onReactionPress }: Props) {
+export default function MessageReactions({ reactions, isMe, messageId, currentUserId, isChatAdmin, onReactionPress }: Props) {
   const { colors, isDark } = useTheme();
   // Reactions already on screen when the message appears are shown at rest —
   // only a reaction that arrives afterwards animates in, so scrolling through
@@ -27,27 +52,174 @@ export default function MessageReactions({ reactions, isMe, onReactionPress }: P
   const isFirstRender = seenEmojis.current === null;
   if (seenEmojis.current === null) seenEmojis.current = new Set();
 
+  const [reactorEmoji, setReactorEmoji] = useState<string | null>(null);
+  const [reactors, setReactors] = useState<Reactor[]>([]);
+  const [loadingReactors, setLoadingReactors] = useState(false);
+  const requestIdRef = useRef(0);
+  const inflightRef = useRef<Map<string, Promise<any[]>>>(new Map());
+
+  // Admins see everyone who reacted; everyone else only sees their own.
+  const resolveRows = useCallback(
+    (data: any[]): Reactor[] =>
+      data
+        .filter((row) => isChatAdmin || row.user_id === currentUserId)
+        .map((row) => ({
+          id: row.user_id,
+          name: row.profiles?.display_name ?? "AfuChat user",
+          avatar: row.profiles?.avatar_url ?? null,
+        })),
+    [isChatAdmin, currentUserId],
+  );
+
+  // Cache entries are scoped to the viewer's permission level, so an admin
+  // never inherits a non-admin's own-reaction-only list.
+  const cacheKeyFor = useCallback(
+    (messageId: string, emoji: string) =>
+      `${messageId}:${emoji}:${currentUserId ?? ""}:${isChatAdmin ? "admin" : "self"}`,
+    [currentUserId, isChatAdmin],
+  );
+
+  const startFetch = useCallback(
+    (messageId: string, emoji: string) => {
+      const key = `${messageId}:${emoji}`;
+      const existing = inflightRef.current.get(key);
+      if (existing) return existing;
+      const request = fetchReactorRows(messageId, emoji).finally(() => inflightRef.current.delete(key));
+      inflightRef.current.set(key, request);
+      return request;
+    },
+    [],
+  );
+
+  // Long-press begins with a press-in, so we start the lookup a beat early and
+  // the sheet normally opens with the list already resolved.
+  const prefetchReactors = useCallback(
+    (emoji: string) => {
+      if (!messageId) return;
+      if (!isChatAdmin && !reactions?.find((r) => r.emoji === emoji)?.myReaction) return;
+      const key = cacheKeyFor(messageId, emoji);
+      const cached = reactorCache.get(key);
+      if (cached && Date.now() - cached.at < REACTOR_CACHE_TTL) return;
+      void startFetch(messageId, emoji)
+        .then((data) => reactorCache.set(key, { at: Date.now(), rows: resolveRows(data) }))
+        .catch(() => {});
+    },
+    [messageId, isChatAdmin, reactions, startFetch, resolveRows, cacheKeyFor],
+  );
+
+  const openReactors = useCallback(
+    async (emoji: string) => {
+      if (!messageId) return;
+      const requestId = ++requestIdRef.current;
+      setReactorEmoji(emoji);
+      // Non-admins only ever see their own reaction: when it isn't theirs there
+      // is nothing to wait for, and when it is we can reuse the cached lookup.
+      const isMine = !!reactions?.find((r) => r.emoji === emoji)?.myReaction;
+      if (!isChatAdmin && !isMine) {
+        setReactors([]);
+        setLoadingReactors(false);
+        return;
+      }
+      const key = cacheKeyFor(messageId, emoji);
+      const cached = reactorCache.get(key);
+      if (cached) {
+        setReactors(cached.rows);
+        setLoadingReactors(false);
+        if (Date.now() - cached.at < REACTOR_CACHE_TTL) return;
+      } else {
+        setReactors([]);
+        setLoadingReactors(true);
+      }
+      try {
+        const data = await startFetch(messageId, emoji);
+        if (requestId !== requestIdRef.current) return;
+        const rows = resolveRows(data);
+        reactorCache.set(key, { at: Date.now(), rows });
+        setReactors(rows);
+      } catch {
+        // Keep whatever is already on screen if the refresh fails.
+      } finally {
+        if (requestId === requestIdRef.current) setLoadingReactors(false);
+      }
+    },
+    [messageId, isChatAdmin, reactions, startFetch, resolveRows, cacheKeyFor],
+  );
+
   if (!reactions || reactions.length === 0) return null;
 
+  // Ranked by how many people used each reaction — the most used always leads.
+  const ordered = [...reactions].sort((a, b) => b.count - a.count);
+
   return (
-    <View pointerEvents="box-none" style={[st.overlay, isMe ? st.overlayMe : st.overlayOther]}>
-      {reactions.map((reaction) => {
-        const shouldAnimateIn = !isFirstRender && !seenEmojis.current!.has(reaction.emoji);
-        seenEmojis.current!.add(reaction.emoji);
-        return (
-          <ReactionChip
-            key={reaction.emoji}
-            reaction={reaction}
-            animateIn={shouldAnimateIn}
-            isDark={isDark}
-            accent={colors.accent}
-            textColor={colors.text}
-            borderColor={colors.border}
-            onPress={onReactionPress}
-          />
-        );
-      })}
-    </View>
+    <>
+      <View pointerEvents="box-none" style={[st.overlay, isMe ? st.overlayMe : st.overlayOther]}>
+        {ordered.map((reaction) => {
+          const shouldAnimateIn = !isFirstRender && !seenEmojis.current!.has(reaction.emoji);
+          seenEmojis.current!.add(reaction.emoji);
+          return (
+            <ReactionChip
+              key={reaction.emoji}
+              reaction={reaction}
+              animateIn={shouldAnimateIn}
+              isDark={isDark}
+              accent={colors.accent}
+              textColor={colors.text}
+              borderColor={colors.border}
+              onPress={onReactionPress}
+              onLongPress={openReactors}
+              onPrefetch={prefetchReactors}
+            />
+          );
+        })}
+      </View>
+      {reactorEmoji && (
+        <SwipeableBottomSheet
+          visible
+          onClose={() => setReactorEmoji(null)}
+          maxHeight="60%"
+          backgroundColor={colors.surface}
+        >
+          <View style={st.sheet}>
+            <View style={st.sheetHeader}>
+              <Text style={st.sheetEmoji}>{reactorEmoji}</Text>
+              <Text style={[st.sheetTitle, { color: colors.text }]}>
+                {loadingReactors
+                  ? "Reactions"
+                  : `${reactors.length} ${reactors.length === 1 ? "reaction" : "reactions"}`}
+              </Text>
+            </View>
+            {loadingReactors ? (
+              <View style={st.list}>
+                {[0, 1, 2].map((i) => (
+                  <View key={i} style={st.reactorRow}>
+                    <View style={[st.skeletonAvatar, { backgroundColor: colors.border }]} />
+                    <View style={[st.skeletonBar, { backgroundColor: colors.border, width: 96 + i * 26 }]} />
+                  </View>
+                ))}
+              </View>
+            ) : reactors.length === 0 ? (
+              <Text style={[st.sheetEmpty, { color: colors.textMuted }]}>
+                {isChatAdmin ? "No one has reacted with this yet." : "Only admins can see who reacted."}
+              </Text>
+            ) : (
+              <View style={st.list}>
+                {reactors.map((reactor) => (
+                  <View key={reactor.id} style={st.reactorRow}>
+                    <Avatar uri={reactor.avatar} name={reactor.name} size={28} userId={reactor.id} />
+                    <UserName
+                      userId={reactor.id}
+                      name={reactor.name}
+                      numberOfLines={1}
+                      style={[st.reactorName, { color: colors.text }]}
+                    />
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        </SwipeableBottomSheet>
+      )}
+    </>
   );
 }
 
@@ -59,6 +231,8 @@ function ReactionChip({
   textColor,
   borderColor,
   onPress,
+  onLongPress,
+  onPrefetch,
 }: {
   reaction: ChatReaction;
   animateIn: boolean;
@@ -67,6 +241,8 @@ function ReactionChip({
   textColor: string;
   borderColor: string;
   onPress?: (emoji: string) => void;
+  onLongPress?: (emoji: string) => void;
+  onPrefetch?: (emoji: string) => void;
 }) {
   const scale = useRef(new Animated.Value(animateIn ? 0.2 : 1)).current;
   const opacity = useRef(new Animated.Value(animateIn ? 0 : 1)).current;
@@ -108,6 +284,19 @@ function ReactionChip({
 
   const chipColor = isDark ? "#22222A" : "#FFFFFF";
 
+  // A long press starts as a press-in, so warm the reactor lookup a beat early.
+  // Quick taps cancel it and never hit the network.
+  const prefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPrefetch = useCallback(() => {
+    if (prefetchTimer.current) clearTimeout(prefetchTimer.current);
+    prefetchTimer.current = null;
+  }, []);
+  const startPrefetch = useCallback(() => {
+    cancelPrefetch();
+    prefetchTimer.current = setTimeout(() => onPrefetch?.(reaction.emoji), 120);
+  }, [onPrefetch, reaction.emoji, cancelPrefetch]);
+  useEffect(() => cancelPrefetch, [cancelPrefetch]);
+
   return (
     <Animated.View
       style={{
@@ -120,6 +309,10 @@ function ReactionChip({
         accessibilityRole="button"
         accessibilityLabel={`${reaction.emoji} reaction${reaction.count > 1 ? `, ${reaction.count}` : ""}`}
         onPress={() => onPress?.(reaction.emoji)}
+        onLongPress={() => onLongPress?.(reaction.emoji)}
+        onPressIn={startPrefetch}
+        onPressOut={cancelPrefetch}
+        delayLongPress={350}
         style={[
           st.chip,
           {
@@ -141,15 +334,15 @@ function ReactionChip({
 
 const st = StyleSheet.create({
   overlay: {
-    position: "absolute",
-    bottom: -6,
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 3,
+    marginTop: 4,
     zIndex: 4,
   },
-  overlayMe: { right: 6 },
-  overlayOther: { left: 6 },
+  overlayMe: { alignSelf: "flex-end", marginRight: 1 },
+  overlayOther: { alignSelf: "flex-start", marginLeft: 1 },
   chip: {
     flexDirection: "row",
     alignItems: "center",
@@ -165,4 +358,14 @@ const st = StyleSheet.create({
   },
   emoji: { fontSize: 12, lineHeight: 16 },
   count: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+  sheet: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 22, gap: 8 },
+  sheetHeader: { flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 2 },
+  sheetEmoji: { fontSize: 16, lineHeight: 20 },
+  sheetTitle: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  sheetEmpty: { fontSize: 13, fontFamily: "Inter_400Regular", paddingVertical: 6 },
+  list: { gap: 2 },
+  reactorRow: { flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: 3 },
+  reactorName: { fontSize: 13, fontFamily: "Inter_500Medium", flex: 1 },
+  skeletonAvatar: { width: 28, height: 28, borderRadius: 14, opacity: 0.5 },
+  skeletonBar: { height: 10, borderRadius: 5, opacity: 0.5 },
 });

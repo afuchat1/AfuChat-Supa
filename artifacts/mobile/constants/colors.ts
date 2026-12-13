@@ -123,7 +123,7 @@ const dark = {
   // ── Chat bubbles ────────────────────────────────────────────────────────────
   bubble:            BRAND,
   bubbleText:        "#FFFFFF",
-  bubbleIncoming:    "#2B2E33",
+  bubbleIncoming:    "#3B3F47",
   bubbleIncomingText:"#F4F5F7",
 
   // ── Form inputs — glass style matching auth screens ──────────────────────────
