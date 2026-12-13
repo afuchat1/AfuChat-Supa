@@ -93,7 +93,6 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
 
   const isDesktop = width >= DESKTOP_SHELL_BREAKPOINT;
   const isSignedIn = !!session?.user || !!user;
-  const isChatDetail = pathname.startsWith("/chat/");
   const shouldShow =
     isDesktop &&
     isSignedIn &&
@@ -291,7 +290,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
         )}
 
         <View style={styles.contentArea}>
-          {isChatDetail ? (
+          {isChatsSurface ? (
             <View style={styles.masterDetail}>
               <View style={[styles.chatRail, { backgroundColor: isDark ? colors.surface : colors.card }]}>
                 <ChatsListPanel />
