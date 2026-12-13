@@ -1572,6 +1572,9 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   });
   const [groupAttachUris, setGroupAttachUris] = useState<Record<string, string>>({});
   const [fileDownloading, setFileDownloading] = useState(false);
+  // Natural shape of the attachment once it loads, so portraits stay tall and
+  // landscapes stay wide instead of everything being cropped to one ratio.
+  const [naturalAspect, setNaturalAspect] = useState<number | null>(null);
 
   useEffect(() => {
     const url  = msg.attachment_url;
@@ -1869,6 +1872,26 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
     ? [st.mediaBleed, mediaHasHeader ? null : st.mediaBleedFlushTop]
     : null;
 
+  // Attachment shape: the media keeps its own orientation, clamped so a very
+  // tall portrait cannot fill the screen and a very wide landscape cannot run
+  // past the bubble. The bubble then simply wraps whatever height that is.
+  const mediaMaxHeight = Math.round(ATTACH_W * 1.32);
+  const aspectFloor = ATTACH_W / mediaMaxHeight;
+  const aspectCeiling = 2;
+  const rawAspect =
+    naturalAspect && Number.isFinite(naturalAspect) && naturalAspect > 0
+      ? naturalAspect
+      : ATTACH_W / ATTACH_H;
+  const mediaAspect = Math.min(aspectCeiling, Math.max(aspectFloor, rawAspect));
+  const handleMediaLoad = (event: any) => {
+    const source = event?.source;
+    if (source?.width && source?.height) setNaturalAspect(source.width / source.height);
+  };
+  const mediaImageStyle = [
+    mediaBleeds ? st.attachImageBleed : st.attachImage,
+    { aspectRatio: mediaAspect },
+  ];
+
   // Plain text messages get an inline (WhatsApp-style) timestamp.
   // All other types (image, audio, file, sticker, AI) keep the metaRow below.
   const isPlainText = !hasImage && !hasVideo && !hasMusic && !hasAudio && !hasFile && !hasStoryReply && !isSticker;
@@ -2058,22 +2081,24 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                         source={{ uri: groupAttachUris[url] ?? url }}
                         style={
                           groupedImageUrls.length === 1
-                            ? (mediaBleeds ? st.attachImageBleed : st.attachImage)
+                            ? mediaImageStyle
                             : (mediaBleeds ? st.imageGroupTileBleed : st.imageGroupTile)
                         }
                         contentFit="cover"
                         cachePolicy="memory-disk"
                         transition={0}
+                        onLoad={groupedImageUrls.length === 1 ? handleMediaLoad : undefined}
                       />
                     ))}
                   </View>
                 ) : (
                   <ExpoImage
                     source={{ uri: attachUri || msg.attachment_url! }}
-                    style={mediaBleeds ? st.attachImageBleed : st.attachImage}
+                    style={mediaImageStyle}
                     contentFit="cover"
                     cachePolicy="memory-disk"
                     transition={0}
+                    onLoad={handleMediaLoad}
                     autoplay={msg.attachment_type !== "gif" || chatPrefsLocal.autoplay_gifs}
                   />
                 )}
