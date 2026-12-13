@@ -11,6 +11,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { MeTabSkeleton } from "@/components/ui/Skeleton";
 import { Redirect, router, useFocusEffect } from "expo-router";
@@ -200,6 +201,10 @@ const pc = StyleSheet.create({
 export default function MeScreen() {
   const { colors, accent, isDark } = useTheme();
   const { t, preferredLang } = useLanguage();
+  // On the desktop shell the page floats on the shared canvas card, so it must
+  // not paint its own opaque background over it.
+  const { width } = useWindowDimensions();
+  const isDesktopShell = Platform.OS === "web" && width >= 980;
   const { profile: authProfile, isPremium, isVerifiedCreator, subscription, loading, user } = useAuth();
   const planLabel = useMemo(() => {
     const tier = subscription?.plan_tier?.toLowerCase();
@@ -494,7 +499,7 @@ export default function MeScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: isDesktopShell ? "transparent" : colors.background }}>
       <StatusBar
         style={
           profile?.banner_url

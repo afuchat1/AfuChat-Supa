@@ -106,6 +106,8 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
   // so the shell header is hidden there and the chat card spans the full height
   // of the menu card.
   const isChatsSurface = normalizedPath === "/(tabs)/chats";
+  // The profile page also floats on the chats canvas as its own raised card.
+  const isMeSurface = normalizedPath === "/(tabs)/me";
   const activeRoute = useMemo(
     () => NAV_ITEMS.find((item) => item.route === normalizedPath)?.route,
     [normalizedPath],
@@ -123,7 +125,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
   return (
     <View style={[styles.shell, { backgroundColor: colors.background }]}>
       {/* Chats sits on the onboarding/auth canvas, spread across the full display. */}
-      {isChatsSurface ? <ChatsCanvas /> : null}
+      {isChatsSurface || isMeSurface ? <ChatsCanvas /> : null}
       <View
         style={[
           styles.sidebar,
@@ -305,6 +307,10 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
               </View>
               <View style={styles.detailPane}>{children}</View>
             </View>
+          ) : isMeSurface ? (
+            <View style={[styles.floatingCard, { backgroundColor: isDark ? colors.surface : colors.card }]}>
+              {children}
+            </View>
           ) : (
             <View style={styles.detailPane}>{children}</View>
           )}
@@ -454,6 +460,18 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     marginVertical: 12,
     marginLeft: 12,
+    borderRadius: 18,
+    overflow: "hidden",
+    ...({ boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any),
+  },
+  // The profile page floats on the same canvas, with the same margins and
+  // raised-card treatment as the chat list.
+  floatingCard: {
+    flex: 1,
+    minHeight: 0,
+    marginVertical: 12,
+    marginLeft: 12,
+    marginRight: 12,
     borderRadius: 18,
     overflow: "hidden",
     ...({ boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any),
