@@ -992,36 +992,40 @@ export default function OnboardingScreen() {
 
     return (
       <Modal visible={!!showDobPicker} animationType="slide" presentationStyle="pageSheet">
-        <View style={[st.modalContainer, { backgroundColor: colors.background }]}>
-          <View style={[st.modalHeader, { borderBottomColor: colors.border }]}>
-            <Text style={[st.modalTitle, { color: colors.text }]}>{title}</Text>
-            <TouchableOpacity onPress={() => setShowDobPicker(null)}>
-              <Ionicons name="close" size={24} color={colors.text} />
-            </TouchableOpacity>
+        <View style={[st.modalOverlay, desktopWeb && st.modalOverlayDesktop]}>
+          <OnboardingBackdrop />
+          <View style={[st.modalContainer, desktopWeb && st.modalContainerDesktop, { backgroundColor: desktopWeb ? colors.cardSurface : "transparent" }]}>
+            <View style={[st.modalHeader, { borderBottomColor: colors.border, paddingTop: desktopWeb ? 16 : insets.top + 12 }]}>
+              <Text style={[st.modalTitle, { color: colors.text }]}>{title}</Text>
+              <TouchableOpacity onPress={() => setShowDobPicker(null)}>
+                <Ionicons name="close" size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <FlatList
+              data={data}
+              keyExtractor={(item) => String(item.value)}
+              renderItem={({ item }) => {
+                const selected = (showDobPicker === "day" && dobDay === item.value) || (showDobPicker === "month" && dobMonth === item.value) || (showDobPicker === "year" && dobYear === item.value);
+                return (
+                  <TouchableOpacity
+                    style={[st.pickerItem, { borderBottomColor: colors.border }, selected && { backgroundColor: colors.inputBg }]}
+                    onPress={() => {
+                      if (showDobPicker === "day") setDobDay(item.value);
+                      else if (showDobPicker === "month") setDobMonth(item.value);
+                      else setDobYear(item.value);
+                      setShowDobPicker(null);
+                      Haptics.selectionAsync();
+                    }}
+                  >
+                    <Text style={[st.pickerItemText, { color: colors.text }]}>{item.label}</Text>
+                    {selected && <Ionicons name="checkmark-circle" size={20} color={colors.accent} />}
+                  </TouchableOpacity>
+                );
+              }}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: desktopWeb ? 16 : insets.bottom + 16 }}
+            />
           </View>
-          <FlatList
-            data={data}
-            keyExtractor={(item) => String(item.value)}
-            renderItem={({ item }) => {
-              const selected = (showDobPicker === "day" && dobDay === item.value) || (showDobPicker === "month" && dobMonth === item.value) || (showDobPicker === "year" && dobYear === item.value);
-              return (
-                <TouchableOpacity
-                  style={[st.pickerItem, { borderBottomColor: colors.border }, selected && { backgroundColor: colors.inputBg }]}
-                  onPress={() => {
-                    if (showDobPicker === "day") setDobDay(item.value);
-                    else if (showDobPicker === "month") setDobMonth(item.value);
-                    else setDobYear(item.value);
-                    setShowDobPicker(null);
-                    Haptics.selectionAsync();
-                  }}
-                >
-                  <Text style={[st.pickerItemText, { color: colors.text }]}>{item.label}</Text>
-                  {selected && <Ionicons name="checkmark-circle" size={20} color={colors.accent} />}
-                </TouchableOpacity>
-              );
-            }}
-            keyboardShouldPersistTaps="handled"
-          />
         </View>
       </Modal>
     );
