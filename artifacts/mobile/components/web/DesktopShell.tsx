@@ -133,8 +133,8 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
               !isNavExpanded && styles.brandIdentityCollapsed,
             ]}
           >
-            <View style={styles.brandIconWrap}>
-              <AfuLogo size={28} color={colors.accent} />
+            <View style={[styles.brandIconWrap, !isNavExpanded && styles.brandIconWrapCollapsed]}>
+              <AfuLogo size={isNavExpanded ? 28 : 24} color={colors.accent} />
             </View>
             {isNavExpanded && (
               <Text
@@ -153,13 +153,14 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
             accessibilityState={{ expanded: isNavExpanded }}
             style={({ pressed }) => [
               styles.collapseButton,
+              !isNavExpanded && styles.collapseButtonCollapsed,
               { backgroundColor: colors.backgroundSecondary },
               pressed && { opacity: 0.7 },
             ]}
           >
             <Ionicons
               name={isNavExpanded ? "chevron-back-outline" : "chevron-forward-outline"}
-              size={16}
+              size={isNavExpanded ? 16 : 14}
               color={colors.textSecondary}
             />
           </Pressable>
@@ -319,7 +320,7 @@ const styles = StyleSheet.create({
     ...({ boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any),
   },
   sidebarExpanded: { width: 208 },
-  sidebarCollapsed: { width: 66 },
+  sidebarCollapsed: { width: 92 },
   brandRow: {
     height: 42,
     flexDirection: "row",
@@ -328,6 +329,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     gap: 6,
   },
+  // Collapsed: the logo stays in the middle of the bar; the toggle is pinned
+  // to the side so it neither shifts the logo nor sits on top of it.
   brandRowCollapsed: {
     justifyContent: "center",
     paddingHorizontal: 7,
@@ -352,6 +355,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
+  brandIconWrapCollapsed: { width: 30, height: 30, borderRadius: 9 },
   brandName: {
     fontSize: 16,
     lineHeight: 21,
@@ -367,6 +371,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     cursor: "pointer" as any,
     flexShrink: 0,
+  },
+  collapseButtonCollapsed: {
+    position: "absolute",
+    right: 4,
+    top: 11,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
   },
   navScroll: { flex: 1, minHeight: 0, marginTop: 14 },
   navContent: { paddingHorizontal: 10, paddingBottom: 12 },
