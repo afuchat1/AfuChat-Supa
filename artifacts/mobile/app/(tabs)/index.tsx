@@ -1341,7 +1341,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       clearUnread(item.id).catch(() => {});
     }
     if (onOpenChat) { onOpenChat(item, item.id); return; }
-    safeRouter.push({
+    const href = {
       pathname: "/chat/[id]",
       params: {
         id: item.id,
@@ -1357,8 +1357,13 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         chatName: item.name || "",
         chatAvatar: item.avatar_url || "",
       },
-    });
-  }, [user, onOpenChat, phonebookNames]);
+    };
+    // Already inside a conversation: swap it in place, so Back from the new
+    // chat returns to the chat list instead of stepping through every chat
+    // opened before it.
+    if (pathname.startsWith("/chat/")) safeRouter.replace(href);
+    else safeRouter.push(href);
+  }, [user, onOpenChat, phonebookNames, pathname]);
 
   // ── Multi-select handlers ─────────────────────────────────────────────────
   const enterSelectMode = useCallback((id: string) => {
