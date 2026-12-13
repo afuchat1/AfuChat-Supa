@@ -24,8 +24,6 @@ const NAV_ITEMS = [
   { route: "/(tabs)/chats", label: "Chat", icon: "chatbubbles" },
   { route: "/(tabs)/discover", label: "Discover", icon: "compass" },
   { route: "/(tabs)/shorts", label: "Shorts", icon: "play-circle" },
-  { route: "/(tabs)/communities", label: "Communities", icon: "people" },
-  { route: "/ai", label: "AI Assistant", icon: "bulb" },
   { route: "/(tabs)/apps", label: "Apps", icon: "grid" },
   { route: "/(tabs)/me", label: "Me", icon: "person-circle" },
 ] as const;
