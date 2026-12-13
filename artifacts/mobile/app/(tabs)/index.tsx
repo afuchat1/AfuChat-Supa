@@ -50,6 +50,7 @@ import Colors from "@/constants/colors";
 import { ChatRowSkeleton } from "@/components/ui/Skeleton";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import OfflineBanner from "@/components/ui/OfflineBanner";
+import ChatRowContextMenu from "@/components/chat/ChatRowContextMenu";
 import { HomeBanner } from "@/components/ui/HomeBanner";
 import ChatsWelcomePane from "@/components/chat/ChatsWelcomePane";
 import { beginDataSync, isOnline, onConnectivityChange, getCachedUserId } from "@/lib/offlineStore";
@@ -283,6 +284,7 @@ function ChatRow({
   isSelected = false,
   onEnterSelectMode,
   onToggleSelect,
+  onRowContextMenu,
 }: {
   item: ChatItem;
   onPress: () => void;
@@ -296,6 +298,7 @@ function ChatRow({
   isSelected?: boolean;
   onEnterSelectMode?: () => void;
   onToggleSelect?: () => void;
+  onRowContextMenu?: (point: { x: number; y: number }) => void;
 }) {
   const { colors } = useTheme();
   const isChatMuted = item.muted_until !== undefined && (item.muted_until === null || new Date(item.muted_until) > new Date());
@@ -312,7 +315,17 @@ function ChatRow({
     && (isNotificationsChatItem(item) || isUserOnline(item.other_last_seen, item.other_show_online));
 
   return (
-    <View>
+    <View
+      // Desktop/web: right click opens this chat's actions menu.
+      {...(Platform.OS === "web" && onRowContextMenu
+        ? {
+            onContextMenu: (event: any) => {
+              event?.preventDefault?.();
+              onRowContextMenu({ x: event.clientX ?? 0, y: event.clientY ?? 0 });
+            },
+          }
+        : null)}
+    >
     <TouchableOpacity
       style={styles.row}
       // Selection is intentionally avatar-only. The row itself always keeps
@@ -725,6 +738,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectionMenuVisible, setSelectionMenuVisible] = useState(false);
+  const [rowMenu, setRowMenu] = useState<{ chat: ChatItem; x: number; y: number } | null>(null);
 
   // ── FAB hide-on-scroll ──────────────────────────────────────────────────────
   const fabAnim     = useRef(new Animated.Value(1)).current;
@@ -2048,6 +2062,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                             onEnterSelectMode={() => enterSelectMode(item.id)}
                             onToggleSelect={() => toggleSelect(item.id)}
                             onPress={() => handleChatPress(item)}
+                          onRowContextMenu={(point) => setRowMenu({ chat: item, x: point.x, y: point.y })}
                           onAction={handleChatAction}
                           />
                         )}
@@ -2125,6 +2140,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                             onEnterSelectMode={() => enterSelectMode(item.id)}
                             onToggleSelect={() => toggleSelect(item.id)}
                             onPress={() => handleChatPress(item)}
+                          onRowContextMenu={(point) => setRowMenu({ chat: item, x: point.x, y: point.y })}
                           onAction={handleChatAction}
                           />
                         )}
@@ -2192,6 +2208,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                     onEnterSelectMode={() => enterSelectMode(item.id)}
                     onToggleSelect={() => toggleSelect(item.id)}
                     onPress={() => handleChatPress(item)}
+                    onRowContextMenu={(point) => setRowMenu({ chat: item, x: point.x, y: point.y })}
                     onAction={handleChatAction}
                   />
                 )}
@@ -2377,6 +2394,28 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
           </Pressable>
         </Pressable>
       </Modal>
+
+      <ChatRowContextMenu
+        visible={!!rowMenu}
+        anchor={rowMenu ? { x: rowMenu.x, y: rowMenu.y } : null}
+        archived={!!rowMenu?.chat.is_archived}
+        onClose={() => setRowMenu(null)}
+        onSelect={() => {
+          const chat = rowMenu?.chat;
+          setRowMenu(null);
+          if (chat) enterSelectMode(chat.id);
+        }}
+        onArchive={() => {
+          const chat = rowMenu?.chat;
+          setRowMenu(null);
+          if (chat) void handleChatAction("toggleArchive", chat);
+        }}
+        onDelete={() => {
+          const chat = rowMenu?.chat;
+          setRowMenu(null);
+          if (chat) void handleChatAction("delete", chat);
+        }}
+      />
 
     </View>
   );
