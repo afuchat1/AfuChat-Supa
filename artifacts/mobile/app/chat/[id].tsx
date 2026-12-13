@@ -1513,9 +1513,12 @@ function MediaUploadIndicator({ kind, isMe }: { kind: "image" | "video"; isMe: b
   );
 }
 
-function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, avatarSlot, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled }: {
+function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, avatarSlot, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled, isChatAdmin, currentUserId }: {
   msg: Message;
   isMe: boolean;
+  /** Group/channel admin — may see everyone who reacted. */
+  isChatAdmin?: boolean;
+  currentUserId?: string;
   isChannel?: boolean;
   showTail: boolean;
   showName: boolean;
@@ -2514,6 +2517,9 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             <MessageReactions
               reactions={msg.reactions ?? []}
               isMe={isMe}
+              messageId={msg.id}
+              currentUserId={currentUserId}
+              isChatAdmin={isChatAdmin}
               onReactionPress={(emoji) => onReactionPress?.(msg, emoji)}
             />
           )}
@@ -9300,6 +9306,8 @@ STRICT RULES:
           <MessageBubble
             msg={item}
             isMe={isMe}
+            isChatAdmin={iAmChatAdmin}
+            currentUserId={user?.id}
             isChannel={!!chatInfo?.is_channel}
             showTail
             showAvatar={isSenderRunEnd(index)}
