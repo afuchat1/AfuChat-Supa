@@ -100,6 +100,10 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
 
   const normalizedPath = normalizePath(pathname);
   const title = routeTitle(pathname);
+  // The chats surfaces (list and conversation) render their own in-card header,
+  // so the shell header is hidden there and the chat card spans the full height
+  // of the menu card.
+  const isChatsSurface = normalizedPath === "/(tabs)/chats";
   const activeRoute = useMemo(
     () => NAV_ITEMS.find((item) => item.route === normalizedPath)?.route,
     [normalizedPath],
@@ -238,13 +242,11 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
       </View>
 
       <View style={styles.workspace}>
+        {!isChatsSurface && (
         <View style={styles.topBar}>
           <View style={styles.topBarCopy}>
             <Text style={[styles.topBarTitle, { color: colors.text }]} numberOfLines={1}>
               {t(title)}
-            </Text>
-            <Text style={[styles.topBarSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
-              Connect, share, be you.
             </Text>
           </View>
           <View style={styles.topBarActions}>
@@ -274,6 +276,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
             </Pressable>
           </View>
         </View>
+        )}
 
         <View style={styles.contentArea}>
           {isChatDetail ? (
@@ -399,7 +402,6 @@ const styles = StyleSheet.create({
   },
   topBarCopy: { flex: 1, minWidth: 0 },
   topBarTitle: { fontSize: 19, lineHeight: 24, fontFamily: "Inter_700Bold", letterSpacing: -0.3 },
-  topBarSubtitle: { fontSize: 11, lineHeight: 15, marginTop: 3 },
   topBarActions: { flexDirection: "row", gap: 8 },
   topBarButton: {
     width: 34,
