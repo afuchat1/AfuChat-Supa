@@ -25,6 +25,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 import { LANGUAGE_FLAGS, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import OnboardingBackdrop, { ONBOARDING_THEME } from "@/components/onboarding/OnboardingBackdrop";
 import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
 import { detectGeo } from "@/lib/geoDetect";
@@ -146,6 +147,76 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
     }
   }
 
+  // Desktop web: brand column on the left, language card on the right.
+  if (desktopWeb) {
+    return (
+      <View style={[styles.root, styles.rootDesktop, { backgroundColor: colors.background }]}>
+        <StatusBar style={isDark ? "light" : "dark"} />
+        <OnboardingBackdrop />
+        <AuthDesktopHero />
+
+        <View style={styles.paneDesktop}>
+          <View style={[styles.cardDesktop, { backgroundColor: colors.cardSurface, borderColor: colors.border }]}>
+            <View style={[styles.globeBadge, styles.globeBadgeDesktop]}>
+              <PlanetIcon />
+            </View>
+            <Text
+              style={[styles.title, { color: colors.text }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+            >
+              {t("Choose your language")}
+            </Text>
+
+            <View style={styles.dropdownDesktop}>
+              <LanguageDropdown
+                options={UI_LANGUAGE_OPTIONS}
+                value={selected}
+                onChange={selectLanguage}
+                suggestedCode={suggested}
+                detectedCountry={detectedCountry}
+              />
+            </View>
+
+            <Pressable
+              onPress={continueSelection}
+              disabled={saving}
+              style={({ pressed }) => [
+                styles.continueButton,
+                styles.continueButtonDesktop,
+                { backgroundColor: colors.accent },
+                pressed && styles.continueButtonPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: saving }}
+              accessibilityLabel={continueLabel}
+            >
+              {saving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <>
+                  <Text
+                    style={styles.continueText}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.78}
+                  >
+                    {continueLabel}
+                  </Text>
+                  <Text style={styles.continueArrow}>→</Text>
+                </>
+              )}
+            </Pressable>
+            <Text style={[styles.requiredHint, { color: colors.textSecondary }]}>
+              {t("You can change this later in Settings.")}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <StatusBar style={isDark ? "light" : "dark"} />
@@ -259,6 +330,33 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: ONBOARDING_THEME.background, overflow: "hidden" },
+  rootDesktop: { flexDirection: "row" },
+  paneDesktop: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto" as any,
+    minWidth: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 40,
+    paddingVertical: 40,
+  },
+  cardDesktop: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto" as any,
+    width: "100%",
+    maxWidth: 460,
+    alignItems: "center",
+    paddingHorizontal: 36,
+    paddingTop: 34,
+    paddingBottom: 30,
+    borderRadius: 30,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  globeBadgeDesktop: { marginTop: 4, marginBottom: 22 },
+  dropdownDesktop: { width: "100%", marginTop: 26 },
+  continueButtonDesktop: { marginTop: 24 },
   content: { flex: 1, paddingHorizontal: 22 },
   contentDesktop: { paddingHorizontal: 40, justifyContent: "center" },
   headerPositioner: {

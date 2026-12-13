@@ -122,9 +122,12 @@ function OnboardingPage({
   const { t } = useLanguage();
   const { colors, isDark } = useTheme();
   const desktopWeb = Platform.OS === "web" && width >= 1024;
+  // Percentage padding would resolve against the full slide track on web, so
+  // the desktop gutter is derived from this page's own width instead.
+  const pagePad = desktopWeb ? Math.max(32, Math.round(width * 0.08)) : 0;
 
   return (
-    <View style={[s.page, desktopWeb && s.pageDesktop, { width, height, backgroundColor: colors.background }]}>
+    <View style={[s.page, desktopWeb && s.pageDesktop, { width, height, backgroundColor: colors.background }, desktopWeb && { paddingHorizontal: pagePad }]}>
       {/* Every page owns its illustration, background orbs, header, and CTA.
           The parent track moves this complete surface as one unit. */}
       <OnboardingBackdrop />
@@ -136,20 +139,22 @@ function OnboardingPage({
         />
       </View>
 
-      <View style={[s.topBar, desktopWeb && s.topBarDesktop, { paddingTop: topInset + 12 }]}>
-        <AfuBrandLockup size={20} />
-        <TouchableOpacity onPress={onSkip} hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}>
+      <View style={[s.topBar, { paddingTop: topInset + 12, paddingHorizontal: pagePad }]}>
+        <View style={[s.topBarInner, desktopWeb && s.topBarInnerDesktop]}>
+          <AfuBrandLockup size={20} />
+          <TouchableOpacity onPress={onSkip} hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}>
             <View style={[s.skipPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text
-              style={[s.skipText, { color: colors.textSecondary }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.82}
-            >
-              {t("welcome.skip")}
-            </Text>
-          </View>
-        </TouchableOpacity>
+              <Text
+                style={[s.skipText, { color: colors.textSecondary }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+              >
+                {t("welcome.skip")}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={[
@@ -349,23 +354,28 @@ const s = StyleSheet.create({
   pageDesktop: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: "8%" as any,
+    // The card is the only in-flow child; keep it against the right gutter,
+    // clear of the illustration on the left.
+    justifyContent: "flex-end",
   },
 
   topBar: {
     position: "absolute",
     top: 0,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 10,
+  },
+  topBarInner: {
     width: "100%",
     maxWidth: 560,
-    alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 24,
-    zIndex: 10,
   },
-  topBarDesktop: { maxWidth: 1100, paddingHorizontal: 0 },
+  topBarInnerDesktop: { maxWidth: "100%" as any, paddingHorizontal: 0 },
   logoImg: {
     width: 26,
     height: 26,
@@ -444,7 +454,9 @@ const s = StyleSheet.create({
   },
 
   card: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto" as any,
     width: "100%",
     maxWidth: 560,
     alignSelf: "center",
@@ -453,7 +465,9 @@ const s = StyleSheet.create({
     paddingTop: 24,
   },
   cardDesktop: {
-    flex: 0,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto" as any,
     width: "44%" as any,
     alignSelf: "flex-end",
     maxWidth: 560,
