@@ -263,7 +263,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
       </View>
 
       <View style={styles.workspace}>
-        {!isChatsSurface && (
+        {!isChatsSurface && !isMeSurface && (
         <View style={styles.topBar}>
           <View style={styles.topBarCopy}>
             <Text style={[styles.topBarTitle, { color: colors.text }]} numberOfLines={1}>

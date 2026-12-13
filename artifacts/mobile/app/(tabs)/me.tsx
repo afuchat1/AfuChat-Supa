@@ -205,6 +205,25 @@ export default function MeScreen() {
   // not paint its own opaque background over it.
   const { width } = useWindowDimensions();
   const isDesktopShell = Platform.OS === "web" && width >= 980;
+
+  // Web: the profile card gets a visible, themed scrollbar so long pages read
+  // as scrollable instead of hiding their position.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-me-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      [data-afu-scroll="me"] { overflow-y: scroll !important; }
+      [data-afu-scroll="me"] * { scrollbar-width: thin; scrollbar-color: ${colors.textMuted} transparent; }
+      [data-afu-scroll="me"] *::-webkit-scrollbar { width: 8px; height: 8px; }
+      [data-afu-scroll="me"] *::-webkit-scrollbar-track { background: transparent; }
+      [data-afu-scroll="me"] *::-webkit-scrollbar-thumb { background: ${colors.textMuted}80; border-radius: 999px; }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
   const { profile: authProfile, isPremium, isVerifiedCreator, subscription, loading, user } = useAuth();
   const planLabel = useMemo(() => {
     const tier = subscription?.plan_tier?.toLowerCase();
@@ -509,6 +528,7 @@ export default function MeScreen() {
       />
       <ScrollView
         style={{ flex: 1 }}
+        {...(Platform.OS === "web" ? ({ dataSet: { "afu-scroll": "me" } } as any) : {})}
         contentContainerStyle={[s.content, {
           paddingTop: 0,
           paddingBottom: insets.bottom + 96,
