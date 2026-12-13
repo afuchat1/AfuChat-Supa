@@ -8,7 +8,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 import { showAlert } from "@/lib/alert";
 markStartupPhase("primary");
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AppState, BackHandler, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
@@ -16,6 +16,11 @@ import { runAfterIdle } from "@/lib/runAfterIdle";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
 import { router, Stack, useGlobalSearchParams, usePathname, useRootNavigationState } from "expo-router";
+import {
+  DarkTheme as RouterDarkTheme,
+  DefaultTheme as RouterDefaultTheme,
+  ThemeProvider as RouterThemeProvider,
+} from "expo-router";
 import { setCurrentPage, resolvePageInfo } from "@/lib/pageTracker";
 import { StatusBar, setStatusBarHidden, setStatusBarStyle } from "expo-status-bar";
 import * as Font from "expo-font";
@@ -75,6 +80,7 @@ import { safeRouter } from "@/lib/navUtils";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { getNativeShareChatId } from "@/lib/nativeShareShortcuts";
 import DesktopShell from "@/components/web/DesktopShell";
+import { isDesktopChatsCanvas } from "@/lib/desktopCanvas";
 
 // NOTE: react-native-mmkv has been downgraded to v3 (stable JSI bridge) and
 // react-native-nitro-modules has been removed.  v4/Nitro caused an unrecoverable
@@ -238,9 +244,18 @@ function HardwareBackGuard() {
 // Use a consistent directional transition globally so every pushed page
 // enters from the right and every popped page reverses smoothly.
 function AppNavigationStack() {
-  const { colors } = useTheme();
-  const bg = colors.background;
+  const { colors, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const pathname = usePathname() || "/";
+  // The desktop chats surface paints its own full-display canvas, so its scenes
+  // stay transparent instead of covering it with the flat background.
+  const bg = isDesktopChatsCanvas(pathname, width) ? "transparent" : colors.background;
+  const navTheme = useMemo(() => {
+    const base = isDark ? RouterDarkTheme : RouterDefaultTheme;
+    return { ...base, colors: { ...base.colors, background: bg } };
+  }, [bg, isDark]);
   const stack = (
+    <RouterThemeProvider value={navTheme}>
     <Stack
       screenOptions={{
         headerShown: false,
@@ -268,6 +283,7 @@ function AppNavigationStack() {
       />
       <Stack.Screen name="+not-found" />
     </Stack>
+    </RouterThemeProvider>
   );
   // Web gets the persistent desktop shell (sidebar + master/detail chats).
   // Native platforms keep the full-screen stack.

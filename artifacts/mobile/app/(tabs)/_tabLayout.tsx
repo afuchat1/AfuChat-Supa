@@ -11,7 +11,9 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
+import { isDesktopChatsCanvas } from "@/lib/desktopCanvas";
 import { usePathname } from "expo-router";
 import { safeRouter } from "@/lib/navUtils";
 import type { RealtimeChannel, Session } from "@supabase/supabase-js";
@@ -440,12 +442,15 @@ const pill = StyleSheet.create({
 
 function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const pathname = usePathname() || "/";
+  const isCanvas = isDesktopChatsCanvas(pathname, width);
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         animation: "none",
-        sceneStyle: { backgroundColor: colors.background },
+        sceneStyle: { backgroundColor: isCanvas ? "transparent" : colors.background },
         tabBarStyle: {
           display: "none",
           backgroundColor: "transparent",
@@ -472,6 +477,10 @@ function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
 export default function TabLayout() {
   const { session, profile, loading, user, isAuthenticated, authSettled } = useAuth();
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const pathname = usePathname() || "/";
+  // Desktop chats paints the canvas itself; this wrapper must not cover it.
+  const isCanvas = isDesktopChatsCanvas(pathname, width);
   const isLoggedIn     = !!session || !!user;
   const prevSessionRef = useRef<Session | null>(null);
 
@@ -515,7 +524,7 @@ export default function TabLayout() {
 
   return (
     <TabSwipeProvider>
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: isCanvas ? "transparent" : colors.background }}>
         {/* Keyed by login state so the navigator is rebuilt when the session
             arrives instead of mutating its route names in place, which made
             React Navigation warn about an unhandled ROUTE_NAMES_CHANGED. */}
