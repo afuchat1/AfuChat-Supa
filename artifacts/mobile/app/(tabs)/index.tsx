@@ -22,7 +22,6 @@ import {
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import type PagerViewInstance from "react-native-pager-view";
 
-import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
 import Image from "@/components/ui/OptimizedImage";
 const SafeFlashList: any = Platform.OS === "web"
   ? FlatList
@@ -42,6 +41,7 @@ import * as Haptics from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
+import { useLanguage } from "@/context/LanguageContext";
 import { safeRouter } from "@/lib/navUtils";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
@@ -581,6 +581,25 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const pathname = usePathname() || "/";
+  const { t } = useLanguage();
+
+  // Web: the chats card gets a visible, themed scrollbar so the list reads as
+  // scrollable instead of hiding its position.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-chats-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      [data-afu-scroll="chats"] * { scrollbar-width: thin; scrollbar-color: ${colors.textMuted} transparent; }
+      [data-afu-scroll="chats"] *::-webkit-scrollbar { width: 8px; height: 8px; }
+      [data-afu-scroll="chats"] *::-webkit-scrollbar-track { background: transparent; }
+      [data-afu-scroll="chats"] *::-webkit-scrollbar-thumb { background: ${colors.textMuted}80; border-radius: 999px; }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
 
   // Phone-book name overrides: show the name the user saved in their contacts
   // inside chat rows instead of the registered display_name.
@@ -1772,7 +1791,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       // redirecting to Discover and breaking the desktop shell layout.
       return (
         <View style={[styles.root, { backgroundColor: colors.background, alignItems: "center", justifyContent: "center", padding: 24 }]}>
-          <AfuChatWordmark style={[styles.chatBrandNameSmall, { color: colors.text }]} />
+          <Text style={[styles.chatBrandNameSmall, { color: colors.text }]}>{t("Chats")}</Text>
           <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>Sign in to chat</Text>
         </View>
       );
@@ -1828,7 +1847,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                </Text>
              </View>
            ) : (
-             <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
+             <Text style={[styles.chatBrandName, { color: colors.text }]}>{t("Chats")}</Text>
            )}
          </View>
 
@@ -1908,7 +1927,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
       {!panelMode && !selectMode && <HomeBanner />}
 
-      <View style={styles.body}>
+      <View
+        style={styles.body}
+        {...(Platform.OS === "web" ? ({ dataSet: { "afu-scroll": "chats" } } as any) : {})}
+      >
 
         {/* ── Folder tab bar — fixed, always visible regardless of list content ── */}
         {showFolderUI && (
