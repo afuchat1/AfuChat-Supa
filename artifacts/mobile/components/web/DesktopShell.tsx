@@ -137,7 +137,11 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
               <AfuLogo size={24} color={colors.accent} />
             </View>
             {isNavExpanded && (
-              <Text style={[styles.brandName, { color: colors.text }]}>
+              <Text
+                style={[styles.brandName, { color: colors.text }]}
+                numberOfLines={1}
+                ellipsizeMode="clip"
+              >
                 Afu<Text style={{ color: colors.accent }}>Chat</Text>
               </Text>
             )}
@@ -348,7 +352,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  brandName: { fontSize: 13, lineHeight: 17, fontFamily: "Inter_700Bold" },
+  brandName: {
+    fontSize: 13,
+    lineHeight: 17,
+    fontFamily: "Inter_700Bold",
+    flexShrink: 0,
+    whiteSpace: "nowrap",
+  } as any,
   collapseButton: {
     width: 24,
     height: 24,
