@@ -9277,6 +9277,12 @@ STRICT RULES:
     return current.sender_id === prev.sender_id ? 2 : 8;
   }, [listData, chatPrefs.message_grouping]);
 
+  const openMessageOptions = useCallback((message: Message) => {
+    if (chatPrefs.send_haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setTextSelectionMessageId(null);
+    setShowReactions(message);
+  }, [chatPrefs.send_haptics]);
+
   const renderMessage = useCallback(({ item, index }: { item: Message; index: number }) => {
     const isMe = item.sender_id === user?.id;
     // AfuAI chat: suppress date separators and per-message timestamps entirely.
@@ -9284,8 +9290,18 @@ STRICT RULES:
     const spacing = getMessageSpacing(index);
     const notificationActorId = item._notification?.actor_id ?? item._notification?.actor?.id ?? null;
 
+    // Desktop/web: a right click opens the same message options menu as a long press.
+    const contextMenuProps = Platform.OS === "web" && !isNotificationsChat && !item._isLensCard
+      ? {
+          onContextMenu: (event: any) => {
+            event?.preventDefault?.();
+            openMessageOptions(item);
+          },
+        }
+      : null;
+
     return (
-      <View style={{ marginTop: showDate ? 0 : spacing }}>
+      <View style={{ marginTop: showDate ? 0 : spacing }} {...(contextMenuProps as any)}>
         {showDate && (
           <View style={st.dateBadge}>
             <View style={[st.datePill, { backgroundColor: colors.surface }]}>
@@ -9329,11 +9345,7 @@ STRICT RULES:
             showAvatar={isSenderRunEnd(index)}
             showName={!!chatInfo?.is_group && !chatInfo?.is_channel && isSenderRunEnd(index)}
             avatarSlot={!isMe && !!chatInfo?.is_group && !chatInfo?.is_channel}
-            onLongPress={(m) => {
-              if (chatPrefs.send_haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              setTextSelectionMessageId(null);
-              setShowReactions(m);
-            }}
+            onLongPress={openMessageOptions}
             onReply={(m) => { setReplyTo(m); setTimeout(() => chatInputRef.current?.focus(), 50); }}
             replyPreview={getReplyPreview(item.reply_to_message_id)}
             onTapReply={item.reply_to_message_id ? () => scrollToMessage(item.reply_to_message_id!) : undefined}
@@ -9370,6 +9382,7 @@ STRICT RULES:
     handleNotificationActorPress,
     handleNotificationFollowBack,
     notificationFollowBusyIds,
+    openMessageOptions,
   ]);
 
   // Single source of truth for the bottom offset.
@@ -10327,6 +10340,18 @@ STRICT RULES:
                           returnKeyType={chatPrefs.enter_to_send ? "send" : "default"}
                           blurOnSubmit={false}
                           onSubmitEditing={chatPrefs.enter_to_send ? () => sendMessage() : undefined}
+                          onKeyPress={(event: any) => {
+                            // React Native Web never calls onSubmitEditing for a
+                            // multiline field, so Enter is handled here instead.
+                            if (Platform.OS !== "web") return;
+                            const key = event?.key ?? event?.nativeEvent?.key;
+                            if (key !== "Enter") return;
+                            if (event?.shiftKey || event?.nativeEvent?.shiftKey) return;
+                            if (!desktopPane && !chatPrefs.enter_to_send) return;
+                            if (editingMessage || attachmentPreview || selectedImages.length > 0 || sending) return;
+                            event.preventDefault?.();
+                            void sendMessage();
+                          }}
                         />
                         {!input.trim() && !chatInfo?.is_group && !chatInfo?.is_channel && !isAfuAiDirectChat && !isLocalNotes && (
                           <TouchableOpacity onPress={() => setShowGiftPicker(true)} hitSlop={8} style={st.pillIcon}>
