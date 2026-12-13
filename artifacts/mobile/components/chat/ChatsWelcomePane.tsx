@@ -14,7 +14,7 @@ export default function ChatsWelcomePane() {
   const { t } = useLanguage();
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <View style={styles.root}>
       <View style={[styles.iconWrap, { backgroundColor: colors.accent + "14" }]}>
         <Ionicons name="chatbubbles-outline" size={36} color={colors.accent} />
       </View>

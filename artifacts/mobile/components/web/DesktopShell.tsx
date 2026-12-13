@@ -15,6 +15,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { safeRouter } from "@/lib/navUtils";
 import { Avatar } from "@/components/ui/Avatar";
 import { ChatsListPanel } from "@/app/(tabs)/index";
+import OnboardingBackdrop from "@/components/onboarding/OnboardingBackdrop";
 
 export const DESKTOP_SHELL_BREAKPOINT = 980;
 
@@ -113,6 +114,8 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
 
   return (
     <View style={[styles.shell, { backgroundColor: colors.background }]}>
+      {/* Chats shares the onboarding/auth canvas: warm background with soft brand orbs. */}
+      {isChatsSurface ? <OnboardingBackdrop /> : null}
       <View
         style={[
           styles.sidebar,

@@ -1786,7 +1786,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       style={[
         styles.root,
         {
-          backgroundColor: panelMode ? "transparent" : colors.background,
+          backgroundColor: panelMode || desktopLayout ? "transparent" : colors.background,
           borderRightWidth: panelMode ? 0.5 : 0,
           borderRightColor: colors.border,
         },
