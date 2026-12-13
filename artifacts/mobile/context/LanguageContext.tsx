@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { translateUserContent as translateUserContentWithGoogle } from "@/lib/translate";
 import { LANG_LABELS, isBundledUiLanguage, setLocale, subscribeUiTranslations, t as translateUi, tp as translatePlural } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
+import { isCertifiedUiLanguage } from "@/lib/localeCertification";
 import { useAuth } from "@/context/AuthContext";
 import { storage, KEYS } from "@/lib/storage/mmkv";
 
@@ -79,7 +80,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [preferredLang, setPreferredLangState] = useState<string | null>(() => {
     try {
       const cached = normalizeLanguage(storage.getString(KEYS.LANGUAGE));
-      return cached && isBundledUiLanguage(cached) ? cached : null;
+      return cached && isBundledUiLanguage(cached) && isCertifiedUiLanguage(cached) ? cached : null;
     } catch {
       return null;
     }
@@ -99,7 +100,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         const lang = normalizeLanguage(stored);
         if (stored === null) return;
         if (hasLocalLanguageChange.current) return;
-        const safeLang = lang && !isBundledUiLanguage(lang) ? "en" : lang;
+        const safeLang = lang && (!isBundledUiLanguage(lang) || !isCertifiedUiLanguage(lang)) ? "en" : lang;
         setPreferredLangState(safeLang);
         setLocale(safeLang);
       })
@@ -128,7 +129,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       const requestedLang = stored !== null
         ? normalizeLanguage(stored)
         : normalizeLanguage(profileData?.language) ?? "en";
-      const lang = requestedLang && !isBundledUiLanguage(requestedLang)
+      const lang = requestedLang && (!isBundledUiLanguage(requestedLang) || !isCertifiedUiLanguage(requestedLang))
         ? "en"
         : requestedLang;
       setPreferredLangState(lang);
@@ -187,7 +188,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     hasLocalLanguageChange.current = true;
     const changeId = ++languageChangeIdRef.current;
     const requestedLang = normalizeLanguage(lang);
-    const normalizedLang = requestedLang && !isBundledUiLanguage(requestedLang)
+    const normalizedLang = requestedLang && (!isBundledUiLanguage(requestedLang) || !isCertifiedUiLanguage(requestedLang))
       ? "en"
       : requestedLang;
 
