@@ -134,7 +134,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
             ]}
           >
             <View style={[styles.brandIconWrap, !isNavExpanded && styles.brandIconWrapCollapsed]}>
-              <AfuLogo size={isNavExpanded ? 28 : 24} color={colors.accent} />
+              <AfuLogo size={isNavExpanded ? 28 : 24} color={isDark ? "#fff" : colors.accent} />
             </View>
             {isNavExpanded && (
               <Text
