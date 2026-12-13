@@ -2870,9 +2870,11 @@ function ChatScreen({ chatId }: { chatId: string }) {
   }, [user?.id, id, isDraft, chatPrefs.screenshot_protection]);
 
   const insets = useSafeAreaInsets();
-  // On the desktop shell the conversation shares the chat list's card surface.
+  // On the desktop shell the conversation floats as its own card on the same
+  // canvas the menu and chat list sit on.
   const { width: screenWidth } = useWindowDimensions();
-  const chatSurfaceBg = isDesktopChatPane(screenWidth) ? colors.card : colors.background;
+  const desktopPane = isDesktopChatPane(screenWidth);
+  const chatSurfaceBg = desktopPane ? colors.card : colors.background;
   const [messages, setMessages] = useState<Message[]>(() => {
     const warm = getWarmLocalMessages(id);
     if (!warm) return [];
@@ -9387,7 +9389,7 @@ STRICT RULES:
 
   return (
     <ChatFontSizeCtx.Provider value={effectiveChatFontSize}>
-    <View style={[st.root, { backgroundColor: chatSurfaceBg }]}>
+    <View style={[st.root, { backgroundColor: chatSurfaceBg }, desktopPane && st.rootDesktopCard]}>
       <WallpaperOverlay wallpaper={chatAppearance?.wallpaper} dark={isDark} />
       <View style={[st.header, { backgroundColor: chatSurfaceBg, paddingTop: insets.top + 4, borderBottomColor: colors.border }]}>
         {(
@@ -11998,6 +12000,16 @@ STRICT RULES:
 
 const st = StyleSheet.create({
   root: { flex: 1 },
+  // Desktop: the conversation is a raised card like the menu and chat list,
+  // so the shell canvas stays visible in the gaps around it.
+  rootDesktopCard: {
+    marginVertical: 12,
+    marginLeft: 12,
+    marginRight: 12,
+    borderRadius: 18,
+    overflow: "hidden",
+    ...({ boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any),
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
