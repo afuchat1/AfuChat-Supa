@@ -593,49 +593,53 @@ export default function OnboardingScreen() {
         <View style={st.fieldsGroup}>
           <View style={st.fieldWrap}>
             <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Display Name</Text>
-            <View style={[st.field, {
-              backgroundColor: colors.inputBg,
-              borderColor: focusedField === "displayName" ? colors.accent : colors.inputBg,
+            <View style={[st.fieldShell, {
+              backgroundColor: colors.background,
+              borderColor: focusedField === "displayName" ? colors.accent : "transparent",
             }]}>
-              <TextInput
-                ref={displayNameInputRef}
-                appearance="embedded"
-                style={[st.input, { color: colors.text }]}
-                placeholder="e.g. John Doe"
-                placeholderTextColor={colors.textMuted}
-                value={displayName}
-                onChangeText={(value) => {
-                  displayNameEditedRef.current = true;
-                  setDisplayName(value);
-                }}
-                autoCapitalize="words"
-                returnKeyType="next"
-                onSubmitEditing={() => handleInputRef.current?.focus()}
-                onFocus={() => focusInput("displayName", displayNameInputRef)}
-                onBlur={() => blurInput("displayName", displayNameInputRef)}
-              />
+              <View style={st.inputSlot}>
+                <TextInput
+                  ref={displayNameInputRef}
+                  appearance="embedded"
+                  style={[st.input, { color: colors.text }]}
+                  placeholder="e.g. John Doe"
+                  placeholderTextColor={colors.textMuted}
+                  value={displayName}
+                  onChangeText={(value) => {
+                    displayNameEditedRef.current = true;
+                    setDisplayName(value);
+                  }}
+                  autoCapitalize="words"
+                  returnKeyType="next"
+                  onSubmitEditing={() => handleInputRef.current?.focus()}
+                  onFocus={() => focusInput("displayName", displayNameInputRef)}
+                  onBlur={() => blurInput("displayName", displayNameInputRef)}
+                />
+              </View>
             </View>
           </View>
 
           <View style={st.fieldWrap}>
             <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Username</Text>
-            <View style={[st.field, {
-              backgroundColor: colors.inputBg,
-              borderColor: focusedField === "handle" ? colors.accent : colors.inputBg,
+            <View style={[st.fieldShell, {
+              backgroundColor: colors.background,
+              borderColor: focusedField === "handle" ? colors.accent : "transparent",
             }]}>
-              <TextInput
-                ref={handleInputRef}
-                appearance="embedded"
-                style={[st.input, { color: colors.text }]}
-                placeholder="e.g. johndoe"
-                placeholderTextColor={colors.textMuted}
-                value={handle}
-                onChangeText={(t) => setHandle(t.replace(/[^a-zA-Z0-9_@]/g, "").toLowerCase())}
-                autoCapitalize="none"
-                autoCorrect={false}
-                onFocus={() => focusInput("handle", handleInputRef)}
-                onBlur={() => blurInput("handle", handleInputRef)}
-              />
+              <View style={st.inputSlot}>
+                <TextInput
+                  ref={handleInputRef}
+                  appearance="embedded"
+                  style={[st.input, { color: colors.text }]}
+                  placeholder="e.g. johndoe"
+                  placeholderTextColor={colors.textMuted}
+                  value={handle}
+                  onChangeText={(t) => setHandle(t.replace(/[^a-zA-Z0-9_@]/g, "").toLowerCase())}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onFocus={() => focusInput("handle", handleInputRef)}
+                  onBlur={() => blurInput("handle", handleInputRef)}
+                />
+              </View>
               {handleStatus === "checking" && <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 8 }} />}
               {handleStatus === "available" && <Ionicons name="checkmark-circle" size={20} color="#34C759" style={{ marginRight: 8 }} />}
               {(handleStatus === "taken" || handleStatus === "listed") && <Ionicons name="close-circle" size={20} color="#FF3B30" style={{ marginRight: 8 }} />}
@@ -690,7 +694,7 @@ export default function OnboardingScreen() {
         <View style={st.fieldsGroup}>
           <View style={st.fieldWrap}>
             <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Country</Text>
-            <TouchableOpacity style={[st.field, { backgroundColor: colors.inputBg }]} onPress={() => setShowCountryPicker(true)}>
+            <TouchableOpacity style={[st.fieldShell, { backgroundColor: colors.background }]} onPress={() => setShowCountryPicker(true)}>
               {selectedCountry ? (
                 <>
                   <Text style={st.countryFlag}>{selectedCountry.flag}</Text>
@@ -710,27 +714,29 @@ export default function OnboardingScreen() {
             <View style={st.fieldWrap}>
               <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Phone Number</Text>
               <View style={st.phoneRow}>
-                <View style={[st.dialCodeBox, { backgroundColor: colors.inputBg }]}>
+                <View style={[st.dialCodeBox, { backgroundColor: colors.background }]}>
                   <Text style={st.countryFlag}>{selectedCountry.flag}</Text>
                   <Text style={[st.dialCodeText, { color: colors.text }]}>{selectedCountry.dial}</Text>
                 </View>
                 <View style={[st.phoneField, {
-                  backgroundColor: colors.inputBg,
-                  borderColor: focusedField === "phone" ? colors.accent : colors.inputBg,
+                  backgroundColor: colors.background,
+                  borderColor: focusedField === "phone" ? colors.accent : "transparent",
                   flex: 1,
                 }]}>
-                  <TextInput
-                    ref={phoneInputRef}
-                    appearance="embedded"
-                    style={[st.input, { color: colors.text }]}
-                    placeholder="e.g. 772 123 456"
-                    placeholderTextColor={colors.textMuted}
-                    value={phoneNumber}
-                    onChangeText={(t) => setPhoneNumber(formatPhoneForDisplay(t))}
-                    keyboardType="phone-pad"
-                    onFocus={() => focusInput("phone", phoneInputRef)}
-                    onBlur={() => blurInput("phone", phoneInputRef)}
-                  />
+                  <View style={st.inputSlot}>
+                    <TextInput
+                      ref={phoneInputRef}
+                      appearance="embedded"
+                      style={[st.input, { color: colors.text }]}
+                      placeholder="e.g. 772 123 456"
+                      placeholderTextColor={colors.textMuted}
+                      value={phoneNumber}
+                      onChangeText={(t) => setPhoneNumber(formatPhoneForDisplay(t))}
+                      keyboardType="phone-pad"
+                      onFocus={() => focusInput("phone", phoneInputRef)}
+                      onBlur={() => blurInput("phone", phoneInputRef)}
+                    />
+                  </View>
                   {phoneAvailStatus === "checking" && <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 8 }} />}
                   {phoneAvailStatus === "available" && <Ionicons name="checkmark-circle" size={20} color="#34C759" style={{ marginRight: 8 }} />}
                   {phoneAvailStatus === "taken" && <Ionicons name="close-circle" size={20} color="#FF3B30" style={{ marginRight: 8 }} />}
@@ -777,7 +783,7 @@ export default function OnboardingScreen() {
               {(["day","month","year"] as const).map((part) => (
                 <TouchableOpacity
                   key={part}
-                  style={[st.dobSelector, { backgroundColor: colors.inputBg, flex: part === "month" ? 1.4 : 1 }]}
+                  style={[st.dobSelector, { backgroundColor: colors.background, flex: part === "month" ? 1.4 : 1 }]}
                   onPress={() => setShowDobPicker(part)}
                 >
                   <Text style={[st.dobSelectorText, {
@@ -919,17 +925,19 @@ export default function OnboardingScreen() {
             data={filteredCountries}
             keyExtractor={(item) => item.code}
             ListHeaderComponent={
-              <View style={[st.searchBox, { backgroundColor: colors.inputBg }]}>
+              <View style={[st.searchShell, { backgroundColor: colors.background }]}>
                 <Ionicons name="search" size={18} color={colors.textMuted} />
-                <TextInput
-                  appearance="embedded"
-                  style={[st.searchInput, { color: colors.text }]}
-                  placeholder="Search country..."
-                  placeholderTextColor={colors.textMuted}
-                  value={countrySearch}
-                  onChangeText={setCountrySearch}
-                  autoFocus
-                />
+                <View style={st.inputSlot}>
+                  <TextInput
+                    appearance="embedded"
+                    style={[st.searchInput, { color: colors.text }]}
+                    placeholder="Search country..."
+                    placeholderTextColor={colors.textMuted}
+                    value={countrySearch}
+                    onChangeText={setCountrySearch}
+                    autoFocus
+                  />
+                </View>
               </View>
             }
             renderScrollComponent={(props) => (
@@ -1161,7 +1169,7 @@ const st = StyleSheet.create({
   fieldsGroup: { gap: 18 },
   fieldWrap:   { gap: 8 },
   fieldLabel:  { minWidth: 0, flexShrink: 1, fontSize: 13, fontFamily: "Inter_600SemiBold", paddingLeft: 2 },
-  field: {
+  fieldShell: {
     flexDirection: "row",
     alignItems:    "center",
     borderRadius:  999,
@@ -1169,6 +1177,7 @@ const st = StyleSheet.create({
     height: 56,
     borderWidth: 1,
   },
+  inputSlot:   { flex: 1, minWidth: 0 },
   fieldIcon:   { marginRight: 10 },
   input:       { flex: 1, minWidth: 0, fontSize: 16, fontFamily: "Inter_400Regular", height: 56, outlineStyle: "none" } as any,
   fieldHint:   { minWidth: 0, flexShrink: 1, fontSize: 12, fontFamily: "Inter_400Regular", paddingLeft: 2 },
@@ -1244,7 +1253,7 @@ const st = StyleSheet.create({
   modalContainer: { flex: 1 },
   modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 16 },
   modalTitle:  { fontSize: 18, fontFamily: "Inter_600SemiBold" },
-  searchBox:   { flexDirection: "row", alignItems: "center", margin: 16, borderRadius: 999, paddingHorizontal: 12, height: 44, gap: 8 },
+  searchShell: { flexDirection: "row", alignItems: "center", margin: 16, borderRadius: 999, paddingHorizontal: 12, height: 44, gap: 8 },
   searchInput: { flex: 1, fontSize: 16, fontFamily: "Inter_400Regular", height: 44 },
   countryItem: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
   countryItemFlag: { fontSize: 24 },
