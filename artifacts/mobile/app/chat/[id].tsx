@@ -1862,7 +1862,9 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   // timestamp stay inset — the card reads as one solid shape instead of an
   // image floating inside a padded box.
   const mediaBleeds = !flatSurface && (hasImage || hasVideo);
-  const mediaHasHeader = (!isMe && showName && !!(senderName || msg.sender?.avatar_url)) || !!replyPreview;
+  // Media bubbles carry no sender name (the avatar already identifies the
+  // sender), so only a reply preview can push the media down.
+  const mediaHasHeader = !!replyPreview;
   const mediaWrapStyle = mediaBleeds
     ? [st.mediaBleed, mediaHasHeader ? null : st.mediaBleedFlushTop]
     : null;
@@ -1998,7 +2000,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             isPending && { opacity: 0.6 },
             !flatSurface && chatPrefsLocal.compact_mode && { paddingVertical: 5 },
           ]}>
-          {!isMe && showName && (senderName || msg.sender?.avatar_url) && (
+          {!isMe && showName && !mediaBleeds && (senderName || msg.sender?.avatar_url) && (
             onSenderPress ? (
               <TouchableOpacity
                 onPress={() => onSenderPress(msg.sender_id)}
