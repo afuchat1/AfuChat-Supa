@@ -88,7 +88,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
       <View style={[styles.root, styles.rootDesktop, { backgroundColor: colors.background }]}>
         <StatusBar style={isDark ? "light" : "dark"} />
         <OnboardingBackdrop />
-        <AuthDesktopHero />
+        <AuthDesktopHero showBrand={false} />
 
         <View style={styles.paneDesktop}>
           <View
