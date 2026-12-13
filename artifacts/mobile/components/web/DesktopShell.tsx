@@ -25,7 +25,6 @@ const NAV_ITEMS = [
   { route: "/(tabs)/discover", label: "Discover", icon: "compass" },
   { route: "/(tabs)/shorts", label: "Shorts", icon: "play-circle" },
   { route: "/(tabs)/apps", label: "Apps", icon: "grid" },
-  { route: "/(tabs)/me", label: "Me", icon: "person-circle" },
 ] as const;
 
 // Routes that own the whole viewport (calls, stories, players, cameras) or are
@@ -73,6 +72,7 @@ function routeTitle(pathname: string): string {
   if (pathname.startsWith("/settings")) return "Settings";
   if (pathname.startsWith("/search")) return "Search";
   if (pathname.startsWith("/app/")) return "App";
+  if (pathname === "/me") return "Me";
   const active = NAV_ITEMS.find((item) => normalizePath(pathname) === item.route);
   return active?.label ?? "AfuChat";
 }
