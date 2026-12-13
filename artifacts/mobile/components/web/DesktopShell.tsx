@@ -133,8 +133,8 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
               !isNavExpanded && styles.brandIdentityCollapsed,
             ]}
           >
-            <View style={styles.navIconWrap}>
-              <AfuLogo size={18} color={colors.accent} />
+            <View style={styles.brandIconWrap}>
+              <AfuLogo size={24} color={colors.accent} />
             </View>
             {isNavExpanded && (
               <Text style={[styles.brandName, { color: colors.text }]}>
@@ -339,6 +339,15 @@ const styles = StyleSheet.create({
   brandIdentityCollapsed: { justifyContent: "center" },
   // Balances the collapse button so the logo + name read as centered.
   brandSpacer: { width: 24, flexShrink: 0 },
+  // The mark reads larger than the wordmark beside it.
+  brandIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
   brandName: { fontSize: 13, lineHeight: 17, fontFamily: "Inter_700Bold" },
   collapseButton: {
     width: 24,
