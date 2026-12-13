@@ -1974,7 +1974,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                 onLongPress={messageLongPress}
                 delayLongPress={300}
                 activeOpacity={0.9}
-                  style={{ position: "relative" }}
+                  style={{ position: "relative", maxWidth: "100%" }}
               >
                 {groupedImageUrls.length > 0 ? (
                   <View style={st.imageGroupGrid}>
@@ -2015,7 +2015,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               )}
             </>
           ) : hasVideo ? (
-            <TouchableOpacity onLongPress={messageLongPress} delayLongPress={300} activeOpacity={0.9} style={{ position: "relative" }}>
+            <TouchableOpacity onLongPress={messageLongPress} delayLongPress={300} activeOpacity={0.9} style={{ position: "relative", maxWidth: "100%" }}>
               <View style={[st.attachVideo, { backgroundColor: colors.backgroundSecondary }]}>
                 <VideoPreview
                   uri={msg.attachment_url!}
@@ -12191,7 +12191,9 @@ const st = StyleSheet.create({
   },
   translateChipText: { fontSize: 10, fontFamily: "Inter_500Medium" },
 
-  attachImage: { width: ATTACH_W, height: ATTACH_H, borderRadius: 10 },
+  // maxWidth keeps the media inside the bubble on narrow/desktop columns, so the
+  // timestamp below it lands on the bubble's end edge instead of inside the image.
+  attachImage: { width: ATTACH_W, aspectRatio: ATTACH_W / ATTACH_H, maxWidth: "100%", borderRadius: 10 },
   imageGroupGrid: {
     width: ATTACH_W,
     maxWidth: "100%",
@@ -12205,7 +12207,7 @@ const st = StyleSheet.create({
     width: (ATTACH_W - 2) / 2,
     height: (ATTACH_H - 2) / 2,
   },
-  attachVideo: { width: ATTACH_W, height: ATTACH_H, borderRadius: 10, overflow: "hidden" },
+  attachVideo: { width: ATTACH_W, aspectRatio: ATTACH_W / ATTACH_H, maxWidth: "100%", borderRadius: 10, overflow: "hidden" },
   audioRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 180 },
   fileRow: { flexDirection: "row", alignItems: "center", gap: 10, maxWidth: 260 },
   fileIconBg: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },
