@@ -20,13 +20,13 @@ import ChatsCanvas from "@/components/web/ChatsCanvas";
 export const DESKTOP_SHELL_BREAKPOINT = 980;
 
 const NAV_ITEMS = [
-  { route: "/(tabs)/chats", label: "Chat", icon: "chatbubbles-outline" },
-  { route: "/(tabs)/discover", label: "Discover", icon: "compass-outline" },
-  { route: "/(tabs)/shorts", label: "Shorts", icon: "play-circle-outline" },
-  { route: "/(tabs)/communities", label: "Communities", icon: "people-outline" },
-  { route: "/ai", label: "AI Assistant", icon: "bulb-outline" },
-  { route: "/(tabs)/apps", label: "Apps", icon: "grid-outline" },
-  { route: "/(tabs)/me", label: "Me", icon: "person-circle-outline" },
+  { route: "/(tabs)/chats", label: "Chat", icon: "chatbubbles" },
+  { route: "/(tabs)/discover", label: "Discover", icon: "compass" },
+  { route: "/(tabs)/shorts", label: "Shorts", icon: "play-circle" },
+  { route: "/(tabs)/communities", label: "Communities", icon: "people" },
+  { route: "/ai", label: "AI Assistant", icon: "bulb" },
+  { route: "/(tabs)/apps", label: "Apps", icon: "grid" },
+  { route: "/(tabs)/me", label: "Me", icon: "person-circle" },
 ] as const;
 
 // Routes that own the whole viewport (calls, stories, players, cameras) or are
@@ -125,9 +125,6 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
       >
         <View style={[styles.brandRow, !isNavExpanded && styles.brandRowCollapsed]}>
           <View style={styles.brandIdentity}>
-            <View style={[styles.brandMark, { backgroundColor: colors.accent }]}>
-              <Ionicons name="chatbubble-ellipses" size={19} color="#fff" />
-            </View>
             {isNavExpanded && (
               <Text style={[styles.brandName, { color: colors.text }]}>
                 Afu<Text style={{ color: colors.accent }}>Chat</Text>
@@ -158,9 +155,6 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
           contentContainerStyle={styles.navContent}
           showsVerticalScrollIndicator={false}
         >
-          {isNavExpanded && (
-            <Text style={[styles.navEyebrow, { color: colors.textMuted }]}>WORKSPACE</Text>
-          )}
           {NAV_ITEMS.map((item) => {
             const isActive = activeRoute === item.route;
             return (
@@ -186,15 +180,14 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
                   <Ionicons
                     name={item.icon as any}
                     size={18}
-                    color={isActive ? "#fff" : colors.textSecondary}
+                    color={isActive ? "#fff" : colors.text}
                   />
                 </View>
                 {isNavExpanded && (
                   <Text
                     style={[
                       styles.navLabel,
-                      { color: isActive ? colors.accent : colors.textSecondary },
-                      isActive && styles.navLabelActive,
+                      { color: isActive ? colors.accent : colors.text },
                     ]}
                     numberOfLines={1}
                   >
@@ -331,13 +324,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flex: 1,
   },
-  brandMark: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   brandName: { fontSize: 16, lineHeight: 20, fontFamily: "Inter_700Bold", letterSpacing: -0.35 },
   collapseButton: {
     width: 24,
@@ -350,13 +336,6 @@ const styles = StyleSheet.create({
   },
   navScroll: { flex: 1, minHeight: 0, marginTop: 14 },
   navContent: { paddingHorizontal: 10, paddingBottom: 12 },
-  navEyebrow: {
-    fontSize: 9,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: 1.1,
-    marginHorizontal: 10,
-    marginBottom: 8,
-  },
   navItem: {
     minHeight: 40,
     borderRadius: 10,
@@ -378,8 +357,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  navLabel: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 17, fontFamily: "Inter_500Medium" },
-  navLabelActive: { fontFamily: "Inter_700Bold" },
+  navLabel: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 17, fontFamily: "Inter_700Bold" },
   sidebarFooter: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 10 },
   sidebarFooterCollapsed: { paddingHorizontal: 7, alignItems: "center" },
   profileRow: {
