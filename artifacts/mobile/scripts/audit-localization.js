@@ -44,7 +44,10 @@ function catalogSections(catalog) {
   const end = catalog.indexOf(semanticEnd);
   const semanticSource = catalog.slice(start, end < 0 ? catalog.length : end);
   const sections = [];
-  const sectionPattern = /^\s{2}(en|sw|fr|es|ar|zh|am|rw|lg): \{([\s\S]*?)^\s{2}\},/gm;
+  const sectionPattern = new RegExp(
+    `^\\s{2}(${supportedLanguages.join("|")}): \\{([\\s\\S]*?)^\\s{2}\\},`,
+    "gm",
+  );
   for (const match of semanticSource.matchAll(sectionPattern)) {
     sections.push({ language: match[1], body: match[2] });
   }
@@ -89,6 +92,24 @@ function collectLiteralBacklog(files) {
 
 const catalog = fs.readFileSync(catalogPath, "utf8");
 const sections = catalogSections(catalog);
+// Languages that ship their catalog in `lib/locales/<code>.ts` keep their
+// semantic keys there instead of inline in the main catalog.
+const localeDir = path.join(mobileRoot, "lib", "locales");
+for (const language of supportedLanguages) {
+  if (sections.some((section) => section.language === language)) continue;
+  const bundlePath = path.join(localeDir, `${language}.ts`);
+  if (!fs.existsSync(bundlePath)) continue;
+  const bundleSource = fs.readFileSync(bundlePath, "utf8");
+  // Every group that carries semantic keys, matching how the runtime merges
+  // them into `SEMANTIC_UI_TABLES`.
+  const semanticGroups = ["semantic", "settings", "chatLimit", "authLogin", "authScreen"];
+  const body = semanticGroups
+    .map((group) => bundleSource.match(new RegExp(`^\\s{2}${group}: \\{([\\s\\S]*?)^\\s{2}\\},`, "m")))
+    .filter(Boolean)
+    .map((match) => match[1])
+    .join("\n");
+  if (body) sections.push({ language, body });
+}
 const languageKeys = Object.fromEntries(
   supportedLanguages.map((language) => [
     language,

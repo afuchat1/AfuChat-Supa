@@ -3,8 +3,19 @@ import {
   normalizeAfuChatBrandName,
 } from "./brandName";
 import { AUTH_SCREEN_TRANSLATIONS } from "./authScreenTranslations";
+import type { LocaleBundle } from "./locales/types";
+import hi from "./locales/hi";
+import bn from "./locales/bn";
+import pt from "./locales/pt";
+import ru from "./locales/ru";
+import ja from "./locales/ja";
+import de from "./locales/de";
+import id from "./locales/id";
+import ur from "./locales/ur";
 
-export type UiLanguage = "en" | "sw" | "fr" | "es" | "ar" | "zh" | "am" | "rw" | "lg";
+export type UiLanguage =
+  | "en" | "sw" | "fr" | "es" | "ar" | "zh" | "am" | "rw" | "lg"
+  | "hi" | "bn" | "pt" | "ru" | "ja" | "de" | "id" | "ur";
 
 export type UiLanguageDefinition = {
   code: UiLanguage;
@@ -27,6 +38,14 @@ export const UI_LANGUAGE_REGISTRY: readonly UiLanguageDefinition[] = [
   { code: "am", label: "Amharic", nativeLabel: "አማርኛ" },
   { code: "rw", label: "Kinyarwanda", nativeLabel: "Kinyarwanda" },
   { code: "lg", label: "Luganda", nativeLabel: "Oluganda" },
+  { code: "hi", label: "Hindi", nativeLabel: "हिन्दी" },
+  { code: "bn", label: "Bengali", nativeLabel: "বাংলা" },
+  { code: "pt", label: "Portuguese", nativeLabel: "Português" },
+  { code: "ru", label: "Russian", nativeLabel: "Русский" },
+  { code: "ja", label: "Japanese", nativeLabel: "日本語" },
+  { code: "de", label: "German", nativeLabel: "Deutsch" },
+  { code: "id", label: "Indonesian", nativeLabel: "Bahasa Indonesia" },
+  { code: "ur", label: "Urdu", nativeLabel: "اردو" },
 ];
 
 export const BUNDLED_UI_LANGUAGES: readonly UiLanguage[] =
@@ -82,9 +101,72 @@ const LANGUAGE_ALIASES: Record<string, UiLanguage> = {
   luganda: "lg",
   ganda: "lg",
   oluganda: "lg",
+  hi: "hi",
+  hin: "hi",
+  hindi: "hi",
+  "हिन्दी": "hi",
+  "हिंदी": "hi",
+  bn: "bn",
+  ben: "bn",
+  bengali: "bn",
+  bangla: "bn",
+  "বাংলা": "bn",
+  pt: "pt",
+  por: "pt",
+  portuguese: "pt",
+  português: "pt",
+  brasileiro: "pt",
+  ru: "ru",
+  rus: "ru",
+  russian: "ru",
+  "русский": "ru",
+  ja: "ja",
+  jpn: "ja",
+  japanese: "ja",
+  "日本語": "ja",
+  de: "de",
+  deu: "de",
+  ger: "de",
+  german: "de",
+  deutsch: "de",
+  id: "id",
+  ind: "id",
+  indonesian: "id",
+  "bahasa indonesia": "id",
+  ur: "ur",
+  urd: "ur",
+  urdu: "ur",
+  "اردو": "ur",
 };
 
-const TABLES: Record<UiLanguage, TranslationTable> = {
+/**
+ * Catalogs for languages that ship as their own data file in `lib/locales`.
+ * They are merged into every table below, so adding a language only needs a
+ * registry entry, a flag, and one bundle.
+ */
+const LOCALE_BUNDLES: Partial<Record<UiLanguage, LocaleBundle>> = {
+  hi,
+  bn,
+  pt,
+  ru,
+  ja,
+  de,
+  id,
+  ur,
+};
+
+function withLocales(
+  group: keyof LocaleBundle,
+  base: Partial<Record<UiLanguage, TranslationTable>>,
+): Record<UiLanguage, TranslationTable> {
+  const merged = { ...base } as Record<UiLanguage, TranslationTable>;
+  for (const [code, bundle] of Object.entries(LOCALE_BUNDLES)) {
+    merged[code as UiLanguage] = { ...(merged[code as UiLanguage] ?? {}), ...bundle[group] };
+  }
+  return merged;
+}
+
+const TABLES = withLocales("phrases", {
   en: {},
   sw: {
     Language: "Lugha",
@@ -680,12 +762,12 @@ const TABLES: Record<UiLanguage, TranslationTable> = {
     Article: "Ekiwandiiko",
     Create: "Tonda",
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
 // Shared controls are used throughout screens that are loaded lazily. Keeping
 // them in one local phrasebook prevents a screen from falling back to English
 // just because it was not visited during onboarding.
-const CORE_TABLES: Record<UiLanguage, TranslationTable> = {
+const CORE_TABLES = withLocales("core", {
   en: {},
   sw: {
     "Choose your language": "Chagua lugha yako",
@@ -1299,7 +1381,7 @@ const CORE_TABLES: Record<UiLanguage, TranslationTable> = {
     Offline: "Tolina yintaneeti",
     Online: "Olina yintaneeti",
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
 /**
  * The UI catalog is intentionally offline and deterministic.  The phrase
@@ -1308,7 +1390,7 @@ const CORE_TABLES: Record<UiLanguage, TranslationTable> = {
  * or a shared component.  It keeps a newly shipped label from silently
  * reverting to English just because that route was not part of onboarding.
  */
-const OFFLINE_WORDS: Record<UiLanguage, Record<string, string>> = {
+const OFFLINE_WORDS = withLocales("words", {
   en: {},
   sw: {
     a: "kwa", about: "kuhusu", account: "akaunti", active: "inatumika", add: "ongeza",
@@ -1550,9 +1632,9 @@ const OFFLINE_WORDS: Record<UiLanguage, Record<string, string>> = {
     upload: "teekako", user: "omukozesa", users: "abakozesa", verify: "kakasa",
     video: "vidiyo", view: "laba", welcome: "tukwanirizza", yes: "ye", your: "yo",
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
-const OFFLINE_PHRASES: Record<UiLanguage, TranslationTable> = {
+const OFFLINE_PHRASES = withLocales("offline", {
   en: {},
   sw: {
     "Email address": "Anwani ya barua pepe",
@@ -1752,9 +1834,9 @@ const OFFLINE_PHRASES: Record<UiLanguage, TranslationTable> = {
     "Please try again.": "Ddamu ogezeeko.",
     "Something went wrong. Please try again.": "Wabaddewo ensobi. Ddamu ogezeeko.",
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
-const APP_UI_TABLES: Record<UiLanguage, TranslationTable> = {
+const APP_UI_TABLES = withLocales("appUi", {
   en: {},
   sw: {
     "Core Platform": "Jukwaa kuu",
@@ -2068,11 +2150,11 @@ const APP_UI_TABLES: Record<UiLanguage, TranslationTable> = {
     "Curate and share themed collections.": "Kung'aanya era gabana ebintu ebirina omulamwa ogumu.",
     "Buy and sell premium @handles.": "Gula era otunde amannya ga @ aga Premium.",
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
 // High-frequency platform actions. These are kept as complete phrases so
 // channel/group actions never fall back to a mixed English translation.
-const COMMON_PLATFORM_PHRASES: Record<UiLanguage, TranslationTable> = {
+const COMMON_PLATFORM_PHRASES = withLocales("common", {
   en: {},
   sw: {
     Leave: "Ondoka",
@@ -2138,12 +2220,12 @@ const COMMON_PLATFORM_PHRASES: Record<UiLanguage, TranslationTable> = {
     "Leave channel?": "Oyagala okuva mu mukutu?",
     "Leave group?": "Oyagala okuva mu kibinja?",
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
 // Semantic keys are the canonical API for newly migrated UI. The legacy
 // English-phrase tables above remain supported so existing screens can migrate
 // incrementally without a risky all-at-once rewrite.
-const SEMANTIC_UI_TABLES: Record<UiLanguage, TranslationTable> = {
+const SEMANTIC_UI_TABLES = withLocales("semantic", {
   en: {
     "navigation.chat": "Chat", "navigation.discover": "Discover", "navigation.shorts": "Shorts", "navigation.apps": "Apps", "navigation.me": "ME",
     "navigation.story": "Story", "navigation.post": "Post", "navigation.video": "Video", "navigation.article": "Article",
@@ -3046,7 +3128,7 @@ const SEMANTIC_UI_TABLES: Record<UiLanguage, TranslationTable> = {
     "By continuing, you agree to our": "Bw'oyongerayo, okkiriza",
     and: "ne",
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
 /**
  * Settings copy is kept semantic so the same label cannot drift between the
@@ -3054,7 +3136,7 @@ const SEMANTIC_UI_TABLES: Record<UiLanguage, TranslationTable> = {
  * language has an explicit value; the English value remains the detectable
  * fallback during startup and for future locales.
  */
-const SETTINGS_SEMANTIC_TABLES: Record<UiLanguage, TranslationTable> = {
+const SETTINGS_SEMANTIC_TABLES = withLocales("settings", {
   en: {
     "settings.home_screen": "HOME SCREEN",
     "settings.add_widget": "Add AfuChat widget",
@@ -3202,13 +3284,13 @@ const SETTINGS_SEMANTIC_TABLES: Record<UiLanguage, TranslationTable> = {
   },
   lg: {
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
 for (const language of BUNDLED_UI_LANGUAGES) {
   Object.assign(SEMANTIC_UI_TABLES[language], SETTINGS_SEMANTIC_TABLES[language]);
 }
 
-const CHAT_MESSAGE_LIMIT_TRANSLATIONS: Record<UiLanguage, TranslationTable> = {
+const CHAT_MESSAGE_LIMIT_TRANSLATIONS = withLocales("chatLimit", {
   en: {
     "chat.message_limit_title": "Message limit",
     "chat.message_limit_notice": "You can send more messages once {{name}} replies or follows you",
@@ -3259,13 +3341,13 @@ const CHAT_MESSAGE_LIMIT_TRANSLATIONS: Record<UiLanguage, TranslationTable> = {
   },
   lg: {
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
 for (const language of BUNDLED_UI_LANGUAGES) {
   Object.assign(SEMANTIC_UI_TABLES[language], CHAT_MESSAGE_LIMIT_TRANSLATIONS[language]);
 }
 
-const AUTH_LOGIN_TRANSLATIONS: Record<UiLanguage, TranslationTable> = {
+const AUTH_LOGIN_TRANSLATIONS = withLocales("authLogin", {
   en: {
     "Enter your credentials to continue": "Enter your credentials to continue",
     "By continuing, you agree to our": "By continuing, you agree to our",
@@ -3308,11 +3390,12 @@ const AUTH_LOGIN_TRANSLATIONS: Record<UiLanguage, TranslationTable> = {
   },
   lg: {
   },
-};
+} as Partial<Record<UiLanguage, TranslationTable>>);
 
 for (const language of BUNDLED_UI_LANGUAGES) {
   Object.assign(SEMANTIC_UI_TABLES[language], AUTH_LOGIN_TRANSLATIONS[language]);
   Object.assign(SEMANTIC_UI_TABLES[language], AUTH_SCREEN_TRANSLATIONS[language] ?? {});
+  Object.assign(SEMANTIC_UI_TABLES[language], LOCALE_BUNDLES[language]?.authScreen ?? {});
 }
 
 const REGISTERED_UI_TEXTS = new Set<string>();

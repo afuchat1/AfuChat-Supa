@@ -13,7 +13,8 @@ export type LanguageOption = {
 
 export const LANGUAGE_FLAGS: Record<string, string> = {
   en: "🇬🇧", zh: "🇨🇳", es: "🇪🇸", fr: "🇫🇷", ar: "🇸🇦", sw: "🇰🇪",
-  am: "🇪🇹", rw: "🇷🇼", lg: "🇺🇬",
+  am: "🇪🇹", rw: "🇷🇼", lg: "🇺🇬", hi: "🇮🇳", bn: "🇧🇩", pt: "🇵🇹",
+  ru: "🇷🇺", ja: "🇯🇵", de: "🇩🇪", id: "🇮🇩", ur: "🇵🇰",
 };
 
 export const DEFAULT_UI_LANGUAGE = "en";

@@ -16,6 +16,14 @@ const FLAG_SOURCES: Record<string, number> = {
   am: require("@/assets/flags/am.png"),
   rw: require("@/assets/flags/rw.png"),
   lg: require("@/assets/flags/lg.png"),
+  hi: require("@/assets/flags/hi.png"),
+  bn: require("@/assets/flags/bn.png"),
+  pt: require("@/assets/flags/pt.png"),
+  ru: require("@/assets/flags/ru.png"),
+  ja: require("@/assets/flags/ja.png"),
+  de: require("@/assets/flags/de.png"),
+  id: require("@/assets/flags/id.png"),
+  ur: require("@/assets/flags/ur.png"),
 };
 
 export default function FlagIcon({ code, size = 22 }: { code?: string; size?: number }) {
