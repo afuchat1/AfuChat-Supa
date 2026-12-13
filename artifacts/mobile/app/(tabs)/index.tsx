@@ -611,6 +611,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [refreshing, setRefreshing] = useState(false);
   const [showArchivedOnly, setShowArchivedOnly] = useState(false);
   const [quickMenuVisible, setQuickMenuVisible] = useState(false);
+  // The menu is anchored to the header's three-dot button so it opens over the
+  // chat list card instead of the edge of the window.
+  const quickMenuAnchorRef = useRef<View | null>(null);
+  const [quickMenuAnchor, setQuickMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [tabFilter, setTabFilter] = useState<ChatTabKey>("all");
   const [chatActivities, setChatActivities] = useState<Record<string, ChatActivity>>({});
   const chatActivitiesBySenderRef = useRef<Map<string, Map<string, ChatActivity>>>(new Map());
@@ -1634,6 +1638,22 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     safeRouter.push(route as any);
   }
 
+  function openQuickMenu() {
+    const anchor = quickMenuAnchorRef.current;
+    if (anchor && typeof anchor.measureInWindow === "function") {
+      anchor.measureInWindow((x, y, w, h) => {
+        setQuickMenuAnchor({
+          top: y + h + 6,
+          right: Math.max(8, windowWidth - (x + w)),
+        });
+        setQuickMenuVisible(true);
+      });
+      return;
+    }
+    setQuickMenuAnchor(null);
+    setQuickMenuVisible(true);
+  }
+
   const quickMenuActions: QuickMenuAction[] = [
     {
       key: "theme",
@@ -1887,7 +1907,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                  <Ionicons name="camera" size={22} color={colors.text} />
                </TouchableOpacity>
                <TouchableOpacity
-                 onPress={() => setQuickMenuVisible(true)}
+                 ref={quickMenuAnchorRef as any}
+                 onPress={openQuickMenu}
                  hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                  style={styles.headerAction}
                  activeOpacity={0.7}
@@ -2238,8 +2259,12 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
             style={[
               styles.quickMenuCard,
               {
-                top: insets.top + 52,
-                maxHeight: Math.max(260, windowHeight - insets.top - 76),
+                top: quickMenuAnchor ? quickMenuAnchor.top : insets.top + 52,
+                right: quickMenuAnchor ? quickMenuAnchor.right : 12,
+                maxHeight: Math.max(
+                  220,
+                  windowHeight - (quickMenuAnchor ? quickMenuAnchor.top : insets.top + 52) - 16,
+                ),
                 backgroundColor: colors.cardSurface,
                 borderColor: colors.border,
               },
