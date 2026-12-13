@@ -2277,6 +2277,10 @@ const TABLES = withLocales("phrases", {
 const CORE_TABLES = withLocales("core", {
   en: {},
   sw: {
+    "Add Photo": "Ongeza Picha",
+    "Change Photo": "Badilisha Picha",
+    "New chat": "Mazungumzo mapya",
+    "Select a chat to start messaging": "Chagua mazungumzo ili uanze kutuma ujumbe",
     "Choose your language": "Chagua lugha yako",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "Chagua lugha unayoielewa vizuri zaidi. Tutaitumia kurahisisha matumizi yako ya AfuChat.",
     "You can change this later in Settings.": "Unaweza kubadilisha hii baadaye katika Mipangilio.",
@@ -2358,6 +2362,10 @@ const CORE_TABLES = withLocales("core", {
     Online: "Mtandaoni",
   },
   fr: {
+    "Add Photo": "Ajouter une photo",
+    "Change Photo": "Changer la photo",
+    "New chat": "Nouvelle discussion",
+    "Select a chat to start messaging": "Sélectionnez une discussion pour commencer à envoyer des messages",
     "Choose your language": "Choisissez votre langue",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "Sélectionnez la langue que vous comprenez le mieux. Nous l’utiliserons pour rendre AfuChat plus facile à suivre.",
     "You can change this later in Settings.": "Vous pourrez modifier ce choix plus tard dans les réglages.",
@@ -2439,6 +2447,10 @@ const CORE_TABLES = withLocales("core", {
     Online: "En ligne",
   },
   es: {
+    "Add Photo": "Añadir foto",
+    "Change Photo": "Cambiar foto",
+    "New chat": "Nuevo chat",
+    "Select a chat to start messaging": "Selecciona un chat para empezar a enviar mensajes",
     "Choose your language": "Elige tu idioma",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "Selecciona el idioma que entiendas mejor. Lo usaremos para que tu experiencia en AfuChat sea más fácil de seguir.",
     "You can change this later in Settings.": "Puedes cambiarlo más tarde en Configuración.",
@@ -2520,6 +2532,10 @@ const CORE_TABLES = withLocales("core", {
     Online: "En línea",
   },
   ar: {
+    "Add Photo": "إضافة صورة",
+    "Change Photo": "تغيير الصورة",
+    "New chat": "محادثة جديدة",
+    "Select a chat to start messaging": "اختر محادثة لبدء إرسال الرسائل",
     "Choose your language": "اختر لغتك",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "اختر اللغة التي تفهمها أكثر، وسنستخدمها لجعل تجربة AfuChat أسهل.",
     "You can change this later in Settings.": "يمكنك تغيير ذلك لاحقًا من الإعدادات.",
@@ -2601,6 +2617,10 @@ const CORE_TABLES = withLocales("core", {
     Online: "متصل",
   },
   zh: {
+    "Add Photo": "添加照片",
+    "Change Photo": "更换照片",
+    "New chat": "新建聊天",
+    "Select a chat to start messaging": "选择聊天开始发送消息",
     "Choose a language": "选择语言",
     Continue: "继续",
     "The AfuChat interface uses built-in translations and works offline.": "AfuChat 界面使用内置翻译，可离线运行。",
@@ -2658,6 +2678,10 @@ const CORE_TABLES = withLocales("core", {
     Online: "在线",
   },
   am: {
+    "Add Photo": "ፎቶ አክል",
+    "Change Photo": "ፎቶ ቀይር",
+    "New chat": "አዲስ ውይይት",
+    "Select a chat to start messaging": "መልእክት መላክ ለመጀመር ውይይት ይምረጡ",
     "Choose your language": "ቋንቋዎን ይምረጡ",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "በተሻለ የሚገባዎትን ቋንቋ ይምረጡ። የAfuChat ተሞክሮዎን ቀላል ለማድረግ እንጠቀምበታለን።",
     "You can change this later in Settings.": "ይህን በኋላ በቅንብሮች ውስጥ መቀየር ይችላሉ።",
@@ -2735,6 +2759,10 @@ const CORE_TABLES = withLocales("core", {
     Online: "በመስመር ላይ",
   },
   rw: {
+    "Add Photo": "Ongeraho ifoto",
+    "Change Photo": "Hindura ifoto",
+    "New chat": "Ikiganiro gishya",
+    "Select a chat to start messaging": "Hitamo ikiganiro kugira ngo utangire kohereza ubutumwa",
     "Choose your language": "Hitamo ururimi rwawe",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "Hitamo ururimi wumva neza. Tuzarukoresha kugira ngo ukoreshe AfuChat byoroshye.",
     "You can change this later in Settings.": "Ushobora kubihindura nyuma muri Igenamiterere.",
@@ -2812,6 +2840,10 @@ const CORE_TABLES = withLocales("core", {
     Online: "Ku murongo",
   },
   lg: {
+    "Add Photo": "Gattako ekifaananyi",
+    "Change Photo": "Kyusa ekifaananyi",
+    "New chat": "Emboozi empya",
+    "Select a chat to start messaging": "Londa emboozi olyoke otandike okuweereza obubaka",
     "Choose your language": "Londa olulimi lwo",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "Londa olulimi lw'otegeera obulungi tusobole okukuyamba okukozesa AfuChat.",
     "You can change this later in Settings.": "Osobola okukyusa kino oluvannyuma mu Nteekateeka.",

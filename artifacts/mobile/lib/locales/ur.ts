@@ -343,6 +343,10 @@ const ur: LocaleBundle = {
     "Get Started": "شروع کریں",
   },
   core: {
+    "Add Photo": "فوٹو شامل کریں",
+    "Change Photo": "فوٹو تبدیل کریں",
+    "New chat": "نئی چیٹ",
+    "Select a chat to start messaging": "پیغامات بھیجنا شروع کرنے کے لیے چیٹ منتخب کریں",
     "Choose your language": "اپنی زبان منتخب کریں",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "وہ زبان منتخب کریں جو آپ کو سب سے زیادہ سمجھ آتی ہے۔ ہم اسی سے آپ کے AfuChat تجربے کو آسان بنائیں گے۔",
     "You can change this later in Settings.": "آپ اسے بعد میں سیٹنگز میں تبدیل کر سکتے ہیں۔",

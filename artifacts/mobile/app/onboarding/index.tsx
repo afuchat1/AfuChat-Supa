@@ -322,7 +322,7 @@ export default function OnboardingScreen() {
       case 4:
         return selectedInterests.size >= 3;
       case 5:
-        return true;
+        return Boolean(currentAvatarUrl);
       default:
         return false;
     }
@@ -957,11 +957,7 @@ export default function OnboardingScreen() {
         <View style={st.stepHeader}>
           <Text style={[st.stepTitle, { color: colors.text }]}>{t("Finish your profile")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
-            {googleProfile.avatarUrl && !avatarUri
-              ? "Your Google profile photo is ready to use. You can change it or add one later."
-              : currentAvatarUrl
-                ? "Your current profile photo will stay unless you choose another one."
-                : "A profile photo is optional. You can add one later."}
+            {t("Add a photo so people can recognise you, then start building your place in the AfuChat community.")}
           </Text>
         </View>
 
@@ -982,7 +978,7 @@ export default function OnboardingScreen() {
           </TouchableOpacity>
           <TouchableOpacity onPress={pickAvatar}>
             <Text style={[st.photoActionText, { color: colors.accent }]}>
-              {currentAvatarUrl ? "Change Photo" : "Add Photo (optional)"}
+              {currentAvatarUrl ? t("Change Photo") : t("Add Photo")}
             </Text>
           </TouchableOpacity>
         </View>

@@ -51,6 +51,7 @@ import { ChatRowSkeleton } from "@/components/ui/Skeleton";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import OfflineBanner from "@/components/ui/OfflineBanner";
 import { HomeBanner } from "@/components/ui/HomeBanner";
+import ChatsWelcomePane from "@/components/chat/ChatsWelcomePane";
 import { beginDataSync, isOnline, onConnectivityChange, getCachedUserId } from "@/lib/offlineStore";
 import {
   getLocalConversations,
@@ -623,6 +624,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const { prefs: chatPrefs } = useChatPreferences();
   const { features: advancedFeatures } = useAdvancedFeatures();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // Desktop chats page: a persistent list column beside a conversation pane,
+  // matching the sidebar shell breakpoint. The chat detail route keeps using
+  // `panelMode` inside DesktopShell.
+  const desktopLayout = !panelMode && Platform.OS === "web" && windowWidth >= 980;
 
   const updateChatActivity = useCallback((chatId: string, senderId: string, activity: ChatActivity | null) => {
     const timerKey = `${chatId}:${senderId}`;
@@ -1753,6 +1758,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         },
       ]}
     >
+      <View style={desktopLayout ? styles.desktopRow : styles.desktopStack}>
+      <View style={desktopLayout ? [styles.desktopListColumn, { borderRightColor: colors.border }] : styles.desktopStack}>
       {panelMode ? (
         <View style={[styles.panelHeader, { backgroundColor: colors.background }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
@@ -2162,6 +2169,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
 
       </View>
+      </View>
+      {desktopLayout ? <ChatsWelcomePane /> : null}
+      </View>
 
       {/* ── Folder create / edit modal ────────────────────────────────────── */}
       <FolderModal
@@ -2428,6 +2438,11 @@ const selStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  desktopStack: { flex: 1, minHeight: 0, minWidth: 0 },
+  desktopRow: { flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" },
+  // Matches the desktop shell's chat rail so the list keeps its width when a
+  // conversation opens beside it.
+  desktopListColumn: { width: 344, flexShrink: 0, minHeight: 0, borderRightWidth: 1 },
   header: {
     flexDirection: "row",
     alignItems: "center",

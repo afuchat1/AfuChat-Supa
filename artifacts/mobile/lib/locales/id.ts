@@ -371,6 +371,10 @@ const id: LocaleBundle = {
     "Get Started": "Mulai",
   },
   core: {
+    "Add Photo": "Tambah foto",
+    "Change Photo": "Ganti foto",
+    "New chat": "Chat baru",
+    "Select a chat to start messaging": "Pilih chat untuk mulai mengirim pesan",
     "Choose your language": "Pilih bahasa Anda",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "Pilih bahasa yang paling Anda pahami. Kami akan menggunakannya agar pengalaman AfuChat Anda lebih mudah diikuti.",
     "You can change this later in Settings.": "Anda dapat mengubahnya nanti di Pengaturan.",

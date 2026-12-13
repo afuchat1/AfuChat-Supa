@@ -343,6 +343,10 @@ const ru: LocaleBundle = {
     "Get Started": "Начать",
   },
   core: {
+    "Add Photo": "Добавить фото",
+    "Change Photo": "Изменить фото",
+    "New chat": "Новый чат",
+    "Select a chat to start messaging": "Выберите чат, чтобы начать отправлять сообщения",
     "Choose your language": "Выберите свой язык",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "Выберите язык, который вы лучше всего понимаете. Мы будем использовать его, чтобы вам было проще пользоваться AfuChat.",
     "You can change this later in Settings.": "Вы можете изменить это позже в настройках.",

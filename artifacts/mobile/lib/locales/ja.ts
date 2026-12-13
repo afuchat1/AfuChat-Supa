@@ -343,6 +343,10 @@ const ja: LocaleBundle = {
     "Get Started": "はじめる",
   },
   core: {
+    "Add Photo": "写真を追加",
+    "Change Photo": "写真を変更",
+    "New chat": "新しいチャット",
+    "Select a chat to start messaging": "チャットを選択してメッセージを送信しましょう",
     "Choose your language": "言語を選択",
     "Select the language you understand best. We will use it to make your AfuChat experience easier to follow.": "一番よくわかる言語を選択してください。AfuChatをよりわかりやすくご利用いただけるよう、この言語を使用します。",
     "You can change this later in Settings.": "後から設定で変更できます。",
