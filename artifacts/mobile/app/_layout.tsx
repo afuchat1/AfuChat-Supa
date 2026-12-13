@@ -37,11 +37,14 @@ import {
 // non-blocking for the web UI; native keeps the branded splash visible briefly
 // so the complete app switches to Inter together rather than rendering pages
 // with a mixture of loaded and fallback font faces.
+// `display: "swap"` makes the browser paint fallback text immediately instead
+// of leaving an empty gap where the text should be until each font file loads
+// (expo-font's web default is `font-display: auto`, which hides text).
 const APP_FONTS = {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
+  Inter_400Regular: { uri: Inter_400Regular, display: "swap" as const },
+  Inter_500Medium: { uri: Inter_500Medium, display: "swap" as const },
+  Inter_600SemiBold: { uri: Inter_600SemiBold, display: "swap" as const },
+  Inter_700Bold: { uri: Inter_700Bold, display: "swap" as const },
 } as Parameters<typeof Font.useFonts>[0];
 
 import { AuthProvider, useAuth } from "@/context/AuthContext";
