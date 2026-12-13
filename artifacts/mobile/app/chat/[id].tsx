@@ -11656,9 +11656,21 @@ STRICT RULES:
           animationType="none"
           onRequestClose={() => { setForwardMsg(null); setForwardChats([]); }}
         >
-          <View style={[st.forwardOverlay]}>
-            <TouchableOpacity style={{ flex: 1 }} onPress={() => { setForwardMsg(null); setForwardChats([]); }} />
-            <View style={[st.forwardSheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 12 }]}>
+          <View style={[st.forwardOverlay, desktopPane && st.forwardOverlayDesktop]}>
+            <TouchableOpacity
+              style={desktopPane ? StyleSheet.absoluteFill : { flex: 1 }}
+              onPress={() => { setForwardMsg(null); setForwardChats([]); }}
+            />
+            <View
+              style={[
+                st.forwardSheet,
+                desktopPane && st.forwardSheetDesktop,
+                {
+                  backgroundColor: colors.surface,
+                  paddingBottom: desktopPane ? 8 : insets.bottom + 12,
+                },
+              ]}
+            >
               <View style={[st.forwardHeader, { borderBottomColor: colors.border }]}>
                 <Text style={[st.forwardTitle, { color: colors.text }]}>Forward to…</Text>
                 <TouchableOpacity onPress={() => { setForwardMsg(null); setForwardChats([]); }} hitSlop={12}>
@@ -12710,7 +12722,15 @@ const st = StyleSheet.create({
   gifLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
 
   forwardOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
+  // Desktop shows the forward picker as a centered dialog, never a bottom sheet.
+  forwardOverlayDesktop: { justifyContent: "center", alignItems: "center", padding: 24 },
   forwardSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: "hidden" },
+  forwardSheetDesktop: {
+    width: 420,
+    maxWidth: "100%",
+    borderRadius: 16,
+    ...({ boxShadow: "0 24px 60px rgba(0,0,0,0.28)" } as any),
+  },
   forwardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16 },
   forwardTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
   forwardPreview: { flexDirection: "row", gap: 8, padding: 12, marginHorizontal: 16, marginVertical: 10, borderRadius: 10 },
