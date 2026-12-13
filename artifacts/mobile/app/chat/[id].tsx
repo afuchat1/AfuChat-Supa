@@ -2870,11 +2870,11 @@ function ChatScreen({ chatId }: { chatId: string }) {
   }, [user?.id, id, isDraft, chatPrefs.screenshot_protection]);
 
   const insets = useSafeAreaInsets();
-  // On the desktop shell the conversation floats as its own card on the same
-  // canvas the menu and chat list sit on.
+  // On the desktop shell the conversation has no card of its own: messages and
+  // the input bar float straight on the canvas the menu and chat list sit on.
   const { width: screenWidth } = useWindowDimensions();
   const desktopPane = isDesktopChatPane(screenWidth);
-  const chatSurfaceBg = desktopPane ? colors.card : colors.background;
+  const chatSurfaceBg = desktopPane ? "transparent" : colors.background;
   const [messages, setMessages] = useState<Message[]>(() => {
     const warm = getWarmLocalMessages(id);
     if (!warm) return [];
@@ -9389,9 +9389,9 @@ STRICT RULES:
 
   return (
     <ChatFontSizeCtx.Provider value={effectiveChatFontSize}>
-    <View style={[st.root, { backgroundColor: chatSurfaceBg }, desktopPane && st.rootDesktopCard]}>
+    <View style={[st.root, { backgroundColor: chatSurfaceBg }, desktopPane && st.rootDesktopPane]}>
       <WallpaperOverlay wallpaper={chatAppearance?.wallpaper} dark={isDark} />
-      <View style={[st.header, { backgroundColor: chatSurfaceBg, paddingTop: insets.top + 4, borderBottomColor: colors.border }]}>
+      <View style={[st.header, { backgroundColor: chatSurfaceBg, paddingTop: insets.top + 4, borderBottomColor: desktopPane ? "transparent" : colors.border }]}>
         {(
           <GlassBackButton onPress={() => { if (router.canGoBack()) router.back(); else router.replace("/(tabs)/chats" as any); }} icon="chevron-back" style={st.backBtn} />
         )}
@@ -12000,15 +12000,12 @@ STRICT RULES:
 
 const st = StyleSheet.create({
   root: { flex: 1 },
-  // Desktop: the conversation is a raised card like the menu and chat list,
-  // so the shell canvas stays visible in the gaps around it.
-  rootDesktopCard: {
+  // Desktop: no card behind the conversation — keep the same 12px inset the
+  // menu and chat list use so the floating content lines up with them.
+  rootDesktopPane: {
     marginVertical: 12,
     marginLeft: 12,
     marginRight: 12,
-    borderRadius: 18,
-    overflow: "hidden",
-    ...({ boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any),
   },
   header: {
     flexDirection: "row",
