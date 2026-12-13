@@ -142,7 +142,7 @@ function OnboardingPage({
 
       <View style={[s.topBar, { paddingTop: topInset + 12, paddingHorizontal: pagePad }]}>
         <View style={[s.topBarInner, desktopWeb && s.topBarInnerDesktop]}>
-          <AfuBrandLockup size={20} />
+          <AfuBrandLockup size={desktopWeb ? 28 : 26} />
           <View style={s.topBarActions}>
           <ThemeToggleButton size={38} />
           <TouchableOpacity onPress={onSkip} hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}>

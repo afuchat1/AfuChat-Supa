@@ -247,7 +247,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
         >
           <View style={styles.headerInner}>
             <View style={styles.headerTopRow}>
-              <AfuBrandLockup size={20} />
+              <AfuBrandLockup size={desktopWeb ? 24 : 26} />
               <ThemeToggleButton size={38} />
             </View>
 

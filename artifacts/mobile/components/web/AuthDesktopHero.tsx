@@ -36,7 +36,7 @@ export default function AuthDesktopHero() {
       <View style={[styles.glow, styles.glowBottom]} />
 
       <View style={styles.top}>
-        <AfuBrandLockup size={22} wordmarkColor="#FFFFFF" />
+        <AfuBrandLockup size={27} wordmarkColor="#FFFFFF" />
       </View>
 
       <View style={styles.body}>
