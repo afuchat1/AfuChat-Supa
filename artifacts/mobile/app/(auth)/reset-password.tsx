@@ -106,7 +106,7 @@ export default function ResetPasswordNative() {
           },
         ]}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator
       >
         <AuthContent
           style={[

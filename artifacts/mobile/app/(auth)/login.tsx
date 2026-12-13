@@ -701,8 +701,16 @@ export default function SignInScreen() {
       <View style={sc.pane}>
       {/* ── LANDING PANEL ── */}
       <Animated.View style={[sc.panel, { transform: [{ translateX: landingX }], pointerEvents: step === "landing" ? "auto" : "none" } as any]}>
+        <ScrollView
+          contentContainerStyle={[
+            { flexGrow: 1, paddingTop: desktopWeb ? 32 : webTopInset + 40, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 32 },
+            desktopWeb && sc.desktopLandingScroll,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+        >
         <AuthContent style={[
-          { flexGrow: 1, paddingHorizontal: 28, paddingTop: desktopWeb ? 32 : webTopInset + 40, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 32 },
+          { flexGrow: 1, paddingHorizontal: 28 },
           desktopWeb && [sc.desktopLandingCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
         ]}>
 
@@ -786,6 +794,7 @@ export default function SignInScreen() {
             </Text>
           </View>
         </AuthContent>
+        </ScrollView>
       </Animated.View>
 
       {/* ── EMAIL FORM PANEL ── */}
@@ -797,7 +806,7 @@ export default function SignInScreen() {
               desktopWeb && sc.desktopFormScroll,
             ]}
             keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator
           >
             <AuthContent style={[
               { flexGrow: 1, paddingHorizontal: 28 },
@@ -893,6 +902,7 @@ const sc = StyleSheet.create({
     borderRadius: 30,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  desktopLandingScroll: { justifyContent: "center", paddingHorizontal: 24 },
   desktopFormScroll: { justifyContent: "center", paddingHorizontal: 24 },
   desktopFormCard: {
     flexGrow: 0,

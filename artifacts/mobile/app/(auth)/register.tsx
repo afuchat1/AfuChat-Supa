@@ -518,7 +518,7 @@ export default function SignUpScreen() {
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{ flexGrow: 1 }}
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator
           keyboardShouldPersistTaps="handled"
         >
         <AuthContent style={[
@@ -600,7 +600,7 @@ export default function SignUpScreen() {
             ]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator
           >
             <AuthContent style={[
               { flexGrow: 1, paddingHorizontal: 28 },
