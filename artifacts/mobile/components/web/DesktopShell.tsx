@@ -134,7 +134,7 @@ export default function DesktopShell({ children }: { children: React.ReactNode }
             ]}
           >
             <View style={styles.brandIconWrap}>
-              <AfuLogo size={24} color={colors.accent} />
+              <AfuLogo size={28} color={colors.accent} />
             </View>
             {isNavExpanded && (
               <Text
@@ -345,16 +345,16 @@ const styles = StyleSheet.create({
   brandSpacer: { width: 24, flexShrink: 0 },
   // The mark reads larger than the wordmark beside it.
   brandIconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
   brandName: {
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 16,
+    lineHeight: 21,
     fontFamily: "Inter_700Bold",
     flexShrink: 0,
     whiteSpace: "nowrap",
