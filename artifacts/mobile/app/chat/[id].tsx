@@ -1861,7 +1861,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   // padding so it bleeds to the bubble's own edges, while the caption and the
   // timestamp stay inset — the card reads as one solid shape instead of an
   // image floating inside a padded box.
-  const mediaBleeds = !flatSurface && (hasImage || hasVideo);
+  const mediaBleeds = !flatSurface && (hasImage || hasVideo || hasFile);
   // Media bubbles carry no sender name (the avatar already identifies the
   // sender), so only a reply preview can push the media down.
   const mediaHasHeader = !!replyPreview;
@@ -2155,7 +2155,8 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               )}
             </TouchableOpacity>
           ) : hasFile ? (
-            <ChatFileAttachmentCard
+            <View style={mediaWrapStyle}><ChatFileAttachmentCard
+              flush={mediaBleeds}
               fileName={msg.attachment_name ?? getChatAttachmentName(null, msg.attachment_url)}
               mimeType={msg.attachment_mime_type}
               fileSize={msg.attachment_size}
@@ -2177,7 +2178,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               onDownload={() => void handleFileAction("download")}
               onOpen={() => void handleFileAction("open")}
               onSaveOrShare={() => void handleFileAction("save")}
-            />
+            /></View>
           ) : hasStoryReply ? (
             (() => {
               // Parse encoded storyUserId prefix: "storyUserId:{uid}|{display text}"
