@@ -1937,25 +1937,29 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
     </View>
   );
 
-  // A captioned image keeps the time inline, at the very end of the caption
-  // text — never on an extra line under it, and never floating at the bubble's
-  // far edge when the last line stops halfway.
+  // A captioned image keeps the time on the bubble's end edge, exactly like a
+  // normal text bubble: a ghost spacer reserves room at the end of the last
+  // caption line and the single real timestamp is pinned bottom-right.
   const captionOwnsMeta =
     hasImage && !!hasTextContent && !canSpeak && !msg.edited_at && !hideTimestamp && !useSelectablePlainText;
   const renderCaption = (text: string) => (
-    <RichText
-      style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
-      linkColor={isMe ? "#FFFFFF" : BRAND}
-      tail={
-        <Text>
-          {"  "}
-          <Text style={[st.msgTime, { color: isMe ? myTimeColor : colors.textMuted }]}>{inlineTimeStr}</Text>
-          {isMe ? <Ionicons name={statusIconName} size={11} color={statusIconColor} style={{ marginLeft: 3 }} /> : null}
-        </Text>
-      }
-    >
-      {text}
-    </RichText>
+    <>
+      <RichText
+        style={[st.bubbleText, { color: textColor, marginTop: 3, fontSize: _perChatFont, lineHeight: _perChatFont + 5 }]}
+        linkColor={isMe ? "#FFFFFF" : BRAND}
+        tail={
+          <Text
+            aria-hidden={Platform.OS === "web" ? true : undefined}
+            style={{ color: Platform.OS === "web" ? "transparent" : bubbleColor, fontSize: 11, fontFamily: "Inter_400Regular", includeFontPadding: false }}
+          >
+            {"   "}{inlineTimeStr}{isMe ? "   " : " "}
+          </Text>
+        }
+      >
+        {text}
+      </RichText>
+      {renderInlineMeta({ position: "absolute", bottom: 3, right: 8 })}
+    </>
   );
 
   const replyIconOpacity = swipeX.interpolate({
