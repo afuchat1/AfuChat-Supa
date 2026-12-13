@@ -50,6 +50,7 @@ import UserName from "@/components/ui/UserName";
 import { ensureAfuAiChat } from "@/lib/afuAiBot";
 import { checkUsernameAvailability, usernamePurchasePrompt } from "@/lib/usernameAvailability";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import CountryFlag from "@/components/ui/CountryFlag";
 import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import OnboardingBackdrop from "@/components/onboarding/OnboardingBackdrop";
 
@@ -702,7 +703,7 @@ export default function OnboardingScreen() {
             <TouchableOpacity style={[st.fieldShell, { backgroundColor: colors.background }]} onPress={() => setShowCountryPicker(true)}>
               {selectedCountry ? (
                 <>
-                  <Text style={st.countryFlag}>{selectedCountry.flag}</Text>
+                  <View style={st.countryFlagWrap}><CountryFlag code={selectedCountry.code} size={22} /></View>
                   <Text style={[st.countryName, { color: colors.text }]}>{selectedCountry.name}</Text>
                 </>
               ) : (
@@ -720,7 +721,7 @@ export default function OnboardingScreen() {
               <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Phone Number</Text>
               <View style={st.phoneRow}>
                 <View style={[st.dialCodeBox, { backgroundColor: colors.background }]}>
-                  <Text style={st.countryFlag}>{selectedCountry.flag}</Text>
+                  <View style={st.countryFlagWrap}><CountryFlag code={selectedCountry.code} size={22} /></View>
                   <Text style={[st.dialCodeText, { color: colors.text }]}>{selectedCountry.dial}</Text>
                 </View>
                 <View style={[st.phoneField, {
@@ -953,7 +954,7 @@ export default function OnboardingScreen() {
                 style={[st.countryItem, { borderBottomColor: colors.border }, selectedCountry?.code === item.code && { backgroundColor: colors.inputBg }]}
                 onPress={() => { setSelectedCountry(item); setShowCountryPicker(false); setCountrySearch(""); setPhoneNumber(""); Haptics.selectionAsync(); }}
               >
-                <Text style={st.countryItemFlag}>{item.flag}</Text>
+                <CountryFlag code={item.code} size={24} />
                 <Text style={[st.countryItemName, { color: colors.text }]}>{item.name}</Text>
                 <Text style={[st.countryItemDial, { color: colors.textMuted }]}>{item.dial}</Text>
                 {selectedCountry?.code === item.code && <Ionicons name="checkmark-circle" size={20} color={colors.accent} style={{ marginLeft: 8 }} />}
@@ -1227,7 +1228,7 @@ const st = StyleSheet.create({
   takenLoginBtn: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
 
   // Phone
-  countryFlag:  { fontSize: 22, marginRight: 10 },
+  countryFlagWrap: { marginRight: 10 },
   countryName:  { fontSize: 16, fontFamily: "Inter_400Regular", flex: 1, minWidth: 0, flexShrink: 1 },
   placeholderText: { fontSize: 16, fontFamily: "Inter_400Regular", flex: 1, minWidth: 0, flexShrink: 1 },
   phoneRow:     { width: "100%", minWidth: 0, flexDirection: "row", gap: 8 },
@@ -1296,7 +1297,7 @@ const st = StyleSheet.create({
   searchShell: { flexDirection: "row", alignItems: "center", margin: 16, borderRadius: 999, paddingHorizontal: 12, height: 44, gap: 8 },
   searchInput: { flex: 1, fontSize: 16, fontFamily: "Inter_400Regular", height: 44 },
   countryItem: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
-  countryItemFlag: { fontSize: 24 },
+
   countryItemName: { fontSize: 16, fontFamily: "Inter_400Regular", flex: 1, minWidth: 0, flexShrink: 1 },
   countryItemDial: { fontSize: 14, fontFamily: "Inter_400Regular", flexShrink: 0 },
   pickerItem:     { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14 },
