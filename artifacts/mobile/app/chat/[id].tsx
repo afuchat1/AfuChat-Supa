@@ -1141,8 +1141,10 @@ function AiInlineText({ text, color }: { text: string; color: string }) {
   return <>{parts}</>;
 }
 function AiRichContent({ content, colors: c, isUser }: { content: string; colors: any; isUser?: boolean }) {
+  // AI bubbles keep the chat's own text size, exactly like every other bubble.
+  const fs = React.useContext(ChatFontSizeCtx);
   const textColor = isUser ? "#fff" : c.text;
-  if (isUser) return <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18, color: "#fff" }}>{stripMd(content)}</Text>;
+  if (isUser) return <Text style={{ fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, color: "#fff" }}>{stripMd(content)}</Text>;
   const segs = parseAiRichText(content);
   const prevType = (i: number) => (i > 0 ? segs[i - 1].type : "");
   return (
@@ -1151,7 +1153,7 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         const prev = prevType(i);
         if (seg.type === "heading") {
           return (
-            <Text key={i} style={{ color: textColor, fontFamily: "Inter_700Bold", fontSize: seg.level === 1 ? 15 : 14, marginTop: i === 0 ? 0 : 10, marginBottom: 2 }}>
+            <Text key={i} style={{ color: textColor, fontFamily: "Inter_700Bold", fontSize: seg.level === 1 ? fs + 2 : fs + 1, marginTop: i === 0 ? 0 : 10, marginBottom: 2 }}>
               <AiInlineText text={seg.text} color={textColor} />
             </Text>
           );
@@ -1159,15 +1161,15 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         if (seg.type === "codeblock") {
           return (
             <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: c.inputBg || "#1e1e1e", borderRadius: 8, padding: 8, marginTop: 6, marginBottom: 2 }}>
-              <Text style={{ fontFamily: "monospace", fontSize: 12, color: Colors.brand }}>{seg.text}</Text>
+              <Text style={{ fontFamily: "monospace", fontSize: fs - 1, color: Colors.brand }}>{seg.text}</Text>
             </ScrollView>
           );
         }
         if (seg.type === "bullet") {
           return (
             <View key={i} style={{ flexDirection: "row", gap: 7, paddingLeft: (seg.indent || 0) * 12, marginTop: prev === "text" || prev === "heading" ? 6 : 3 }}>
-              <Text style={{ color: Colors.brand, fontSize: 11, lineHeight: 20, marginTop: 1 }}>●</Text>
-              <Text style={{ color: textColor, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 20, flex: 1 }}>
+              <Text style={{ color: Colors.brand, fontSize: fs - 2, lineHeight: fs + 5, marginTop: 1 }}>●</Text>
+              <Text style={{ color: textColor, fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, flex: 1 }}>
                 <AiInlineText text={seg.text} color={textColor} />
               </Text>
             </View>
@@ -1176,8 +1178,8 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         if (seg.type === "numbered") {
           return (
             <View key={i} style={{ flexDirection: "row", gap: 7, marginTop: prev === "text" || prev === "heading" ? 6 : 4 }}>
-              <Text style={{ color: Colors.brand, fontSize: 12, fontFamily: "Inter_600SemiBold", lineHeight: 20, minWidth: 18 }}>{seg.num}.</Text>
-              <Text style={{ color: textColor, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 20, flex: 1 }}>
+              <Text style={{ color: Colors.brand, fontSize: fs - 1, fontFamily: "Inter_600SemiBold", lineHeight: fs + 5, minWidth: 18 }}>{seg.num}.</Text>
+              <Text style={{ color: textColor, fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, flex: 1 }}>
                 <AiInlineText text={seg.text} color={textColor} />
               </Text>
             </View>
@@ -1186,7 +1188,7 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         if (seg.type === "divider") return <View key={i} style={{ height: 1, backgroundColor: c.border, marginVertical: 6 }} />;
         if (seg.text === "\n") return <View key={i} style={{ height: 6 }} />;
         return (
-          <Text key={i} style={{ color: textColor, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 20, marginTop: (prev === "bullet" || prev === "numbered") ? 4 : 0 }}>
+          <Text key={i} style={{ color: textColor, fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, marginTop: (prev === "bullet" || prev === "numbered") ? 4 : 0 }}>
             <AiInlineText text={seg.text} color={textColor} />
           </Text>
         );
@@ -2809,7 +2811,14 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const BRAND = colors.accent;
   const { preferredLang, textToSpeech: ttsEnabled, t } = useLanguage();
   const { prefs: chatPrefs, themeColors: chatThemeColors, bubbleRadius: chatBubbleRadius } = useChatPreferences();
-  const effectiveChatFontSize = chatAppearance?.fontSize ?? chatPrefs?.font_size ?? 14;
+  // Bubbles always use the app's chat text size. A missing or malformed stored
+  // size (or a leftover per-chat override from an older build) must never
+  // shrink the text: anything outside a sane pixel range falls back to 15px.
+  const _rawChatFontSize = Number(chatPrefs?.font_size);
+  const effectiveChatFontSize =
+    Number.isFinite(_rawChatFontSize) && _rawChatFontSize >= 12 && _rawChatFontSize <= 26
+      ? _rawChatFontSize
+      : 15;
   const { features: advancedFeatures } = useAdvancedFeatures();
   const advancedFeaturesRef = useRef(advancedFeatures);
   advancedFeaturesRef.current = advancedFeatures;
