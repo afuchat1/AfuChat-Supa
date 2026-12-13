@@ -3032,6 +3032,10 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const [editHistoryItems, setEditHistoryItems] = useState<{ id: string; previous_content: string; edited_at: string }[]>([]);
   const [editHistoryLoading, setEditHistoryLoading] = useState(false);
   const [showReactions, setShowReactions] = useState<Message | null>(null);
+  // Desktop/web: the message actions open as a menu anchored to the
+  // right-clicked pointer, exactly like the chat list menu (minus the arrow).
+  const [messageMenuAnchor, setMessageMenuAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [messageMenuHeight, setMessageMenuHeight] = useState(0);
   const [showMoreEmojis, setShowMoreEmojis] = useState(false);
   const [textSelectionMessageId, setTextSelectionMessageId] = useState<string | null>(null);
   const [messageSourceLanguage, setMessageSourceLanguage] = useState<string | null>(null);
@@ -3082,11 +3086,30 @@ function ChatScreen({ chatId }: { chatId: string }) {
 
   const closeMessageOptions = useCallback(() => {
     setShowReactions(null);
+    setMessageMenuAnchor(null);
     setAiResult(null);
     setAiResultType(null);
     setAiReplies([]);
     setShowMoreEmojis(false);
   }, []);
+
+  // Desktop/web right click: mirror the chat list menu's anchor math — open
+  // beside the pointer, flip to the left near the right edge, and stay on screen.
+  const messageMenuLayout = useMemo(() => {
+    if (Platform.OS !== "web" || !messageMenuAnchor) return null;
+    const screen = Dimensions.get("window");
+    const menuWidth = 300;
+    const menuHeight = messageMenuHeight || 380;
+    const opensLeft = messageMenuAnchor.x + 12 + menuWidth > screen.width - 8;
+    const left = opensLeft
+      ? Math.max(8, messageMenuAnchor.x - menuWidth - 12)
+      : messageMenuAnchor.x + 12;
+    const top = Math.min(
+      Math.max(8, messageMenuAnchor.y - 22),
+      Math.max(8, screen.height - menuHeight - 8),
+    );
+    return { left, top, width: menuWidth };
+  }, [messageMenuAnchor, messageMenuHeight]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionSuggestions, setMentionSuggestions] = useState<{ id: string; handle: string; display_name: string; avatar_url: string | null }[]>([]);
   const [showRedEnvelope, setShowRedEnvelope] = useState(false);
@@ -9277,9 +9300,10 @@ STRICT RULES:
     return current.sender_id === prev.sender_id ? 2 : 8;
   }, [listData, chatPrefs.message_grouping]);
 
-  const openMessageOptions = useCallback((message: Message) => {
+  const openMessageOptions = useCallback((message: Message, point?: { x: number; y: number }) => {
     if (chatPrefs.send_haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setTextSelectionMessageId(null);
+    setMessageMenuAnchor(point ?? null);
     setShowReactions(message);
   }, [chatPrefs.send_haptics]);
 
@@ -9295,7 +9319,7 @@ STRICT RULES:
       ? {
           onContextMenu: (event: any) => {
             event?.preventDefault?.();
-            openMessageOptions(item);
+            openMessageOptions(item, { x: event?.clientX ?? 0, y: event?.clientY ?? 0 });
           },
         }
       : null;
@@ -10955,8 +10979,16 @@ STRICT RULES:
         animationType="fade"
         onRequestClose={closeMessageOptions}
       >
-        <View style={st.messageOptionsOverlay}>
+        <View style={[st.messageOptionsOverlay, !!messageMenuLayout && st.messageOptionsOverlayAnchored]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={closeMessageOptions} />
+          <View
+            style={[{ width: "100%", alignItems: "center" }, messageMenuLayout]}
+            onLayout={
+              messageMenuLayout
+                ? (event: LayoutChangeEvent) => setMessageMenuHeight(event.nativeEvent.layout.height)
+                : undefined
+            }
+          >
           {!isLocalNotes && chatPrefs.reactions_enabled && (
             <View style={[st.reactionFloatingGroup, { backgroundColor: colors.inputBg }]}>
               <View style={st.reactEmojiRow}>
@@ -11268,6 +11300,7 @@ STRICT RULES:
           </>
         )}
             </ScrollView>
+          </View>
           </View>
         </View>
       </Modal>
@@ -12072,6 +12105,14 @@ const st = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 14,
     backgroundColor: "rgba(0,0,0,0.48)",
+  },
+  // Desktop/web right click: no dimmed backdrop, the menu floats next to the
+  // pointer exactly like the chat list menu (which has no arrow here).
+  messageOptionsOverlayAnchored: {
+    backgroundColor: "transparent",
+    paddingHorizontal: 0,
+    alignItems: "flex-start",
+    justifyContent: "flex-start",
   },
   messageOptionsCard: {
     width: "100%",
