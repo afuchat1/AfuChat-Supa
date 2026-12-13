@@ -1,10 +1,421 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { usePathname } from "expo-router";
+import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/hooks/useTheme";
+import { useLanguage } from "@/context/LanguageContext";
+import { safeRouter } from "@/lib/navUtils";
+import { Avatar } from "@/components/ui/Avatar";
+import { ChatsListPanel } from "@/app/(tabs)/index";
 
-/**
- * Desktop navigation is intentionally disabled until AfuChat ships its
- * dedicated desktop experience. Keep this compatibility wrapper mobile-only
- * so an old import cannot accidentally restore the retired desktop shell.
- */
-export default function DesktopShell({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+export const DESKTOP_SHELL_BREAKPOINT = 980;
+
+const NAV_ITEMS = [
+  { route: "/(tabs)/chats", label: "Chat", icon: "chatbubbles-outline" },
+  { route: "/(tabs)/discover", label: "Discover", icon: "compass-outline" },
+  { route: "/(tabs)/shorts", label: "Shorts", icon: "play-circle-outline" },
+  { route: "/(tabs)/communities", label: "Communities", icon: "people-outline" },
+  { route: "/ai", label: "AI Assistant", icon: "bulb-outline" },
+  { route: "/(tabs)/apps", label: "Apps", icon: "grid-outline" },
+  { route: "/(tabs)/me", label: "Me", icon: "person-circle-outline" },
+] as const;
+
+// Routes that own the whole viewport (calls, stories, players, cameras) or are
+// part of the signed-out flow. The shell never wraps these.
+const IMMERSIVE_PREFIXES = [
+  "/call/",
+  "/stories/",
+  "/video/",
+  "/moments/",
+  "/qr-scanner",
+  "/payment-return",
+];
+const PUBLIC_PREFIXES = [
+  "/login",
+  "/register",
+  "/reset-password",
+  "/welcome",
+  "/onboarding",
+  "/privacy",
+  "/terms",
+  "/about",
+  "/help",
+  "/support",
+  "/contact",
+  "/company",
+  "/article",
+];
+
+function normalizePath(pathname: string): string {
+  if (pathname === "/" || pathname === "/(tabs)" || pathname === "/(tabs)/index") {
+    return "/(tabs)/chats";
+  }
+  if (pathname === "/chats" || pathname.startsWith("/chat/")) return "/(tabs)/chats";
+  if (pathname === "/discover") return "/(tabs)/discover";
+  if (pathname === "/shorts") return "/(tabs)/shorts";
+  if (pathname === "/communities") return "/(tabs)/communities";
+  if (pathname === "/apps") return "/(tabs)/apps";
+  if (pathname === "/me") return "/(tabs)/me";
+  if (pathname === "/search") return "/(tabs)/search";
+  return pathname;
 }
+
+function routeTitle(pathname: string): string {
+  if (pathname.startsWith("/chat/")) return "Chat";
+  if (pathname.startsWith("/settings")) return "Settings";
+  if (pathname.startsWith("/search")) return "Search";
+  if (pathname.startsWith("/app/")) return "App";
+  const active = NAV_ITEMS.find((item) => normalizePath(pathname) === item.route);
+  return active?.label ?? "AfuChat";
+}
+
+function matchesPrefix(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
+}
+
+export default function DesktopShell({ children }: { children: React.ReactNode }) {
+  const { width } = useWindowDimensions();
+  const pathname = usePathname() || "/";
+  const { colors, isDark } = useTheme();
+  const { user, session, profile } = useAuth();
+  const { t } = useLanguage();
+  const [isNavExpanded, setIsNavExpanded] = useState(true);
+
+  const isDesktop = width >= DESKTOP_SHELL_BREAKPOINT;
+  const isSignedIn = !!session?.user || !!user;
+  const isChatDetail = pathname.startsWith("/chat/");
+  const shouldShow =
+    isDesktop &&
+    isSignedIn &&
+    !matchesPrefix(pathname, PUBLIC_PREFIXES) &&
+    !matchesPrefix(pathname, IMMERSIVE_PREFIXES);
+
+  const normalizedPath = normalizePath(pathname);
+  const title = routeTitle(pathname);
+  const activeRoute = useMemo(
+    () => NAV_ITEMS.find((item) => item.route === normalizedPath)?.route,
+    [normalizedPath],
+  );
+
+  if (!shouldShow) return <>{children}</>;
+
+  return (
+    <View style={[styles.shell, { backgroundColor: colors.background }]}>
+      <View
+        style={[
+          styles.sidebar,
+          isNavExpanded ? styles.sidebarExpanded : styles.sidebarCollapsed,
+          { backgroundColor: isDark ? colors.surface : colors.card },
+        ]}
+      >
+        <View style={[styles.brandRow, !isNavExpanded && styles.brandRowCollapsed]}>
+          <View style={styles.brandIdentity}>
+            <View style={[styles.brandMark, { backgroundColor: colors.accent }]}>
+              <Ionicons name="chatbubble-ellipses" size={19} color="#fff" />
+            </View>
+            {isNavExpanded && (
+              <Text style={[styles.brandName, { color: colors.text }]}>
+                Afu<Text style={{ color: colors.accent }}>Chat</Text>
+              </Text>
+            )}
+          </View>
+          <Pressable
+            onPress={() => setIsNavExpanded((expanded) => !expanded)}
+            accessibilityRole="button"
+            accessibilityLabel={isNavExpanded ? "Collapse navigation" : "Expand navigation"}
+            accessibilityState={{ expanded: isNavExpanded }}
+            style={({ pressed }) => [
+              styles.collapseButton,
+              { backgroundColor: colors.backgroundSecondary },
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            <Ionicons
+              name={isNavExpanded ? "chevron-back-outline" : "chevron-forward-outline"}
+              size={16}
+              color={colors.textSecondary}
+            />
+          </Pressable>
+        </View>
+
+        <ScrollView
+          style={styles.navScroll}
+          contentContainerStyle={styles.navContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {isNavExpanded && (
+            <Text style={[styles.navEyebrow, { color: colors.textMuted }]}>WORKSPACE</Text>
+          )}
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeRoute === item.route;
+            return (
+              <Pressable
+                key={item.route}
+                onPress={() => safeRouter.navigate(item.route as any)}
+                accessibilityRole="button"
+                accessibilityLabel={t(item.label)}
+                accessibilityState={{ selected: isActive }}
+                style={({ pressed }) => [
+                  styles.navItem,
+                  !isNavExpanded && styles.navItemCollapsed,
+                  isActive && { backgroundColor: colors.accent + "18" },
+                  pressed && { opacity: 0.72 },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.navIconWrap,
+                    isActive && { backgroundColor: colors.accent },
+                  ]}
+                >
+                  <Ionicons
+                    name={item.icon as any}
+                    size={18}
+                    color={isActive ? "#fff" : colors.textSecondary}
+                  />
+                </View>
+                {isNavExpanded && (
+                  <Text
+                    style={[
+                      styles.navLabel,
+                      { color: isActive ? colors.accent : colors.textSecondary },
+                      isActive && styles.navLabelActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {t(item.label)}
+                  </Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <View
+          style={[
+            styles.sidebarFooter,
+            !isNavExpanded && styles.sidebarFooterCollapsed,
+          ]}
+        >
+          <Pressable
+            onPress={() => safeRouter.navigate("/(tabs)/me" as any)}
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
+            style={({ pressed }) => [
+              styles.profileRow,
+              pressed && { opacity: 0.72 },
+            ]}
+          >
+            <Avatar
+              uri={profile?.avatar_url}
+              name={profile?.display_name || "Me"}
+              size={34}
+              userId={user?.id}
+            />
+            {isNavExpanded && (
+              <>
+                <View style={styles.profileCopy}>
+                  <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
+                    {profile?.display_name || "Your profile"}
+                  </Text>
+                  <Text style={[styles.profileStatus, { color: colors.textMuted }]} numberOfLines={1}>
+                    @{profile?.handle || "you"}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
+              </>
+            )}
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.workspace}>
+        <View style={styles.topBar}>
+          <View style={styles.topBarCopy}>
+            <Text style={[styles.topBarTitle, { color: colors.text }]} numberOfLines={1}>
+              {t(title)}
+            </Text>
+            <Text style={[styles.topBarSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
+              Connect, share, be you.
+            </Text>
+          </View>
+          <View style={styles.topBarActions}>
+            <Pressable
+              onPress={() => safeRouter.push("/search" as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Search"
+              style={({ pressed }) => [
+                styles.topBarButton,
+                { backgroundColor: colors.backgroundSecondary },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+            </Pressable>
+            <Pressable
+              onPress={() => safeRouter.push("/settings" as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              style={({ pressed }) => [
+                styles.topBarButton,
+                { backgroundColor: colors.backgroundSecondary },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Ionicons name="settings-outline" size={18} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.contentArea}>
+          {isChatDetail ? (
+            <View style={styles.masterDetail}>
+              <View style={[styles.chatRail, { backgroundColor: colors.background }]}>
+                <ChatsListPanel />
+              </View>
+              <View style={styles.detailPane}>{children}</View>
+            </View>
+          ) : (
+            <View style={styles.detailPane}>{children}</View>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  shell: { flex: 1, minHeight: 0, flexDirection: "row" },
+  sidebar: {
+    flexShrink: 0,
+    marginVertical: 12,
+    marginLeft: 12,
+    borderRadius: 18,
+    paddingTop: 10,
+    overflow: "hidden",
+    ...({ transition: "width 180ms ease, background-color 180ms ease" } as any),
+    ...({ boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any),
+  },
+  sidebarExpanded: { width: 208 },
+  sidebarCollapsed: { width: 66 },
+  brandRow: {
+    height: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 11,
+    gap: 6,
+  },
+  brandRowCollapsed: {
+    justifyContent: "center",
+    paddingHorizontal: 7,
+  },
+  brandIdentity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+    flex: 1,
+  },
+  brandMark: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandName: { fontSize: 16, lineHeight: 20, fontFamily: "Inter_700Bold", letterSpacing: -0.35 },
+  collapseButton: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer" as any,
+    flexShrink: 0,
+  },
+  navScroll: { flex: 1, minHeight: 0, marginTop: 14 },
+  navContent: { paddingHorizontal: 10, paddingBottom: 12 },
+  navEyebrow: {
+    fontSize: 9,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 1.1,
+    marginHorizontal: 10,
+    marginBottom: 8,
+  },
+  navItem: {
+    minHeight: 40,
+    borderRadius: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    marginBottom: 2,
+    gap: 10,
+    cursor: "pointer" as any,
+  },
+  navItemCollapsed: {
+    justifyContent: "center",
+    paddingHorizontal: 0,
+  },
+  navIconWrap: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navLabel: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 17, fontFamily: "Inter_500Medium" },
+  navLabelActive: { fontFamily: "Inter_700Bold" },
+  sidebarFooter: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 10 },
+  sidebarFooterCollapsed: { paddingHorizontal: 7, alignItems: "center" },
+  profileRow: {
+    borderRadius: 10,
+    padding: 5,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    cursor: "pointer" as any,
+  },
+  profileCopy: { flex: 1, minWidth: 0 },
+  profileName: { fontSize: 12, lineHeight: 16, fontFamily: "Inter_600SemiBold" },
+  profileStatus: { fontSize: 10, lineHeight: 13, marginTop: 1 },
+  workspace: { flex: 1, minWidth: 0, minHeight: 0 },
+  topBar: {
+    minHeight: 64,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 16,
+  },
+  topBarCopy: { flex: 1, minWidth: 0 },
+  topBarTitle: { fontSize: 19, lineHeight: 24, fontFamily: "Inter_700Bold", letterSpacing: -0.3 },
+  topBarSubtitle: { fontSize: 11, lineHeight: 15, marginTop: 3 },
+  topBarActions: { flexDirection: "row", gap: 8 },
+  topBarButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer" as any,
+  },
+  contentArea: { flex: 1, minHeight: 0 },
+  masterDetail: { flex: 1, flexDirection: "row", minWidth: 0 },
+  chatRail: {
+    width: 344,
+    flexShrink: 0,
+    overflow: "hidden",
+    ...({ boxShadow: "1px 0 0 rgba(0,0,0,0.05)" } as any),
+  },
+  detailPane: { flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden" },
+});

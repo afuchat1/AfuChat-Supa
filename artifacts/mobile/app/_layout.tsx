@@ -11,7 +11,7 @@ markStartupPhase("primary");
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { AppState, BackHandler, Image, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, BackHandler, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
@@ -26,7 +26,6 @@ import { handleIncomingUrl } from "@/lib/deepLinkHandler";
 import { verifyDeepLinks } from "@/lib/deepLinkVerifier";
 import { incomingLinkEventKey, RecentEventGate } from "@/lib/navigationDedupe";
 import { updateCurrentRoute } from "@/lib/navigationGuard";
-import { BASE44_PREVIEW_MODE } from "@/lib/env";
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -71,6 +70,7 @@ import NativeShareShortcutSync from "@/components/NativeShareShortcutSync";
 import { safeRouter } from "@/lib/navUtils";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { getNativeShareChatId } from "@/lib/nativeShareShortcuts";
+import DesktopShell from "@/components/web/DesktopShell";
 
 // NOTE: react-native-mmkv has been downgraded to v3 (stable JSI bridge) and
 // react-native-nitro-modules has been removed.  v4/Nitro caused an unrecoverable
@@ -265,7 +265,9 @@ function AppNavigationStack() {
       <Stack.Screen name="+not-found" />
     </Stack>
   );
-  return stack;
+  // Web gets the persistent desktop shell (sidebar + master/detail chats).
+  // Native platforms keep the full-screen stack.
+  return Platform.OS === "web" ? <DesktopShell>{stack}</DesktopShell> : stack;
 }
 
 // ─── Global bottom navigation ─────────────────────────────────────────────────
@@ -580,76 +582,8 @@ function DeepLinkGate({ navigationReady }: { navigationReady: boolean }) {
 }
 
 
-const GOOGLE_PLAY_LOGO = require("@/assets/images/Google_Play_logo.png");
-const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.afuchat.mobile";
-
-function DesktopAccessBlocked() {
-  const openGooglePlay = () => {
-    Linking.openURL(GOOGLE_PLAY_URL).catch(() => {});
-  };
-
-  return (
-    <View style={{ flex: 1, minHeight: "100vh" as any, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingVertical: 32, backgroundColor: "#E8E1D5" }}>
-      <View style={{ width: "100%", maxWidth: 560, alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ color: "#202226", fontSize: 36, lineHeight: 43, fontWeight: "800", textAlign: "center", letterSpacing: -0.8 }}>
-          AfuChat is made for mobile
-        </Text>
-        <Text style={{ marginTop: 16, color: "#35383D", fontSize: 19, lineHeight: 29, fontWeight: "600", textAlign: "center", maxWidth: 480 }}>
-          To use AfuChat, open it on your phone or tablet app. The desktop experience is not available yet.
-        </Text>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="Download AfuChat on Google Play"
-          onPress={openGooglePlay}
-          style={({ pressed }) => ({
-            marginTop: 28,
-            padding: 0,
-            backgroundColor: "transparent",
-            opacity: pressed ? 0.72 : 1,
-            transform: [{ scale: pressed ? 0.96 : 1 }],
-          })}
-        >
-          <Image source={GOOGLE_PLAY_LOGO} resizeMode="contain" style={{ width: 132, height: 132 }} />
-        </Pressable>
-        <Text style={{ marginTop: 24, color: "#35383D", fontSize: 17, lineHeight: 26, fontWeight: "600", textAlign: "center" }}>
-          Desktop support is planned for a future update.
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-function isDesktopOrTabletWebClient(): boolean {
-  if (Platform.OS !== "web" || typeof navigator === "undefined") return false;
-
-  const agent = navigator.userAgent || "";
-  const platform = (navigator as any).userAgentData?.platform || navigator.platform || "";
-  const touchPoints = (navigator as any).maxTouchPoints || 0;
-
-  // iPads (including iPadOS desktop-mode, which reports itself as a Mac),
-  // Android tablets, and other tablet browsers must never enter the web app.
-  const ipad = /iPad/i.test(agent) || (/Macintosh|MacIntel/i.test(platform) && touchPoints > 1);
-  const androidTablet = /Android/i.test(agent) && !/Mobile/i.test(agent);
-  const tabletAgent = /Tablet|PlayBook|Silk/i.test(agent) || ipad || androidTablet;
-
-  // Desktop-class operating systems are blocked even when their browser
-  // spoofs a narrow viewport or a mobile user-agent string.
-  const desktopPlatform = /Windows|Macintosh|MacIntel|Linux x86_64|X11|CrOS/i.test(platform);
-  const desktopAgent = /Windows NT|Macintosh|X11|CrOS/i.test(agent);
-
-  return tabletAgent || desktopPlatform || desktopAgent;
-}
-
 export default function RootLayout() {
-  const { width: viewportWidth } = useWindowDimensions();
   const rootNavigationState = useRootNavigationState();
-  // Preview-only bypass: the Base44 sandbox browser reports a desktop user
-  // agent, so the mobile gate would hide the whole app there. Never active
-  // outside the sandbox (EXPO_PUBLIC_BASE44_PREVIEW_MODE is unset in builds).
-  const desktopBlocked =
-    Platform.OS === "web" &&
-    !BASE44_PREVIEW_MODE &&
-    (viewportWidth >= 768 || isDesktopOrTabletWebClient());
   // Register the same bundled font family globally, but never make route
   // visibility depend on font loading. Until Inter is ready, every route uses
   // the platform sans-serif fallback; once ready, all routes switch together.
@@ -758,8 +692,6 @@ export default function RootLayout() {
     };
   }, [rootNavigationState?.key]);
 
-
-  if (desktopBlocked) return <DesktopAccessBlocked />;
 
   return (
     <ErrorBoundary FallbackComponent={BootstrapErrorFallback}>
