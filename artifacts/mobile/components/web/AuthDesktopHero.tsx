@@ -3,10 +3,14 @@ import { Platform, StyleSheet, Text, View, useWindowDimensions } from "react-nat
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "@/components/ui/SafeGradient";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import Image from "@/components/ui/OptimizedImage";
 import { useLanguage } from "@/context/LanguageContext";
 import Colors from "@/constants/colors";
 
 export const AUTH_DESKTOP_BREAKPOINT = 1024;
+
+// Transparent figurine art: the three mascots that greet visitors on wide screens.
+const HERO_ART = require("@/assets/illustrations/fig-hero-trio.webp");
 
 const HIGHLIGHTS = [
   { icon: "chatbubbles-outline", label: "Private, real-time conversations" },
@@ -52,6 +56,10 @@ export default function AuthDesktopHero() {
         </View>
       </View>
 
+      <View style={styles.artWrap} pointerEvents="none">
+        <Image source={HERO_ART} style={styles.art} resizeMode="contain" />
+      </View>
+
       <Text style={styles.footer}>{`© ${new Date().getFullYear()} AfuChat Technologies Limited`}</Text>
     </View>
   );
@@ -74,6 +82,18 @@ const styles = StyleSheet.create({
   glowBottom: { width: 380, height: 380, bottom: -140, left: -120, opacity: 0.06 },
   top: { flexDirection: "row", alignItems: "center" },
   body: { flex: 1, justifyContent: "center", paddingVertical: 40 },
+  // Figurine group sits between the highlights and the footer. It is the first
+  // element to give up height on short screens so the copy never collides.
+  artWrap: {
+    flexGrow: 0,
+    flexShrink: 1,
+    flexBasis: 226,
+    minHeight: 104,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  art: { width: "100%", height: "100%" },
   title: {
     fontSize: 46,
     lineHeight: 54,

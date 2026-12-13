@@ -15,10 +15,10 @@ import Image from "@/components/ui/OptimizedImage";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
 
-const IL_MESSAGING  = require("@/assets/illustrations/messaging.webp");
-const IL_COMMUNITY  = require("@/assets/illustrations/community.webp");
-const IL_AI         = require("@/assets/illustrations/ai.webp");
-const IL_WALLET     = require("@/assets/illustrations/wallet.webp");
+const IL_MESSAGING  = require("@/assets/illustrations/fig-chat.webp");
+const IL_COMMUNITY  = require("@/assets/illustrations/fig-community.webp");
+const IL_AI         = require("@/assets/illustrations/fig-ai.webp");
+const IL_WALLET     = require("@/assets/illustrations/fig-wallet.webp");
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
