@@ -445,6 +445,13 @@ function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
   const { width } = useWindowDimensions();
   const pathname = usePathname() || "/";
   const isCanvas = isDesktopChatsCanvas(pathname, width);
+  // expo-router's web tab view keeps every visited scene mounted as a plain
+  // View, so a transparent chats scene would let the route you just left show
+  // through. Hide the inactive scenes while the chats canvas is on screen;
+  // everywhere else they keep the opaque background that already covers them.
+  const otherSceneStyle = isCanvas
+    ? ({ display: "none" } as const)
+    : { backgroundColor: colors.background };
   return (
     <Tabs
       screenOptions={{
@@ -463,13 +470,13 @@ function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
     >
       <Tabs.Screen name="index"         options={{ href: null }} />
       <Tabs.Screen name="chats"         options={{ href: isLoggedIn ? undefined : null }} />
-      <Tabs.Screen name="discover"      options={{ href: isLoggedIn ? undefined : null, lazy: true }} />
-      <Tabs.Screen name="shorts"        options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: { backgroundColor: colors.background } }} />
-      <Tabs.Screen name="search"        options={{ href: null }} />
-      <Tabs.Screen name="contacts"      options={{ href: null }} />
-      <Tabs.Screen name="communities"   options={{ href: null }} />
-      <Tabs.Screen name="apps"          options={{ href: isLoggedIn ? undefined : null, lazy: true }} />
-      <Tabs.Screen name="me"            options={{ href: isLoggedIn ? undefined : null, lazy: true }} />
+      <Tabs.Screen name="discover"      options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="shorts"        options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="search"        options={{ href: null, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="contacts"      options={{ href: null, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="communities"   options={{ href: null, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="apps"          options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="me"            options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
     </Tabs>
   );
 }
