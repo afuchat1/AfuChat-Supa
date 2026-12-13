@@ -257,7 +257,7 @@ export default function SignUpScreen() {
   const { isDark, colors } = useTheme();
   const { accent } = useAppAccent();
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
   const panelWidth = SW || 2048;
@@ -270,7 +270,9 @@ export default function SignUpScreen() {
   // which overwrote the intentional router.replace("/onboarding") and sent
   // the new user back to the start of onboarding with a fresh (empty) state.
   useEffect(() => {
-    if (!user) return;
+    // A cached offline identity is not a signed-in account; only a live
+    // session may skip registration and head into the app.
+    if (!user || !isAuthenticated) return;
     void getPostAuthDestination(user.id)
       .then((destination) => router.replace(destination as any))
       .catch(() => router.replace("/(tabs)/chats"));

@@ -37,6 +37,7 @@ import * as Location from "expo-location";
 import { supabase } from "@/lib/supabase";
 import { uploadAvatar as uploadAvatarMedia } from "@/lib/mediaUpload";
 import { useAuth } from "@/context/AuthContext";
+import { setOnboardingCompleted } from "@/lib/onboardingState";
 import { useTheme } from "@/hooks/useTheme";
 import { showAlert } from "@/lib/alert";
 import { getGoogleProfileDetails } from "@/lib/googleOAuth";
@@ -112,6 +113,8 @@ export default function OnboardingScreen() {
   const [hydratedUserId, setHydratedUserId] = useState<string | null>(null);
   const draftRef = useRef<Record<string, any> | null>(null);
   const draftCompletedRef = useRef(false);
+  // Accounts already handed back to the app from this screen in this session.
+  const selfHealAttemptedRef = useRef<Set<string>>(new Set());
   const handleInputRef = useRef<any>(null);
   const scrollRef = useRef<any>(null);
   const displayNameInputRef = useRef<any>(null);
@@ -200,6 +203,21 @@ export default function OnboardingScreen() {
     return () => { active = false; };
   }, [userId, activeDraftKey]);
 
+  // A finished account must never be held in setup. If the profile already
+  // says setup is done (completed on another device, or the app closed before
+  // the last navigation), remember it locally and hand the user back to the
+  // app. One attempt per account per session so a stale cache can never bounce
+  // the user between setup and chats.
+  const profileOnboardingDone =
+    currentProfile?.onboarding_completed === true;
+  useEffect(() => {
+    if (!userId || !profileOnboardingDone || draftCompletedRef.current) return;
+    setOnboardingCompleted(userId, true);
+    if (selfHealAttemptedRef.current.has(userId)) return;
+    selfHealAttemptedRef.current.add(userId);
+    router.replace("/(tabs)/chats");
+  }, [userId, profileOnboardingDone]);
+
   const draftSnapshot = {
     version: 1, step, displayName, handle, selectedCountry, phoneNumber,
     dobDay, dobMonth, dobYear, gender,
@@ -227,6 +245,23 @@ export default function OnboardingScreen() {
       }
     });
     return () => subscription.remove();
+  }, [activeDraftKey, hydratedUserId, userId]);
+
+  // Flush the latest snapshot before the page closes or reloads on web, so a
+  // refresh mid-setup never loses what the user already entered.
+  useEffect(() => {
+    if (Platform.OS !== "web" || !activeDraftKey || hydratedUserId !== userId) return;
+    if (typeof window === "undefined") return;
+    const flush = () => {
+      if (draftCompletedRef.current || !draftRef.current) return;
+      AsyncStorage.setItem(activeDraftKey, JSON.stringify(draftRef.current)).catch(() => {});
+    };
+    window.addEventListener("beforeunload", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("pagehide", flush);
+    };
   }, [activeDraftKey, hydratedUserId, userId]);
 
   // ── Navigation helpers ────────────────────────────────────────────────────────
@@ -596,6 +631,9 @@ export default function OnboardingScreen() {
     }
 
     draftCompletedRef.current = true;
+    // Persist completion on this device before navigating, so a refresh or a
+    // cold start never asks a finished account to set up again.
+    setOnboardingCompleted(userId, true);
     if (activeDraftKey) await AsyncStorage.removeItem(activeDraftKey).catch(() => {});
     try { const { rewardXp } = await import("../../lib/rewardXp"); await rewardXp("profile_completed"); } catch (_) {}
     await refreshProfile().catch(() => {});

@@ -20,6 +20,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { TabSwipeProvider } from "@/context/TabSwipeContext";
 import { getLocalConversations } from "@/lib/storage/localConversations";
+import {
+  getOnboardingGateAction,
+  getOnboardingGateStatus,
+} from "@/lib/onboardingState";
 import { supabase } from "@/lib/supabase";
 import { getTotalUnread, subscribeUnread } from "@/lib/chatUnreadEvents";
 import { Avatar } from "@/components/ui/Avatar";
@@ -466,10 +470,22 @@ function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
 }
 
 export default function TabLayout() {
-  const { session, profile, loading, user } = useAuth();
+  const { session, profile, loading, user, isAuthenticated, authSettled } = useAuth();
   const { colors } = useTheme();
   const isLoggedIn     = !!session || !!user;
   const prevSessionRef = useRef<Session | null>(null);
+
+  // Profile setup gate. A definite "unfinished" (server profile or the durable
+  // device record) keeps every tab closed; an unknown account is treated as
+  // unfinished rather than guessed into the chats. Without a live session the
+  // account is sent to sign-in, since setup cannot be saved unauthenticated.
+  const onboardingStatus = getOnboardingGateStatus(
+    user?.id ?? session?.user?.id,
+    profile?.onboarding_completed,
+    loading,
+  );
+  const gateAction = getOnboardingGateAction(onboardingStatus, isAuthenticated);
+  const gateBlocked = gateAction === "onboarding" || gateAction === "login";
 
   useEffect(() => {
     if (loading) return;
@@ -481,17 +497,17 @@ export default function TabLayout() {
   }, [session, user, loading]);
 
   useEffect(() => {
-    if (loading) return;
-    if (!session || !user) return;
-    if (!profile) return;
-    if (profile.onboarding_completed === false) {
+    if (loading || !authSettled) return;
+    if (gateAction === "onboarding") {
       safeRouter.replace("/onboarding");
+    } else if (gateAction === "login") {
+      safeRouter.replace("/(auth)/login");
     }
-  }, [session, user, profile, loading]);
+  }, [gateAction, loading, authSettled]);
 
   const isRedirecting =
     (!loading && prevSessionRef.current !== null && !isLoggedIn) ||
-    (!loading && isLoggedIn && profile?.onboarding_completed === false);
+    (!loading && isLoggedIn && gateBlocked);
 
   if (loading || isRedirecting) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;

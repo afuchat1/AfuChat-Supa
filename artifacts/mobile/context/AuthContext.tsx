@@ -31,6 +31,7 @@ import { invalidateConversationsPreload } from "@/lib/conversationsPreload";
 import { saveLocalProfile, getLocalProfile } from "@/lib/storage/localProfile";
 import { saveLocalSettings, deleteLocalSettings } from "@/lib/storage/localSettings";
 import { clearProfileCache } from "@/lib/profileCache";
+import { clearOnboardingCompleted, setOnboardingCompleted } from "@/lib/onboardingState";
 import { startOfflineSync, stopOfflineSync } from "@/lib/offlineSync";
 import { ensureAfuAiChat } from "@/lib/afuAiBot";
 import { safeRouter } from "@/lib/navUtils";
@@ -100,6 +101,12 @@ type AuthContextType = {
   isPremium: boolean;
   isVerifiedCreator: boolean;
   loading: boolean;
+  /**
+   * True once the initial session check has produced an answer (a session or
+   * none). Route gates use it so they never treat a still-restoring session as
+   * "signed out" and bounce a valid user to sign-in.
+   */
+  authSettled: boolean;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   patchProfile: (patch: Partial<Profile>) => void;
@@ -115,6 +122,7 @@ const AuthContext = createContext<AuthContextType>({
   isPremium: false,
   isVerifiedCreator: false,
   loading: true,
+  authSettled: false,
   signOut: async () => {},
   refreshProfile: async () => {},
   patchProfile: () => {},
@@ -129,6 +137,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Don't block on loading if we already know who the user is (MMKV sync read).
   // This lets index.tsx route to tabs immediately for previously-logged-in users.
   const [loading, setLoading] = useState(!_syncProfile && !_syncUserId);
+  // Separate from `loading`: the cached-identity fast path releases the UI
+  // before Supabase answers, so gates that need to know "is there a real
+  // session?" must wait for this instead.
+  const [authSettled, setAuthSettled] = useState(false);
   // ── CRITICAL: initialize `user` synchronously from MMKV on first render. ──
   // `loading` is already false on the first render when _syncUserId exists,
   // so any screen with `if (!user && !loading)` would fire a login redirect
@@ -218,6 +230,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // dependent screens, so chats/feed can never outrun profile storage.
         await saveLocalProfile(profileData as any);
         await cacheProfile(profileData);
+        // Mirror the authoritative answer so the profile-setup gate can decide
+        // on the next cold start without waiting for the network.
+        if (typeof (profileData as any).onboarding_completed === "boolean") {
+          setOnboardingCompleted(userId, (profileData as any).onboarding_completed);
+        }
         setProfile(profileData as Profile);
         updateAccountProfile(userId, {
           displayName: (profileData as any).display_name,
@@ -267,6 +284,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const merged = { ...prev, ...patch };
       cacheProfile(merged);
       saveLocalProfile(merged as any).catch(() => {});
+      if (typeof patch.onboarding_completed === "boolean") {
+        setOnboardingCompleted(merged.id, patch.onboarding_completed);
+      }
       return merged;
     });
   }
@@ -581,6 +601,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearProfileCache();
       invalidateConversationsPreload();
       stopOfflineSync();
+      // Drop this account's profile-setup record so the next sign-in resolves
+      // it from the server instead of inheriting a stale local answer.
+      clearOnboardingCompleted(signedOutUserId);
 
       // ── Nuclear wipe: clear local stores without blocking navigation ─────
       // SQLite/AsyncStorage cleanup can be slow on a large account and must
@@ -675,6 +698,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const safetyTimer = setTimeout(() => {
       if (!isCurrentBootstrap()) return;
       safetyFired = true;
+      setAuthSettled(true);
       setLoading(false);
     }, 3500);
 
@@ -682,6 +706,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .then(async ({ data: { session } }) => {
         if (!isCurrentBootstrap()) return;
         sessionResolved = true;
+        setAuthSettled(true);
         if (session?.user) {
           setSession(session);
           setUser(session.user);
@@ -838,6 +863,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {
         if (!isCurrentBootstrap()) return;
         clearTimeout(safetyTimer);
+        setAuthSettled(true);
         if (!safetyFired) setLoading(false);
       });
 
@@ -1124,11 +1150,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isPremium,
       isVerifiedCreator,
       loading,
+      authSettled,
       signOut,
       refreshProfile,
       patchProfile,
     }),
-    [session, user, isAuthenticated, profile, subscription, isPremium, isVerifiedCreator, loading, signOut]
+    [session, user, isAuthenticated, profile, subscription, isPremium, isVerifiedCreator, loading, authSettled, signOut]
   );
 
   return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;

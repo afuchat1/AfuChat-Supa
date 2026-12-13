@@ -266,7 +266,7 @@ function OnboardingPage({
 
 // ─── Main component ────────────────────────────────────────────────────────────
 export default function WelcomeScreen() {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
@@ -296,8 +296,11 @@ export default function WelcomeScreen() {
   ).current;
 
   useEffect(() => {
-    if (user) router.replace("/(tabs)/discover");
-  }, [user]);
+    // A cached offline identity is not a signed-in account. Skipping the
+    // welcome flow is only allowed with a live session.
+    if (!user || !isAuthenticated) return;
+    router.replace("/(tabs)/discover");
+  }, [user, isAuthenticated]);
 
   function goTo(nextIdx: number) {
     const current = activeIndexRef.current;

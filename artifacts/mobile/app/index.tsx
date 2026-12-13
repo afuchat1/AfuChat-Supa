@@ -3,7 +3,8 @@ import { useLocalSearchParams } from "expo-router";
 import { Linking } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/context/AuthContext";
-import { getCachedUserId } from "@/lib/offlineStore";
+import { getCachedProfileSync, getCachedUserId } from "@/lib/offlineStore";
+import { resolveOnboardingCompleted } from "@/lib/onboardingState";
 import { storage, KEYS } from "@/lib/storage/mmkv";
 import { safeRouter } from "@/lib/navUtils";
 import { handleIncomingUrl, isAfuChatDeepLink } from "@/lib/deepLinkHandler";
@@ -11,7 +12,7 @@ import { LANGUAGE_PREFERENCE_KEY } from "@/context/LanguageContext";
 import { getGoogleAuthDestination } from "@/lib/googleOAuth";
 
 export default function IndexScreen() {
-  const { session, profile, loading, user } = useAuth();
+  const { session, profile, loading, user, isAuthenticated, authSettled } = useAuth();
   const redirected = useRef(false);
   const knownIdentityRef = useRef(false);
   knownIdentityRef.current = Boolean(getCachedUserId() || user?.id || session?.user?.id);
@@ -29,16 +30,31 @@ export default function IndexScreen() {
   const googleOAuthError = error_description || error;
   const hasKnownIdentity = Boolean(getCachedUserId() || user?.id || session?.user?.id);
 
+  // Durable device answer, used whenever the server profile has not arrived.
+  const cachedProfile = getCachedProfileSync() as
+    | { id?: string; onboarding_completed?: boolean }
+    | null;
+  const activeUserId = session?.user?.id ?? user?.id ?? getCachedUserId() ?? null;
+  const onboardingCompleted = resolveOnboardingCompleted(
+    activeUserId,
+    profile?.onboarding_completed ?? cachedProfile?.onboarding_completed,
+  );
+
   // Cached returning users go straight to the chat shell instead of waiting
   // for language and initial-URL checks. The root deep-link gate still handles
   // any incoming AfuChat action after navigation is ready.
   useEffect(() => {
     if (!hasKnownIdentity || handle || isGoogleOAuthReturn || redirected.current) return;
+    // A finished account can go straight home; anything else must wait for the
+    // session answer so setup/sign-in is decided with the real auth state.
+    if (!authSettled && onboardingCompleted !== true) return;
     redirected.current = true;
     safeRouter.replace(
-      profile?.onboarding_completed === false ? "/onboarding" : "/(tabs)/chats",
+      onboardingCompleted === false
+        ? isAuthenticated ? "/onboarding" : "/(auth)/login"
+        : "/(tabs)/chats",
     );
-  }, [hasKnownIdentity, handle, isGoogleOAuthReturn, profile?.onboarding_completed]);
+  }, [hasKnownIdentity, handle, isGoogleOAuthReturn, onboardingCompleted, authSettled, isAuthenticated]);
 
   // Browser OAuth returns to the app root. Keep the callback marker out of the
   // ordinary cached-user redirect so new Google users reach profile setup.
@@ -127,10 +143,31 @@ export default function IndexScreen() {
     };
   }, []);
 
-  function doRedirect(hasSession: boolean, profileReady: boolean, profileOnboarded: boolean) {
+  function doRedirect(
+    hasSession: boolean,
+    profileReady: boolean,
+    profileOnboarded: boolean | undefined,
+  ) {
     if (redirected.current) return;
-
     const cachedId  = getCachedUserId();
+    // Profile setup gate: the live profile wins, the durable device record
+    // answers when the profile has not loaded yet. Only a definite "finished"
+    // reaches the app shell.
+    const onboardingDone = resolveOnboardingCompleted(
+      session?.user?.id ?? user?.id ?? cachedId ?? null,
+      profileReady ? profileOnboarded : cachedProfile?.onboarding_completed,
+    );
+    // Never decide setup vs sign-in before Supabase has answered: the
+    // cached-identity fast path can release the UI while a real session is
+    // still restoring. A finished account may route home immediately.
+    if (!authSettled && onboardingDone !== true) return;
+
+    // Unfinished setup needs a live session to save; without one, sign in
+    // instead of showing a form that cannot submit.
+    const destination =
+      onboardingDone === false
+        ? isAuthenticated ? "/onboarding" : "/(auth)/login"
+        : "/(tabs)/chats";
     // Three signals for "user is logged in" — any one is sufficient:
     //  1. hasSession   — Supabase returned a live session this boot
     //  2. cachedId     — MMKV (or its AsyncStorage backup) has a user ID
@@ -141,8 +178,8 @@ export default function IndexScreen() {
     // Not logged in — show welcome onboarding first, then login
     if (!isLoggedIn) {
       redirected.current = true;
-      const onboardingDone = (() => { try { return storage.getBoolean(KEYS.ONBOARDING_DONE); } catch { return false; } })();
-      safeRouter.replace(onboardingDone ? "/(auth)/login" : "/welcome");
+      const welcomeSeen = (() => { try { return storage.getBoolean(KEYS.ONBOARDING_DONE); } catch { return false; } })();
+      safeRouter.replace(welcomeSeen ? "/(auth)/login" : "/welcome");
       return;
     }
 
@@ -150,11 +187,7 @@ export default function IndexScreen() {
     // Use cachedId OR user?.id so SecureStore-restored sessions also skip the wait.
     if (cachedId || user?.id) {
       redirected.current = true;
-      if (hasSession && profileReady && profile?.onboarding_completed !== true) {
-        safeRouter.replace("/onboarding");
-      } else {
-        safeRouter.replace("/(tabs)/chats");
-      }
+      safeRouter.replace(destination);
       return;
     }
 
@@ -162,11 +195,7 @@ export default function IndexScreen() {
     if (hasSession && !profileReady) return;
 
     redirected.current = true;
-    if (hasSession && profileReady && !profileOnboarded) {
-      safeRouter.replace("/onboarding");
-    } else {
-      safeRouter.replace("/(tabs)/chats");
-    }
+    safeRouter.replace(destination);
   }
 
   // Handle ?handle= query param for web profile deep links
@@ -195,9 +224,9 @@ export default function IndexScreen() {
     doRedirect(
       !!session,
       !!profile,
-      profile?.onboarding_completed === true,
+      profile?.onboarding_completed,
     );
-  }, [session, profile, loading, handle, isGoogleOAuthReturn, user?.id, initialUrlChecked, initialDeepLinkPending, languageChecked, languageSelected]);
+  }, [session, profile, loading, handle, isGoogleOAuthReturn, user?.id, initialUrlChecked, initialDeepLinkPending, languageChecked, languageSelected, authSettled, isAuthenticated]);
 
   // Safety net: if auth takes too long, route based on cached/in-memory state.
   //
@@ -212,7 +241,7 @@ export default function IndexScreen() {
       // If auth already resolved, the main effect owns navigation. The old
       // timer could still redirect just after a slow Android auth restore and
       // replace a valid destination with Welcome/Chats.
-      if (redirected.current || !loading || isGoogleOAuthReturn || initialDeepLinkPending) return;
+      if (redirected.current || !loading || !authSettled || isGoogleOAuthReturn || initialDeepLinkPending) return;
       if (!languageSelected) {
         redirected.current = true;
         safeRouter.replace("/welcome");
@@ -221,7 +250,14 @@ export default function IndexScreen() {
         safeRouter.replace(`/${handle}` as any);
       } else if (getCachedUserId() || user?.id) {
         redirected.current = true;
-        safeRouter.replace("/(tabs)/chats");
+        safeRouter.replace(
+          resolveOnboardingCompleted(
+            user?.id ?? getCachedUserId() ?? null,
+            profile?.onboarding_completed ?? cachedProfile?.onboarding_completed,
+          ) === false
+            ? "/onboarding"
+            : "/(tabs)/chats",
+        );
       } else {
         redirected.current = true;
         const onboardingDone = (() => { try { return storage.getBoolean(KEYS.ONBOARDING_DONE); } catch { return false; } })();

@@ -57,6 +57,7 @@ import { ChatPreferencesProvider } from "@/context/ChatPreferencesContext";
 import { DataModeProvider } from "@/context/DataModeContext";
 import { StoryAvailabilityProvider } from "@/context/StoryAvailabilityContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { OnboardingRouteGuard } from "@/components/guards/OnboardingRouteGuard";
 import { ToastContainer } from "@/components/ui/ToastContainer";
 import AlertModal from "@/components/ui/AlertModal";
 import { GlobalInboxListener } from "@/components/GlobalInboxListener";
@@ -729,6 +730,7 @@ export default function RootLayout() {
                                 <MiniAppRuntimeProvider>
                                   <GlobalMusicPlayerProvider>
                                     <DeepLinkGate navigationReady={!!rootNavigationState?.key} />
+                                    <OnboardingRouteGuard />
                                     <IncomingShareGate navigationReady={!!rootNavigationState?.key} />
                                     <NativeShareShortcutSync />
                                     <AppNavigationStack />

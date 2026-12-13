@@ -338,14 +338,17 @@ export default function SignInScreen() {
   const { isDark, colors } = useTheme();
   const { accent } = useAppAccent();
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
   const panelWidth = SW || 2048;
   const desktopWeb = Platform.OS === "web" && SW >= 1024;
   const webTopInset = desktopWeb ? Math.max(insets.top, 67) : insets.top;
   useEffect(() => {
-    if (!user) return;
+    // Only a live session may skip sign-in. A cached offline identity is not
+    // authentication — bouncing it into the app would bypass the profile-setup
+    // gate, which cannot be satisfied without a real session.
+    if (!user || !isAuthenticated) return;
     let cancelled = false;
     void AsyncStorage.getItem(PENDING_INVITE_KEY).then(async (pendingCode) => {
       if (cancelled) return;
@@ -359,7 +362,7 @@ export default function SignInScreen() {
       if (!cancelled) router.replace("/(tabs)/chats");
     });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, isAuthenticated]);
 
   const [step, setStep] = useState<"landing" | "email">("landing");
   const [identifier, setIdentifier] = useState("");
