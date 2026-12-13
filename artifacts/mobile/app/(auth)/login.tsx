@@ -719,7 +719,7 @@ export default function SignInScreen() {
 
           {/* Logo + wordmark */}
           <View style={{ alignItems: "center", marginBottom: showBioBtn ? 32 : 48 }}>
-            <AfuBrandLockup size={20} />
+            <AfuBrandLockup size={desktopWeb ? 28 : 20} />
           </View>
 
           {/* Biometric quick-sign-in */}

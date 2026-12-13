@@ -531,7 +531,7 @@ export default function SignUpScreen() {
 
           {/* Logo + tagline */}
           <View style={{ alignItems: "center", marginBottom: 48 }}>
-            <AfuBrandLockup size={20} style={{ marginBottom: 14 }} />
+            <AfuBrandLockup size={desktopWeb ? 28 : 20} style={{ marginBottom: 14 }} />
             <View style={sc.freeBadge}>
               <Text style={[sc.freeBadgeText, { color: colors.text }]}>{t("Free forever")}</Text>
             </View>

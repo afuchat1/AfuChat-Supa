@@ -36,7 +36,7 @@ export default function AuthDesktopHero() {
       <View style={[styles.glow, styles.glowBottom]} />
 
       <View style={styles.top}>
-        <AfuBrandLockup size={27} wordmarkColor="#FFFFFF" />
+        <AfuBrandLockup size={34} wordmarkColor="#FFFFFF" />
       </View>
 
       <View style={styles.body}>
@@ -73,43 +73,45 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     overflow: "hidden",
     paddingHorizontal: 56,
-    paddingTop: 44,
-    paddingBottom: 36,
+    paddingTop: 34,
+    paddingBottom: 28,
     justifyContent: "space-between",
   },
   glow: { position: "absolute", borderRadius: 999, backgroundColor: "#FFFFFF" },
   glowTop: { width: 460, height: 460, top: -160, right: -150, opacity: 0.08 },
   glowBottom: { width: 380, height: 380, bottom: -140, left: -120, opacity: 0.06 },
   top: { flexDirection: "row", alignItems: "center" },
-  body: { flex: 1, justifyContent: "center", paddingVertical: 24 },
+  body: { flex: 1, justifyContent: "center", paddingVertical: 18 },
   // Figurine group sits between the highlights and the footer. It is the first
   // element to give up height on short screens so the copy never collides.
   artWrap: {
     flexGrow: 0,
     flexShrink: 1,
-    flexBasis: 336,
-    minHeight: 120,
+    flexBasis: 300,
+    minHeight: 96,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 14,
+    marginBottom: 12,
   },
   art: { width: "100%", height: "100%" },
   title: {
-    fontSize: 46,
-    lineHeight: 54,
+    flexShrink: 0,
+    fontSize: 44,
+    lineHeight: 52,
     fontFamily: "Inter_700Bold",
     letterSpacing: -1.4,
     color: "#FFFFFF",
   },
   subtitle: {
+    flexShrink: 0,
     fontSize: 16,
     lineHeight: 26,
     fontFamily: "Inter_400Regular",
     color: "rgba(255,255,255,0.78)",
-    marginTop: 18,
+    marginTop: 16,
     maxWidth: 400,
   },
-  highlights: { marginTop: 36, gap: 16 },
+  highlights: { flexShrink: 0, marginTop: 28, gap: 14 },
   highlightRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   highlightIcon: {
     width: 30,
