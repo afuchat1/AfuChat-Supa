@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { KeyboardAvoidingViewCompat as KeyboardAvoidingView } from "@/components/KeyboardAvoidingViewCompat";
 import { StatusBar } from "expo-status-bar";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import { TextInput } from "@/components/ui/AfuTextInput";
 import type { TextInputInstance } from "react-native";
 
@@ -710,6 +711,7 @@ const sc = StyleSheet.create({
   pane: { flex: 1, minWidth: 0, position: "relative", overflow: "hidden" },
   panel: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
   desktopLandingCard: {
+    ...DESKTOP_CARD_SHADOW,
     flexGrow: 0,
     flexShrink: 0,
     flexBasis: "auto",
@@ -722,6 +724,7 @@ const sc = StyleSheet.create({
   },
   desktopFormScroll: { justifyContent: "center", paddingHorizontal: 24 },
   desktopFormCard: {
+    ...DESKTOP_CARD_SHADOW,
     flexGrow: 0,
     width: "100%",
     maxWidth: 460,

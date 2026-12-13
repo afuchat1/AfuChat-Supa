@@ -18,6 +18,7 @@ import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import AfuTextInput from "@/components/ui/AfuTextInput";
 import AuthContent from "@/components/ui/AuthContent";
 import AuthDesktopHero from "@/components/web/AuthDesktopHero";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import AuthLanguagePicker from "@/components/web/AuthLanguagePicker";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/hooks/useTheme";
@@ -257,6 +258,7 @@ const s = StyleSheet.create({
   root: { flexGrow: 1, padding: 28, paddingTop: 56 },
   rootDesktop: { justifyContent: "center", paddingTop: 48, paddingBottom: 48 },
   authCardDesktop: {
+    ...DESKTOP_CARD_SHADOW,
     flexGrow: 0,
     width: "100%",
     maxWidth: 460,

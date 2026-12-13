@@ -29,6 +29,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { storage, KEYS } from "@/lib/storage/mmkv";
 import * as Haptics from "@/lib/haptics";
 import Colors from "@/constants/colors";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import LanguageSelectionStep from "@/components/onboarding/LanguageSelectionStep";
 import OnboardingBackdrop from "@/components/onboarding/OnboardingBackdrop";
 
@@ -483,14 +484,7 @@ const s = StyleSheet.create({
     paddingTop: 44,
     borderRadius: 30,
     borderWidth: StyleSheet.hairlineWidth,
-    ...Platform.select({
-      web: {
-        shadowColor: "#17144A",
-        shadowOffset: { width: 0, height: 18 },
-        shadowOpacity: 0.12,
-        shadowRadius: 30,
-      } as any,
-    }),
+    ...DESKTOP_CARD_SHADOW,
   },
   cardTopBorder: {
     position: "absolute",
