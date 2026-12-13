@@ -7,6 +7,9 @@ const BRAND        = "#3934A3";   // primary brand — all interactive elements
 const BRAND_DARK   = "#2B2780";   // pressed / darker variant of brand
 const BRAND_BLUE   = "#3934A3";   // compatibility alias for the app brand colour
 const GOLD         = "#D4A853";   // prestige / premium / ACoin
+// Same brand hue, lifted for dark surfaces: #3934A3 on a near-black page is
+// almost invisible, this reads as the brand while keeping white text legible.
+const BRAND_ON_DARK = "#6C66D6";
 
 // ─── Semantic status palette (theme-independent) ──────────────────────────────
 // These never change between light/dark — they carry universal meaning.
@@ -111,10 +114,10 @@ const dark = {
   separator:         "transparent",
 
   // ── Interactive ─────────────────────────────────────────────────────────────
-  accent:            BRAND,
-  tint:              BRAND,
+  accent:            BRAND_ON_DARK,
+  tint:              BRAND_ON_DARK,
   tabIconDefault:    "#B8BDC5",
-  tabIconSelected:   BRAND,
+  tabIconSelected:   BRAND_ON_DARK,
 
   // ── Icons ───────────────────────────────────────────────────────────────────
   icon:              "#D8DCE1",
@@ -137,7 +140,7 @@ const dark = {
   header:            "#202226",
   navigationSurface: "#18191C",
   navigationBorder:  "transparent",
-  navigationActive:  "#FFF8F0",
+  navigationActive:  BRAND_ON_DARK,
   navigationInactive: "#B8BDC5",
 
   // ── Badges ──────────────────────────────────────────────────────────────────
@@ -145,8 +148,8 @@ const dark = {
   badgeText:         "#FFFFFF",
 
   // ── Presence ────────────────────────────────────────────────────────────────
-  online:            BRAND,
-  unread:            BRAND,
+  online:            BRAND_ON_DARK,
+  unread:            BRAND_ON_DARK,
   avatar:            "#34373D",
 
   // ── Semantic status (reflected from STATUS for component convenience) ────────
@@ -172,6 +175,7 @@ export default {
   // ── Raw brand palette ───────────────────────────────────────────────────────
   brand:      BRAND,
   brandDark:  BRAND_DARK,
+  brandOnDark: BRAND_ON_DARK,
   blue:       BRAND_BLUE,
   gold:       GOLD,
   attachmentActions,

@@ -9,96 +9,19 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import Svg, {
-  Circle,
-  ClipPath,
-  Defs,
-  Ellipse,
-  G,
-  LinearGradient as SvgLinearGradient,
-  Path,
-  RadialGradient,
-  Stop,
-} from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
-import { LANG_LABELS, BUNDLED_UI_LANGUAGES } from "@/lib/i18n";
+import { LANGUAGE_FLAGS, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
+import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import OnboardingBackdrop, { ONBOARDING_THEME } from "@/components/onboarding/OnboardingBackdrop";
 import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
+import BrandGlobe from "@/components/onboarding/BrandGlobe";
 import { detectGeo } from "@/lib/geoDetect";
 import { suggestLanguageForCountry } from "@/lib/languageSuggestion";
-
-const FLAGS: Record<string, string> = {
-  en: "🇬🇧", zh: "🇨🇳", es: "🇪🇸", fr: "🇫🇷", ar: "🇸🇦", sw: "🇰🇪",
-  am: "🇪🇹", rw: "🇷🇼", lg: "🇺🇬",
-};
-
-const LANGUAGES = BUNDLED_UI_LANGUAGES
-  .filter((code) => Boolean(FLAGS[code]))
-  .map((code) => ({
-    code,
-    name: LANG_LABELS[code],
-    flag: FLAGS[code],
-  }));
-
-function PlanetIcon() {
-  return (
-    <Svg width={44} height={44} viewBox="0 0 44 44" accessibilityLabel="Planet">
-      <Defs>
-        <RadialGradient id="planetSurface" cx="28%" cy="22%" r="82%">
-          <Stop offset="0%" stopColor="#8ED9FF" />
-          <Stop offset="48%" stopColor="#2C91D5" />
-          <Stop offset="100%" stopColor="#0B397C" />
-        </RadialGradient>
-        <SvgLinearGradient id="planetAtmosphere" x1="0%" y1="0%" x2="100%" y2="100%">
-          <Stop offset="0%" stopColor="#C7EEFF" stopOpacity="0.92" />
-          <Stop offset="48%" stopColor="#5FB9F4" stopOpacity="0.25" />
-          <Stop offset="100%" stopColor="#1D5DA5" stopOpacity="0.7" />
-        </SvgLinearGradient>
-        <ClipPath id="planetClip">
-          <Circle cx="22" cy="22" r="15.5" />
-        </ClipPath>
-      </Defs>
-
-      <Ellipse
-        cx="22"
-        cy="22"
-        rx="19"
-        ry="7.5"
-        fill="none"
-        stroke="#8FD8FF"
-        strokeOpacity="0.45"
-        strokeWidth="1.2"
-        transform="rotate(-18 22 22)"
-      />
-      <Circle cx="22" cy="22" r="17.5" fill="url(#planetAtmosphere)" opacity={0.34} />
-      <Circle cx="22" cy="22" r="15.5" fill="url(#planetSurface)" />
-      <G clipPath="url(#planetClip)" opacity={0.9}>
-        <Path
-          d="M9 16.5c2.5-1.8 4-3.2 6.2-3.3l2.1 2.1-1.6 2.2-2.8.6-1.7 2.5-2.9-.3-1.4-2.2zm10.2-6.1 3.1-2.1 3.7 1.2 1 2.7-2.5 1.2-2.6-.8-2.7.6zm5 10.1 3.5-.9 2.9 1.6-.6 2.8-2.2 1.3-1.8 3.9-2.7-.6-.9-3.1-2.6-1.6 1.1-2.5zm-12.7 4.2 3.1-.6 2.4 2.2-.9 3.2-2.8 1.2-2.2-2.2z"
-          fill="#51B56C"
-        />
-        <Path
-          d="M10 11.5c4.2-3.2 9.1-4.7 14.5-3.6-2.7.9-5 2-7.4 3.8-2.6 1.8-4.5 3.7-6.4 6.8-1.2-2-1.5-4.5-.7-7z"
-          fill="#D1F3FF"
-          opacity={0.28}
-        />
-      </G>
-      <Circle cx="22" cy="22" r="15.5" fill="none" stroke="#B8E8FF" strokeOpacity="0.75" strokeWidth="0.8" />
-      <Ellipse
-        cx="17"
-        cy="15"
-        rx="5.5"
-        ry="3"
-        fill="#FFFFFF"
-        opacity={0.2}
-        transform="rotate(-28 17 15)"
-      />
-    </Svg>
-  );
-}
 
 type LanguageSelectionStepProps = {
   onComplete: () => void;
@@ -111,7 +34,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
   const { setPreferredLang, t, preferredLang } = useLanguage();
   // English is the default language; a stored preference wins on later visits.
   const [selected, setSelected] = useState<string>(() =>
-    preferredLang && FLAGS[preferredLang] ? preferredLang : "en",
+    preferredLang && LANGUAGE_FLAGS[preferredLang] ? preferredLang : "en",
   );
   const [saving, setSaving] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(278);
@@ -159,6 +82,89 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
     }
   }
 
+  // Desktop web: brand column with the mascots on the left, language card on the right.
+  if (desktopWeb) {
+    return (
+      <View style={[styles.root, styles.rootDesktop, { backgroundColor: colors.background }]}>
+        <StatusBar style={isDark ? "light" : "dark"} />
+        <OnboardingBackdrop />
+        <AuthDesktopHero showBrand={false} />
+
+        <View style={styles.paneDesktop}>
+          <View style={styles.paneTopActions}>
+            <ThemeToggleButton size={38} />
+          </View>
+          <View
+            style={[
+              styles.cardDesktop,
+              DESKTOP_CARD_SHADOW,
+              {
+                backgroundColor: colors.cardSurface,
+                borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(23,20,74,0.07)",
+              },
+            ]}
+          >
+            <AfuBrandLockup size={36} style={styles.cardBrand} />
+            <View style={[styles.globeBadge, styles.globeBadgeDesktop]}>
+              <BrandGlobe size={76} />
+            </View>
+            <Text
+              style={[styles.title, styles.titleDesktop, { color: colors.text }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+            >
+              {t("Choose your language")}
+            </Text>
+
+            <View style={styles.dropdownDesktop}>
+              <LanguageDropdown
+                options={UI_LANGUAGE_OPTIONS}
+                value={selected}
+                onChange={selectLanguage}
+                suggestedCode={suggested}
+                detectedCountry={detectedCountry}
+              />
+            </View>
+
+            <Pressable
+              onPress={continueSelection}
+              disabled={saving}
+              style={({ pressed }) => [
+                styles.continueButton,
+                styles.continueButtonDesktop,
+                { backgroundColor: colors.accent },
+                pressed && styles.continueButtonPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: saving }}
+              accessibilityLabel={continueLabel}
+            >
+              {saving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <>
+                  <Text
+                    style={styles.continueText}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.78}
+                  >
+                    {continueLabel}
+                  </Text>
+                  <Text style={styles.continueArrow}>→</Text>
+                </>
+              )}
+            </Pressable>
+            <Text style={[styles.requiredHint, { color: colors.textSecondary }]}>
+              {t("You can change this later in Settings.")}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <StatusBar style={isDark ? "light" : "dark"} />
@@ -184,11 +190,14 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
           }}
         >
           <View style={styles.headerInner}>
-            <AfuBrandLockup size={20} />
+            <View style={styles.headerTopRow}>
+              <AfuBrandLockup size={desktopWeb ? 24 : 26} />
+              <ThemeToggleButton size={38} />
+            </View>
 
             <View style={[styles.hero, isMobile && styles.heroMobile]}>
               <View style={styles.globeBadge}>
-                <PlanetIcon />
+                <BrandGlobe size={64} />
               </View>
               <Text
                 style={[styles.title, { color: colors.text }]}
@@ -215,7 +224,7 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
       >
         <View style={{ width: contentWidth, maxWidth: 560, alignSelf: "center" }}>
           <LanguageDropdown
-            options={LANGUAGES}
+            options={UI_LANGUAGE_OPTIONS}
             value={selected}
             onChange={selectLanguage}
             suggestedCode={suggested}
@@ -272,6 +281,43 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: ONBOARDING_THEME.background, overflow: "hidden" },
+  rootDesktop: { flexDirection: "row" },
+  paneDesktop: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto" as any,
+    minWidth: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    paddingVertical: 40,
+  },
+  cardDesktop: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto" as any,
+    width: "100%",
+    maxWidth: 480,
+    alignItems: "center",
+    paddingHorizontal: 40,
+    paddingTop: 40,
+    paddingBottom: 34,
+    borderRadius: 32,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  paneTopActions: {
+    position: "absolute",
+    top: 24,
+    right: 40,
+    zIndex: 2,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  cardBrand: { marginBottom: 18 },
+  globeBadgeDesktop: { marginTop: 0, marginBottom: 20 },
+  titleDesktop: { fontSize: 30, lineHeight: 38, letterSpacing: -0.8 },
+  dropdownDesktop: { width: "100%", marginTop: 28 },
+  continueButtonDesktop: { marginTop: 28, minHeight: 52 },
   content: { flex: 1, paddingHorizontal: 22 },
   contentDesktop: { paddingHorizontal: 40, justifyContent: "center" },
   headerPositioner: {
@@ -311,6 +357,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   headerInner: { width: "100%", maxWidth: 560, alignSelf: "center" },
+  headerTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   bottomFooter: {
     position: "relative",
     alignItems: "center",
@@ -345,9 +392,10 @@ const styles = StyleSheet.create({
   hero: { width: "100%", alignItems: "center", marginTop: 26, marginBottom: 16 },
   heroMobile: { marginTop: 20, marginBottom: 14 },
   globeBadge: {
-    width: 60, height: 60, borderRadius: 30, backgroundColor: "rgba(52,125,255,0.18)",
-    borderWidth: 1, borderColor: "rgba(145,194,255,0.42)", alignItems: "center",
-    justifyContent: "center", marginBottom: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "transparent",
+    marginBottom: 14,
   },
   title: {
     width: "100%",

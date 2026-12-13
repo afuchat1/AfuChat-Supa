@@ -22,7 +22,6 @@ import {
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import type PagerViewInstance from "react-native-pager-view";
 
-import AfuChatWordmark from "@/components/ui/AfuChatWordmark";
 import Image from "@/components/ui/OptimizedImage";
 const SafeFlashList: any = Platform.OS === "web"
   ? FlatList
@@ -42,6 +41,7 @@ import * as Haptics from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
+import { useLanguage } from "@/context/LanguageContext";
 import { safeRouter } from "@/lib/navUtils";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
@@ -50,7 +50,9 @@ import Colors from "@/constants/colors";
 import { ChatRowSkeleton } from "@/components/ui/Skeleton";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import OfflineBanner from "@/components/ui/OfflineBanner";
+import ChatRowContextMenu from "@/components/chat/ChatRowContextMenu";
 import { HomeBanner } from "@/components/ui/HomeBanner";
+import ChatsWelcomePane from "@/components/chat/ChatsWelcomePane";
 import { beginDataSync, isOnline, onConnectivityChange, getCachedUserId } from "@/lib/offlineStore";
 import {
   getLocalConversations,
@@ -181,6 +183,12 @@ type ChatItem = {
 };
 
 let chatListMemberChannelSequence = 0;
+// Supabase returns an existing channel for a matching topic, and React can run
+// this effect again before the previous async removeChannel finishes (Strict
+// Mode, fast auth transitions) — even inside the same millisecond. Realtime
+// rejects callbacks added after subscribe(), so every subscription lifecycle
+// gets its own topic.
+let chatListRealtimeChannelSequence = 0;
 
 function isNotificationsChatItem(item: ChatItem): boolean {
   return [item.other_handle, item.other_display_name, item.name]
@@ -276,6 +284,7 @@ function ChatRow({
   isSelected = false,
   onEnterSelectMode,
   onToggleSelect,
+  onRowContextMenu,
 }: {
   item: ChatItem;
   onPress: () => void;
@@ -289,6 +298,7 @@ function ChatRow({
   isSelected?: boolean;
   onEnterSelectMode?: () => void;
   onToggleSelect?: () => void;
+  onRowContextMenu?: (point: { x: number; y: number }) => void;
 }) {
   const { colors } = useTheme();
   const isChatMuted = item.muted_until !== undefined && (item.muted_until === null || new Date(item.muted_until) > new Date());
@@ -305,7 +315,17 @@ function ChatRow({
     && (isNotificationsChatItem(item) || isUserOnline(item.other_last_seen, item.other_show_online));
 
   return (
-    <View>
+    <View
+      // Desktop/web: right click opens this chat's actions menu.
+      {...(Platform.OS === "web" && onRowContextMenu
+        ? {
+            onContextMenu: (event: any) => {
+              event?.preventDefault?.();
+              onRowContextMenu({ x: event.clientX ?? 0, y: event.clientY ?? 0 });
+            },
+          }
+        : null)}
+    >
     <TouchableOpacity
       style={styles.row}
       // Selection is intentionally avatar-only. The row itself always keeps
@@ -566,7 +586,7 @@ function waitForRequest<T>(
  */
 export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boolean; onOpenChat?: (item: ChatItem, chatId: string) => void } = {}) {
   const { colors, isDark, setThemeMode } = useTheme();
-  const { user, session, isPremium, signOut, loading: authLoading } = useAuth();
+  const { user, session, signOut, loading: authLoading } = useAuth();
   // AuthContext may expose a cached "synthetic" user during Android startup so
   // the shell can render immediately. That identity is not authorized for
   // Supabase requests until the real session has been restored.
@@ -574,6 +594,25 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const pathname = usePathname() || "/";
+  const { t } = useLanguage();
+
+  // Web: the chats card gets a visible, themed scrollbar so the list reads as
+  // scrollable instead of hiding its position.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-chats-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      [data-afu-scroll="chats"] * { scrollbar-width: thin; scrollbar-color: ${colors.textMuted} transparent; }
+      [data-afu-scroll="chats"] *::-webkit-scrollbar { width: 8px; height: 8px; }
+      [data-afu-scroll="chats"] *::-webkit-scrollbar-track { background: transparent; }
+      [data-afu-scroll="chats"] *::-webkit-scrollbar-thumb { background: ${colors.textMuted}80; border-radius: 999px; }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
 
   // Phone-book name overrides: show the name the user saved in their contacts
   // inside chat rows instead of the registered display_name.
@@ -604,6 +643,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [refreshing, setRefreshing] = useState(false);
   const [showArchivedOnly, setShowArchivedOnly] = useState(false);
   const [quickMenuVisible, setQuickMenuVisible] = useState(false);
+  // The menu is anchored to the header's three-dot button so it opens over the
+  // chat list card instead of the edge of the window.
+  const quickMenuAnchorRef = useRef<View | null>(null);
+  const [quickMenuAnchor, setQuickMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [tabFilter, setTabFilter] = useState<ChatTabKey>("all");
   const [chatActivities, setChatActivities] = useState<Record<string, ChatActivity>>({});
   const chatActivitiesBySenderRef = useRef<Map<string, Map<string, ChatActivity>>>(new Map());
@@ -623,6 +666,15 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const { prefs: chatPrefs } = useChatPreferences();
   const { features: advancedFeatures } = useAdvancedFeatures();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // Desktop chats page: a persistent list column beside a conversation pane,
+  // matching the sidebar shell breakpoint. The chat detail route keeps using
+  // `panelMode` inside DesktopShell.
+  const desktopLayout = !panelMode && Platform.OS === "web" && windowWidth >= 980;
+  // The list sits on a raised card that matches the desktop sidebar card.
+  const desktopCardBg = isDark ? colors.surface : colors.card;
+  // Inside a card (desktop column or the shell's rail) the list's own surfaces
+  // use the card fill instead of painting the page background over it.
+  const listSurfaceBg = panelMode || desktopLayout ? desktopCardBg : colors.background;
 
   const updateChatActivity = useCallback((chatId: string, senderId: string, activity: ChatActivity | null) => {
     const timerKey = `${chatId}:${senderId}`;
@@ -659,9 +711,16 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     });
   }, []);
 
+  // The search card is already open on this route — pressing the header icon
+  // again must not push a duplicate screen (which remounts it and re-fetches).
+  const isChatSearchOpen = pathname.startsWith("/chat/search");
   const openChatSearch = useCallback(() => {
-    safeRouter.push("/chat/search" as any);
-  }, []);
+    if (pathname.startsWith("/chat/search")) return;
+    // Opening search from inside a conversation closes that conversation for
+    // good — it must not come back as the previous screen.
+    if (pathname.startsWith("/chat/")) safeRouter.replace("/chat/search" as any);
+    else safeRouter.push("/chat/search" as any);
+  }, [pathname]);
 
   // ── Folder state ────────────────────────────────────────────────────────────
   const [folders, setFolders]           = useState<ChatFolder[]>([]);
@@ -679,6 +738,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectionMenuVisible, setSelectionMenuVisible] = useState(false);
+  const [rowMenu, setRowMenu] = useState<{ chat: ChatItem; x: number; y: number } | null>(null);
 
   // ── FAB hide-on-scroll ──────────────────────────────────────────────────────
   const fabAnim     = useRef(new Animated.Value(1)).current;
@@ -1302,7 +1362,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       clearUnread(item.id).catch(() => {});
     }
     if (onOpenChat) { onOpenChat(item, item.id); return; }
-    safeRouter.push({
+    const href = {
       pathname: "/chat/[id]",
       params: {
         id: item.id,
@@ -1318,8 +1378,13 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         chatName: item.name || "",
         chatAvatar: item.avatar_url || "",
       },
-    });
-  }, [user, onOpenChat, phonebookNames]);
+    };
+    // Already inside a conversation: swap it in place, so Back from the new
+    // chat returns to the chat list instead of stepping through every chat
+    // opened before it.
+    if (pathname.startsWith("/chat/")) safeRouter.replace(href);
+    else safeRouter.push(href);
+  }, [user, onOpenChat, phonebookNames, pathname]);
 
   // ── Multi-select handlers ─────────────────────────────────────────────────
   const enterSelectMode = useCallback((id: string) => {
@@ -1438,7 +1503,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     // chat. The client still verifies the chat ID below, while Supabase does
     // the first-stage filtering server-side.
     const realtimeChatIds = chatIds.slice(0, 100);
-    const msgChannel = supabase.channel(`chatlist-messages:${user.id}:${Date.now()}`);
+    const msgChannel = supabase.channel(
+      `chatlist-messages:${user.id}:${Date.now().toString(36)}:${++chatListRealtimeChannelSequence}`,
+    );
     msgChannel.on(
         "postgres_changes",
         {
@@ -1525,7 +1592,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     // Also subscribe to chat-level updates (pinning, archiving, name changes)
     // We filter client-side since Supabase realtime doesn't support IN filters
     const chatChannel = supabase
-      .channel(`chatlist-chats:${user.id}:${Date.now()}`)
+      .channel(
+        `chatlist-chats:${user.id}:${Date.now().toString(36)}:${++chatListRealtimeChannelSequence}`,
+      )
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "chats" },
@@ -1614,18 +1683,29 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     safeRouter.push(route as any);
   }
 
+  function openQuickMenu() {
+    const anchor = quickMenuAnchorRef.current;
+    if (anchor && typeof anchor.measureInWindow === "function") {
+      anchor.measureInWindow((x, y, w, h) => {
+        setQuickMenuAnchor({
+          top: y + h + 6,
+          right: Math.max(8, windowWidth - (x + w)),
+        });
+        setQuickMenuVisible(true);
+      });
+      return;
+    }
+    setQuickMenuAnchor(null);
+    setQuickMenuVisible(true);
+  }
+
   const quickMenuActions: QuickMenuAction[] = [
     {
       key: "theme",
       label: isDark ? "Day Mode" : "Night Mode",
       icon: isDark ? "sunny-outline" : "moon-outline",
-      locked: !isPremium,
       onPress: () => {
         setQuickMenuVisible(false);
-        if (!isPremium) {
-          safeRouter.push("/premium" as any);
-          return;
-        }
         setThemeMode(isDark ? "light" : "dark");
       },
     },
@@ -1737,7 +1817,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       // redirecting to Discover and breaking the desktop shell layout.
       return (
         <View style={[styles.root, { backgroundColor: colors.background, alignItems: "center", justifyContent: "center", padding: 24 }]}>
-          <AfuChatWordmark style={[styles.chatBrandNameSmall, { color: colors.text }]} />
+          <Text style={[styles.chatBrandNameSmall, { color: colors.text }]}>{t("Chats")}</Text>
           <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>Sign in to chat</Text>
         </View>
       );
@@ -1751,37 +1831,21 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       style={[
         styles.root,
         {
-          backgroundColor: colors.background,
-          width: panelMode ? 360 : undefined,
+          backgroundColor: panelMode || desktopLayout ? "transparent" : colors.background,
           borderRightWidth: panelMode ? 0.5 : 0,
           borderRightColor: colors.border,
         },
       ]}
     >
-      {panelMode ? (
-        <View style={[styles.panelHeader, { backgroundColor: colors.background }]}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
-            <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
-            <Text style={[styles.panelTitle, { color: colors.text }]}>Chats</Text>
-          </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <TouchableOpacity
-              onPress={() => safeRouter.push("/chat/new" as any)}
-              style={[styles.panelHeaderBtn, { backgroundColor: colors.backgroundSecondary }]}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="create" size={18} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : (
+      <View style={desktopLayout ? styles.desktopRow : styles.desktopStack}>
+      <View style={desktopLayout ? [styles.desktopListColumn, { backgroundColor: desktopCardBg }] : styles.desktopStack}>
       <View
         style={[
           styles.header,
           { paddingTop: insets.top + 8 },
         ]}
       >
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, zIndex: 0 }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: listSurfaceBg, zIndex: 0 }]} />
          <View style={styles.headerLeading}>
            {selectMode ? (
              <TouchableOpacity
@@ -1809,7 +1873,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                </Text>
              </View>
            ) : (
-             <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
+             <Text style={[styles.chatBrandName, { color: colors.text }]}>{t("Chats")}</Text>
            )}
          </View>
 
@@ -1849,10 +1913,12 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
              <>
                <TouchableOpacity
                  onPress={openChatSearch}
+                 disabled={isChatSearchOpen}
                  hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                 style={styles.headerAction}
+                 style={[styles.headerAction, isChatSearchOpen && { opacity: 0.4 }]}
                  activeOpacity={0.7}
                  accessibilityRole="button"
+                 accessibilityState={{ disabled: isChatSearchOpen }}
                  accessibilityLabel="Search chats"
                  testID="chat-search"
                >
@@ -1870,7 +1936,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                  <Ionicons name="camera" size={22} color={colors.text} />
                </TouchableOpacity>
                <TouchableOpacity
-                 onPress={() => setQuickMenuVisible(true)}
+                 ref={quickMenuAnchorRef as any}
+                 onPress={openQuickMenu}
                  hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                  style={styles.headerAction}
                  activeOpacity={0.7}
@@ -1884,16 +1951,18 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
            )}
         </View>
       </View>
-      )}
       <OfflineBanner />
 
       {!panelMode && !selectMode && <HomeBanner />}
 
-      <View style={styles.body}>
+      <View
+        style={styles.body}
+        {...(Platform.OS === "web" ? ({ dataSet: { "afu-scroll": "chats" } } as any) : {})}
+      >
 
         {/* ── Folder tab bar — fixed, always visible regardless of list content ── */}
         {showFolderUI && (
-          <View style={{ backgroundColor: colors.background }}>
+          <View style={{ backgroundColor: listSurfaceBg }}>
             <ScrollView
               ref={folderScrollRef}
               horizontal
@@ -1993,6 +2062,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                             onEnterSelectMode={() => enterSelectMode(item.id)}
                             onToggleSelect={() => toggleSelect(item.id)}
                             onPress={() => handleChatPress(item)}
+                          onRowContextMenu={(point) => setRowMenu({ chat: item, x: point.x, y: point.y })}
                           onAction={handleChatAction}
                           />
                         )}
@@ -2070,6 +2140,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                             onEnterSelectMode={() => enterSelectMode(item.id)}
                             onToggleSelect={() => toggleSelect(item.id)}
                             onPress={() => handleChatPress(item)}
+                          onRowContextMenu={(point) => setRowMenu({ chat: item, x: point.x, y: point.y })}
                           onAction={handleChatAction}
                           />
                         )}
@@ -2137,6 +2208,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                     onEnterSelectMode={() => enterSelectMode(item.id)}
                     onToggleSelect={() => toggleSelect(item.id)}
                     onPress={() => handleChatPress(item)}
+                    onRowContextMenu={(point) => setRowMenu({ chat: item, x: point.x, y: point.y })}
                     onAction={handleChatAction}
                   />
                 )}
@@ -2166,6 +2238,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         )}
 
 
+      </View>
+      </View>
+      {desktopLayout ? <ChatsWelcomePane /> : null}
       </View>
 
       {/* ── Folder create / edit modal ────────────────────────────────────── */}
@@ -2218,8 +2293,12 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
             style={[
               styles.quickMenuCard,
               {
-                top: insets.top + 52,
-                maxHeight: Math.max(260, windowHeight - insets.top - 76),
+                top: quickMenuAnchor ? quickMenuAnchor.top : insets.top + 52,
+                right: quickMenuAnchor ? quickMenuAnchor.right : 12,
+                maxHeight: Math.max(
+                  220,
+                  windowHeight - (quickMenuAnchor ? quickMenuAnchor.top : insets.top + 52) - 16,
+                ),
                 backgroundColor: colors.cardSurface,
                 borderColor: colors.border,
               },
@@ -2315,6 +2394,28 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
           </Pressable>
         </Pressable>
       </Modal>
+
+      <ChatRowContextMenu
+        visible={!!rowMenu}
+        anchor={rowMenu ? { x: rowMenu.x, y: rowMenu.y } : null}
+        archived={!!rowMenu?.chat.is_archived}
+        onClose={() => setRowMenu(null)}
+        onSelect={() => {
+          const chat = rowMenu?.chat;
+          setRowMenu(null);
+          if (chat) enterSelectMode(chat.id);
+        }}
+        onArchive={() => {
+          const chat = rowMenu?.chat;
+          setRowMenu(null);
+          if (chat) void handleChatAction("toggleArchive", chat);
+        }}
+        onDelete={() => {
+          const chat = rowMenu?.chat;
+          setRowMenu(null);
+          if (chat) void handleChatAction("delete", chat);
+        }}
+      />
 
     </View>
   );
@@ -2433,6 +2534,21 @@ const selStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  desktopStack: { flex: 1, minHeight: 0, minWidth: 0 },
+  desktopRow: { flex: 1, minHeight: 0, minWidth: 0, flexDirection: "row" },
+  // Matches the desktop shell's chat rail so the list keeps its width when a
+  // conversation opens beside it, and mirrors the sidebar card: same radius
+  // and shadow, with a margin so it reads as separate from the menu.
+  desktopListColumn: {
+    width: 344,
+    flexShrink: 0,
+    minHeight: 0,
+    marginVertical: 12,
+    marginLeft: 12,
+    borderRadius: 18,
+    overflow: "hidden",
+    ...({ boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any),
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -2626,22 +2742,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 15,
     fontFamily: "Inter_500Medium",
-  },
-  panelHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  panelTitle: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  panelHeaderBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
   },
   emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold" },
   headerIcon: { padding: 4, position: "relative" },

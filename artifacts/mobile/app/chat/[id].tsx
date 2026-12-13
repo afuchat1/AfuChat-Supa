@@ -132,12 +132,14 @@ import {
 } from "@/lib/chatAttachmentMetadata";
 import { syncPendingMessages } from "@/lib/offlineSync";
 import { translateUserContent, detectMessageLanguage } from "@/lib/translate";
-import { BUNDLED_UI_LANGUAGES, LANG_LABELS } from "@/lib/i18n";
+import { LANG_LABELS } from "@/lib/i18n";
+import { ALPHABETICAL_UI_LANGUAGES } from "@/lib/languageOptions";
 import { useLanguage } from "@/context/LanguageContext";
 import { useChatPreferences, CHAT_THEME_COLORS, BUBBLE_RADIUS } from "@/context/ChatPreferencesContext";
 import { useAdvancedFeatures } from "@/context/AdvancedFeaturesContext";
 import { useDataMode } from "@/context/DataModeContext";
 import { markChatVisited, setActiveChatId, clearActiveChatId } from "@/lib/chatVisited";
+import { isDesktopChatPane } from "@/lib/desktopCanvas";
 import { getProfileCache, setProfileCache } from "@/lib/profileCache";
 import { subscribeToChat, broadcastToUserInbox } from "@/lib/globalMessageEvents";
 import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase, aiRequestHeaders, aiTransformTone, aiFixText, aiEmojifyText } from "@/lib/aiHelper";
@@ -1139,8 +1141,10 @@ function AiInlineText({ text, color }: { text: string; color: string }) {
   return <>{parts}</>;
 }
 function AiRichContent({ content, colors: c, isUser }: { content: string; colors: any; isUser?: boolean }) {
+  // AI bubbles keep the chat's own text size, exactly like every other bubble.
+  const fs = React.useContext(ChatFontSizeCtx);
   const textColor = isUser ? "#fff" : c.text;
-  if (isUser) return <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18, color: "#fff" }}>{stripMd(content)}</Text>;
+  if (isUser) return <Text style={{ fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, color: "#fff" }}>{stripMd(content)}</Text>;
   const segs = parseAiRichText(content);
   const prevType = (i: number) => (i > 0 ? segs[i - 1].type : "");
   return (
@@ -1149,7 +1153,7 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         const prev = prevType(i);
         if (seg.type === "heading") {
           return (
-            <Text key={i} style={{ color: textColor, fontFamily: "Inter_700Bold", fontSize: seg.level === 1 ? 15 : 14, marginTop: i === 0 ? 0 : 10, marginBottom: 2 }}>
+            <Text key={i} style={{ color: textColor, fontFamily: "Inter_700Bold", fontSize: seg.level === 1 ? fs + 2 : fs + 1, marginTop: i === 0 ? 0 : 10, marginBottom: 2 }}>
               <AiInlineText text={seg.text} color={textColor} />
             </Text>
           );
@@ -1157,15 +1161,15 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         if (seg.type === "codeblock") {
           return (
             <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: c.inputBg || "#1e1e1e", borderRadius: 8, padding: 8, marginTop: 6, marginBottom: 2 }}>
-              <Text style={{ fontFamily: "monospace", fontSize: 12, color: Colors.brand }}>{seg.text}</Text>
+              <Text style={{ fontFamily: "monospace", fontSize: fs - 1, color: Colors.brand }}>{seg.text}</Text>
             </ScrollView>
           );
         }
         if (seg.type === "bullet") {
           return (
             <View key={i} style={{ flexDirection: "row", gap: 7, paddingLeft: (seg.indent || 0) * 12, marginTop: prev === "text" || prev === "heading" ? 6 : 3 }}>
-              <Text style={{ color: Colors.brand, fontSize: 11, lineHeight: 20, marginTop: 1 }}>●</Text>
-              <Text style={{ color: textColor, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 20, flex: 1 }}>
+              <Text style={{ color: Colors.brand, fontSize: fs - 2, lineHeight: fs + 5, marginTop: 1 }}>●</Text>
+              <Text style={{ color: textColor, fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, flex: 1 }}>
                 <AiInlineText text={seg.text} color={textColor} />
               </Text>
             </View>
@@ -1174,8 +1178,8 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         if (seg.type === "numbered") {
           return (
             <View key={i} style={{ flexDirection: "row", gap: 7, marginTop: prev === "text" || prev === "heading" ? 6 : 4 }}>
-              <Text style={{ color: Colors.brand, fontSize: 12, fontFamily: "Inter_600SemiBold", lineHeight: 20, minWidth: 18 }}>{seg.num}.</Text>
-              <Text style={{ color: textColor, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 20, flex: 1 }}>
+              <Text style={{ color: Colors.brand, fontSize: fs - 1, fontFamily: "Inter_600SemiBold", lineHeight: fs + 5, minWidth: 18 }}>{seg.num}.</Text>
+              <Text style={{ color: textColor, fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, flex: 1 }}>
                 <AiInlineText text={seg.text} color={textColor} />
               </Text>
             </View>
@@ -1184,7 +1188,7 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         if (seg.type === "divider") return <View key={i} style={{ height: 1, backgroundColor: c.border, marginVertical: 6 }} />;
         if (seg.text === "\n") return <View key={i} style={{ height: 6 }} />;
         return (
-          <Text key={i} style={{ color: textColor, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 20, marginTop: (prev === "bullet" || prev === "numbered") ? 4 : 0 }}>
+          <Text key={i} style={{ color: textColor, fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, marginTop: (prev === "bullet" || prev === "numbered") ? 4 : 0 }}>
             <AiInlineText text={seg.text} color={textColor} />
           </Text>
         );
@@ -2807,7 +2811,14 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const BRAND = colors.accent;
   const { preferredLang, textToSpeech: ttsEnabled, t } = useLanguage();
   const { prefs: chatPrefs, themeColors: chatThemeColors, bubbleRadius: chatBubbleRadius } = useChatPreferences();
-  const effectiveChatFontSize = chatAppearance?.fontSize ?? chatPrefs?.font_size ?? 14;
+  // Bubbles always use the app's chat text size. A missing or malformed stored
+  // size (or a leftover per-chat override from an older build) must never
+  // shrink the text: anything outside a sane pixel range falls back to 15px.
+  const _rawChatFontSize = Number(chatPrefs?.font_size);
+  const effectiveChatFontSize =
+    Number.isFinite(_rawChatFontSize) && _rawChatFontSize >= 12 && _rawChatFontSize <= 26
+      ? _rawChatFontSize
+      : 15;
   const { features: advancedFeatures } = useAdvancedFeatures();
   const advancedFeaturesRef = useRef(advancedFeatures);
   advancedFeaturesRef.current = advancedFeatures;
@@ -2868,6 +2879,11 @@ function ChatScreen({ chatId }: { chatId: string }) {
   }, [user?.id, id, isDraft, chatPrefs.screenshot_protection]);
 
   const insets = useSafeAreaInsets();
+  // On the desktop shell the conversation has no card of its own: messages and
+  // the input bar float straight on the canvas the menu and chat list sit on.
+  const { width: screenWidth } = useWindowDimensions();
+  const desktopPane = isDesktopChatPane(screenWidth);
+  const chatSurfaceBg = desktopPane ? "transparent" : colors.background;
   const [messages, setMessages] = useState<Message[]>(() => {
     const warm = getWarmLocalMessages(id);
     if (!warm) return [];
@@ -3016,6 +3032,10 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const [editHistoryItems, setEditHistoryItems] = useState<{ id: string; previous_content: string; edited_at: string }[]>([]);
   const [editHistoryLoading, setEditHistoryLoading] = useState(false);
   const [showReactions, setShowReactions] = useState<Message | null>(null);
+  // Desktop/web: the message actions open as a menu anchored to the
+  // right-clicked pointer, exactly like the chat list menu (minus the arrow).
+  const [messageMenuAnchor, setMessageMenuAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [messageMenuHeight, setMessageMenuHeight] = useState(0);
   const [showMoreEmojis, setShowMoreEmojis] = useState(false);
   const [textSelectionMessageId, setTextSelectionMessageId] = useState<string | null>(null);
   const [messageSourceLanguage, setMessageSourceLanguage] = useState<string | null>(null);
@@ -3066,11 +3086,30 @@ function ChatScreen({ chatId }: { chatId: string }) {
 
   const closeMessageOptions = useCallback(() => {
     setShowReactions(null);
+    setMessageMenuAnchor(null);
     setAiResult(null);
     setAiResultType(null);
     setAiReplies([]);
     setShowMoreEmojis(false);
   }, []);
+
+  // Desktop/web right click: mirror the chat list menu's anchor math — open
+  // beside the pointer, flip to the left near the right edge, and stay on screen.
+  const messageMenuLayout = useMemo(() => {
+    if (Platform.OS !== "web" || !messageMenuAnchor) return null;
+    const screen = Dimensions.get("window");
+    const menuWidth = 300;
+    const menuHeight = messageMenuHeight || 380;
+    const opensLeft = messageMenuAnchor.x + 12 + menuWidth > screen.width - 8;
+    const left = opensLeft
+      ? Math.max(8, messageMenuAnchor.x - menuWidth - 12)
+      : messageMenuAnchor.x + 12;
+    const top = Math.min(
+      Math.max(8, messageMenuAnchor.y - 22),
+      Math.max(8, screen.height - menuHeight - 8),
+    );
+    return { left, top, width: menuWidth };
+  }, [messageMenuAnchor, messageMenuHeight]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionSuggestions, setMentionSuggestions] = useState<{ id: string; handle: string; display_name: string; avatar_url: string | null }[]>([]);
   const [showRedEnvelope, setShowRedEnvelope] = useState(false);
@@ -9261,6 +9300,13 @@ STRICT RULES:
     return current.sender_id === prev.sender_id ? 2 : 8;
   }, [listData, chatPrefs.message_grouping]);
 
+  const openMessageOptions = useCallback((message: Message, point?: { x: number; y: number }) => {
+    if (chatPrefs.send_haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setTextSelectionMessageId(null);
+    setMessageMenuAnchor(point ?? null);
+    setShowReactions(message);
+  }, [chatPrefs.send_haptics]);
+
   const renderMessage = useCallback(({ item, index }: { item: Message; index: number }) => {
     const isMe = item.sender_id === user?.id;
     // AfuAI chat: suppress date separators and per-message timestamps entirely.
@@ -9268,8 +9314,18 @@ STRICT RULES:
     const spacing = getMessageSpacing(index);
     const notificationActorId = item._notification?.actor_id ?? item._notification?.actor?.id ?? null;
 
+    // Desktop/web: a right click opens the same message options menu as a long press.
+    const contextMenuProps = Platform.OS === "web" && !isNotificationsChat && !item._isLensCard
+      ? {
+          onContextMenu: (event: any) => {
+            event?.preventDefault?.();
+            openMessageOptions(item, { x: event?.clientX ?? 0, y: event?.clientY ?? 0 });
+          },
+        }
+      : null;
+
     return (
-      <View style={{ marginTop: showDate ? 0 : spacing }}>
+      <View style={{ marginTop: showDate ? 0 : spacing }} {...(contextMenuProps as any)}>
         {showDate && (
           <View style={st.dateBadge}>
             <View style={[st.datePill, { backgroundColor: colors.surface }]}>
@@ -9313,11 +9369,7 @@ STRICT RULES:
             showAvatar={isSenderRunEnd(index)}
             showName={!!chatInfo?.is_group && !chatInfo?.is_channel && isSenderRunEnd(index)}
             avatarSlot={!isMe && !!chatInfo?.is_group && !chatInfo?.is_channel}
-            onLongPress={(m) => {
-              if (chatPrefs.send_haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              setTextSelectionMessageId(null);
-              setShowReactions(m);
-            }}
+            onLongPress={openMessageOptions}
             onReply={(m) => { setReplyTo(m); setTimeout(() => chatInputRef.current?.focus(), 50); }}
             replyPreview={getReplyPreview(item.reply_to_message_id)}
             onTapReply={item.reply_to_message_id ? () => scrollToMessage(item.reply_to_message_id!) : undefined}
@@ -9354,6 +9406,7 @@ STRICT RULES:
     handleNotificationActorPress,
     handleNotificationFollowBack,
     notificationFollowBusyIds,
+    openMessageOptions,
   ]);
 
   // Single source of truth for the bottom offset.
@@ -9382,12 +9435,13 @@ STRICT RULES:
 
   return (
     <ChatFontSizeCtx.Provider value={effectiveChatFontSize}>
-    <View style={[st.root, { backgroundColor: colors.background }]}>
+    <View style={[st.root, { backgroundColor: chatSurfaceBg }, desktopPane && st.rootDesktopPane]}>
       <WallpaperOverlay wallpaper={chatAppearance?.wallpaper} dark={isDark} />
-      <View style={[st.header, { backgroundColor: colors.background, paddingTop: insets.top + 4, borderBottomColor: colors.border }]}>
+      <View style={[st.header, { backgroundColor: chatSurfaceBg, paddingTop: insets.top + 4, borderBottomColor: desktopPane ? "transparent" : colors.border }]}>
         {(
           <GlassBackButton onPress={() => { if (router.canGoBack()) router.back(); else router.replace("/(tabs)/chats" as any); }} icon="chevron-back" style={st.backBtn} />
         )}
+        <View style={[st.headerBar, desktopPane && [st.headerBarDesktop, { backgroundColor: colors.card }]]}>
         <TouchableOpacity
           style={st.headerProfile}
            onPress={() => {
@@ -9508,6 +9562,7 @@ STRICT RULES:
             </TouchableOpacity>
           )}
         </View>
+        </View>
       </View>
 
       {/* ── In-chat search bar ─────────────────────────────────────────────── */}
@@ -9567,7 +9622,7 @@ STRICT RULES:
 
       {/* ── Stranger message-request banner ── */}
       {isStranger && chatInfo?.other_id && !isNotificationsChat && (
-        <View style={[st.strangerBanner, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+        <View style={[st.strangerBanner, { backgroundColor: chatSurfaceBg, borderBottomColor: colors.border }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 }}>
             <View style={[st.strangerIconWrap, { backgroundColor: "#FF9500" + "18" }]}>
               <Ionicons name="person-add" size={18} color="#FF9500" />
@@ -9645,7 +9700,7 @@ STRICT RULES:
       )}
 
       {/* ── Message list — fills remaining space, padded so content clears the floating input ── */}
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: chatSurfaceBg }}>
         {loading && messages.length === 0 ? (
           <ChatLoadingSkeleton />
         ) : messages.length === 0 ? (
@@ -10309,6 +10364,18 @@ STRICT RULES:
                           returnKeyType={chatPrefs.enter_to_send ? "send" : "default"}
                           blurOnSubmit={false}
                           onSubmitEditing={chatPrefs.enter_to_send ? () => sendMessage() : undefined}
+                          onKeyPress={(event: any) => {
+                            // React Native Web never calls onSubmitEditing for a
+                            // multiline field, so Enter is handled here instead.
+                            if (Platform.OS !== "web") return;
+                            const key = event?.key ?? event?.nativeEvent?.key;
+                            if (key !== "Enter") return;
+                            if (event?.shiftKey || event?.nativeEvent?.shiftKey) return;
+                            if (!desktopPane && !chatPrefs.enter_to_send) return;
+                            if (editingMessage || attachmentPreview || selectedImages.length > 0 || sending) return;
+                            event.preventDefault?.();
+                            void sendMessage();
+                          }}
                         />
                         {!input.trim() && !chatInfo?.is_group && !chatInfo?.is_channel && !isAfuAiDirectChat && !isLocalNotes && (
                           <TouchableOpacity onPress={() => setShowGiftPicker(true)} hitSlop={8} style={st.pillIcon}>
@@ -10912,8 +10979,16 @@ STRICT RULES:
         animationType="fade"
         onRequestClose={closeMessageOptions}
       >
-        <View style={st.messageOptionsOverlay}>
+        <View style={[st.messageOptionsOverlay, !!messageMenuLayout && st.messageOptionsOverlayAnchored]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={closeMessageOptions} />
+          <View
+            style={[{ width: "100%", alignItems: "center" }, messageMenuLayout]}
+            onLayout={
+              messageMenuLayout
+                ? (event: LayoutChangeEvent) => setMessageMenuHeight(event.nativeEvent.layout.height)
+                : undefined
+            }
+          >
           {!isLocalNotes && chatPrefs.reactions_enabled && (
             <View style={[st.reactionFloatingGroup, { backgroundColor: colors.inputBg }]}>
               <View style={st.reactEmojiRow}>
@@ -11226,6 +11301,7 @@ STRICT RULES:
         )}
             </ScrollView>
           </View>
+          </View>
         </View>
       </Modal>
 
@@ -11309,7 +11385,7 @@ STRICT RULES:
           </View>
         )}
         <ScrollView style={{ maxHeight: 320, marginTop: 4 }} showsVerticalScrollIndicator={false} bounces={false}>
-          {BUNDLED_UI_LANGUAGES.map((code) => (
+          {ALPHABETICAL_UI_LANGUAGES.map((code) => (
             <TouchableOpacity
               key={code}
               style={{
@@ -11613,9 +11689,21 @@ STRICT RULES:
           animationType="none"
           onRequestClose={() => { setForwardMsg(null); setForwardChats([]); }}
         >
-          <View style={[st.forwardOverlay]}>
-            <TouchableOpacity style={{ flex: 1 }} onPress={() => { setForwardMsg(null); setForwardChats([]); }} />
-            <View style={[st.forwardSheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 12 }]}>
+          <View style={[st.forwardOverlay, desktopPane && st.forwardOverlayDesktop]}>
+            <TouchableOpacity
+              style={desktopPane ? StyleSheet.absoluteFill : { flex: 1 }}
+              onPress={() => { setForwardMsg(null); setForwardChats([]); }}
+            />
+            <View
+              style={[
+                st.forwardSheet,
+                desktopPane && st.forwardSheetDesktop,
+                {
+                  backgroundColor: colors.surface,
+                  paddingBottom: desktopPane ? 8 : insets.bottom + 12,
+                },
+              ]}
+            >
               <View style={[st.forwardHeader, { borderBottomColor: colors.border }]}>
                 <Text style={[st.forwardTitle, { color: colors.text }]}>Forward to…</Text>
                 <TouchableOpacity onPress={() => { setForwardMsg(null); setForwardChats([]); }} hitSlop={12}>
@@ -11993,6 +12081,13 @@ STRICT RULES:
 
 const st = StyleSheet.create({
   root: { flex: 1 },
+  // Desktop: no card behind the conversation — keep the same 12px inset the
+  // menu and chat list use so the floating content lines up with them.
+  rootDesktopPane: {
+    marginVertical: 12,
+    marginLeft: 12,
+    marginRight: 12,
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -12010,6 +12105,14 @@ const st = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 14,
     backgroundColor: "rgba(0,0,0,0.48)",
+  },
+  // Desktop/web right click: no dimmed backdrop, the menu floats next to the
+  // pointer exactly like the chat list menu (which has no arrow here).
+  messageOptionsOverlayAnchored: {
+    backgroundColor: "transparent",
+    paddingHorizontal: 0,
+    alignItems: "flex-start",
+    justifyContent: "flex-start",
   },
   messageOptionsCard: {
     width: "100%",
@@ -12097,6 +12200,21 @@ const st = StyleSheet.create({
     backgroundColor: "#fff",
   },
 
+  // Desktop: the avatar + chat menu sit on their own small bar; the back
+  // button stays outside it, directly on the canvas.
+  headerBar: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" },
+  headerBarDesktop: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto",
+    alignSelf: "center",
+    minHeight: 40,
+    borderRadius: 999,
+    paddingLeft: 2,
+    paddingRight: 8,
+    paddingVertical: 1,
+    marginLeft: 12,
+  },
   headerProfile: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   headerInfo: { flex: 1 },
   headerName: { fontSize: 16, fontFamily: "Inter_700Bold" },
@@ -12645,7 +12763,15 @@ const st = StyleSheet.create({
   gifLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
 
   forwardOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
+  // Desktop shows the forward picker as a centered dialog, never a bottom sheet.
+  forwardOverlayDesktop: { justifyContent: "center", alignItems: "center", padding: 24 },
   forwardSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: "hidden" },
+  forwardSheetDesktop: {
+    width: 420,
+    maxWidth: "100%",
+    borderRadius: 16,
+    ...({ boxShadow: "0 24px 60px rgba(0,0,0,0.28)" } as any),
+  },
   forwardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16 },
   forwardTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
   forwardPreview: { flexDirection: "row", gap: 8, padding: 12, marginHorizontal: 16, marginVertical: 10, borderRadius: 10 },

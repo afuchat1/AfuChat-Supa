@@ -84,6 +84,33 @@ const COUNTRY_LANGUAGE: Record<string, string> = {
   TW: "zh",
   HK: "zh",
   MO: "zh",
+  // South Asia
+  IN: "hi",
+  BD: "bn",
+  PK: "ur",
+  // Portuguese-speaking countries
+  PT: "pt",
+  BR: "pt",
+  AO: "pt",
+  MZ: "pt",
+  CV: "pt",
+  GW: "pt",
+  ST: "pt",
+  TL: "pt",
+  // Russian-speaking countries
+  RU: "ru",
+  BY: "ru",
+  KZ: "ru",
+  KG: "ru",
+  // Japanese
+  JP: "ja",
+  // German-speaking countries
+  DE: "de",
+  AT: "de",
+  CH: "de",
+  LI: "de",
+  // Indonesian
+  ID: "id",
 };
 
 /** Returns the bundled language code that best fits a detected country. */

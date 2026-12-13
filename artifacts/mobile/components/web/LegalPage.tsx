@@ -14,8 +14,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 
 type LegalPageKind = "terms" | "privacy" | "account-deletion" | "child-safety";
+
+const LEGAL_DOCS: { kind: LegalPageKind; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { kind: "terms", label: "Terms of Service", icon: "document-text-outline" },
+  { kind: "privacy", label: "Privacy Policy", icon: "shield-checkmark-outline" },
+  { kind: "account-deletion", label: "Account Deletion", icon: "trash-outline" },
+  { kind: "child-safety", label: "Child Safety", icon: "people-outline" },
+];
 
 type Section = {
   title: string;
@@ -340,7 +348,34 @@ export default function LegalPage({ kind }: { kind: LegalPageKind }) {
   const page = PAGES[kind];
   const { width } = useWindowDimensions();
   const compact = width < 720;
+  const desktop = Platform.OS === "web" && width >= 1024;
   const insets = useSafeAreaInsets();
+
+  const heroContent = (
+    <>
+      <View style={[styles.iconCircle, { backgroundColor: colors.surface }]}>
+        <Ionicons name={page.icon} size={25} color={BRAND} />
+      </View>
+      <Text style={[styles.eyebrow, { color: colors.accent }]}>{page.eyebrow}</Text>
+      <Text style={[styles.title, { color: colors.text }, compact && styles.titleCompact]}>{page.title}</Text>
+      <Text style={[styles.intro, { color: colors.textSecondary }]}>{page.intro}</Text>
+      <Text style={[styles.updated, { color: colors.textMuted }]}>{page.updated ?? "Last updated: August 14, 2026"}</Text>
+    </>
+  );
+
+  const documentBody = (
+    <>
+      <View style={[styles.notice, { backgroundColor: colors.surface }]}>
+        <Ionicons name="information-circle-outline" size={20} color={BRAND} />
+        <Text style={[styles.noticeText, { color: colors.textSecondary }]}>
+          {"Review this document here in AfuChat. Related account and privacy controls are available in Settings."}
+        </Text>
+      </View>
+      {page.sections.map((section) => (
+        <LegalSection key={section.title} section={section} accent={BRAND} colors={colors} />
+      ))}
+    </>
+  );
 
   return (
     <ScrollView
@@ -387,29 +422,60 @@ export default function LegalPage({ kind }: { kind: LegalPageKind }) {
         </View>
       </View>
 
-      <View style={[styles.hero, { backgroundColor: colors.background }, compact && styles.heroCompact]}>
-        <View style={styles.heroInner}>
-          <View style={[styles.iconCircle, { backgroundColor: colors.surface }]}>
-            <Ionicons name={page.icon} size={25} color={BRAND} />
+      {desktop ? (
+        <View style={styles.desktopGrid}>
+          <View style={[styles.desktopCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }]}>
+            {heroContent}
+            <View style={[styles.desktopDivider, { backgroundColor: colors.border }]} />
+            {documentBody}
           </View>
-          <Text style={[styles.eyebrow, { color: colors.accent }]}>{page.eyebrow}</Text>
-          <Text style={[styles.title, { color: colors.text }, compact && styles.titleCompact]}>{page.title}</Text>
-          <Text style={[styles.intro, { color: colors.textSecondary }]}>{page.intro}</Text>
-          <Text style={[styles.updated, { color: colors.textMuted }]}>{page.updated ?? "Last updated: August 14, 2026"}</Text>
-        </View>
-      </View>
 
-      <View style={[styles.content, compact && styles.contentCompact]}>
-        <View style={[styles.notice, { backgroundColor: colors.surface }]}>
-          <Ionicons name="information-circle-outline" size={20} color={BRAND} />
-          <Text style={[styles.noticeText, { color: colors.textSecondary }]}>
-            {"Review this document here in AfuChat. Related account and privacy controls are available in Settings."}
-          </Text>
+          <View style={styles.desktopSidebar}>
+            <View style={[styles.sideCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }]}>
+              <Text style={[styles.sideLabel, { color: colors.textMuted }]}>LEGAL DOCUMENTS</Text>
+              {LEGAL_DOCS.map((doc) => {
+                const active = doc.kind === kind;
+                return (
+                  <Pressable
+                    key={doc.kind}
+                    onPress={() => { if (!active) navigateTo(`/${doc.kind}`); }}
+                    style={[styles.sideLink, active && { backgroundColor: colors.surface }]}
+                    accessibilityRole="link"
+                  >
+                    <Ionicons name={doc.icon} size={16} color={active ? BRAND : colors.textMuted} />
+                    <Text style={[styles.sideLinkText, { color: active ? BRAND : colors.textSecondary }]}>{doc.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={[styles.sideCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }]}>
+              <Text style={[styles.sideLabel, { color: colors.textMuted }]}>NEED HELP?</Text>
+              <Text style={[styles.sideHelpText, { color: colors.textSecondary }]}>
+                Questions about this document, your account, or your data? Our support team can help.
+              </Text>
+              <Pressable
+                onPress={() => Linking.openURL("mailto:support@afuchat.com").catch(() => {})}
+                style={[styles.sideBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+                accessibilityRole="link"
+              >
+                <Ionicons name="mail-outline" size={15} color={BRAND} />
+                <Text style={[styles.sideBtnText, { color: BRAND }]}>Contact support</Text>
+              </Pressable>
+            </View>
+          </View>
         </View>
-        {page.sections.map((section) => (
-          <LegalSection key={section.title} section={section} accent={BRAND} colors={colors} />
-        ))}
-      </View>
+      ) : (
+        <>
+          <View style={[styles.hero, { backgroundColor: colors.background }, compact && styles.heroCompact]}>
+            <View style={styles.heroInner}>{heroContent}</View>
+          </View>
+
+          <View style={[styles.content, compact && styles.contentCompact]}>
+            {documentBody}
+          </View>
+        </>
+      )}
 
       <View style={[styles.footer, { backgroundColor: colors.background }]}>
         <AfuBrandLockup size={20} />
@@ -526,6 +592,80 @@ const styles = StyleSheet.create({
     paddingBottom: 52,
   },
   contentCompact: { paddingHorizontal: 20, paddingTop: 24 },
+  desktopGrid: {
+    width: "100%" as any,
+    maxWidth: 1120,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 36,
+    paddingHorizontal: 28,
+    paddingTop: 40,
+  },
+  desktopCard: {
+    ...DESKTOP_CARD_SHADOW,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    borderRadius: 30,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 44,
+  },
+  desktopDivider: { height: 1, marginVertical: 30 },
+  desktopSidebar: {
+    width: 288,
+    flexShrink: 0,
+    gap: 16,
+    position: "sticky" as any,
+    top: 24,
+  },
+  sideCard: {
+    ...DESKTOP_CARD_SHADOW,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 18,
+    gap: 4,
+  },
+  sideLabel: {
+    fontSize: 10.5,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 1.3,
+    marginBottom: 8,
+    textAlign: "left",
+  },
+  sideLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+  },
+  sideLinkText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13.5,
+    fontFamily: "Inter_500Medium",
+    textAlign: "left",
+  },
+  sideHelpText: {
+    fontSize: 12.5,
+    lineHeight: 19,
+    fontFamily: "Inter_400Regular",
+    textAlign: "left",
+  },
+  sideBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 40,
+    borderRadius: 999,
+    borderWidth: 1,
+    marginTop: 12,
+  },
+  sideBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   notice: {
     flexDirection: "row",
     alignItems: "flex-start",

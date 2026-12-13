@@ -125,6 +125,104 @@ export function routeScreenIdentityFromLocation(pathname: string): string | null
   return pathname ? normalizePath(pathname) : null;
 }
 
+// ── Sub-page chain policy ─────────────────────────────────────────────────────
+// Back exists only for walking a sub-page chain: a chain root and the pages
+// opened from it. A page that is left behind is erased from history, so Back
+// never restores a screen the user has already moved on from.
+//
+//   profile → followers → Back → profile          (a deeper page stacks)
+//   profile → chat → Back → profile               (a root stays underneath)
+//   profile → followers → chat → Back → profile   (the followers page is gone)
+//   chat A → chat B → Back → wherever A came from (chat A is gone)
+//
+// The same rules apply app-wide: sibling pages (two settings pages, two posts,
+// two profiles, two conversations) replace each other instead of stacking.
+
+/** Route families: screens in one family share a chain. */
+const CHAIN_SECTION_ALIASES: Record<string, string> = {
+  chat: "chats",
+  "chat-info": "chats",
+  contact: "profile",
+  id: "profile",
+  followers: "profile",
+};
+
+/** Screens that belong to a chain but are not its root. */
+const CHAIN_NON_ROOT_SCREENS = new Set(["/followers"]);
+
+/** A profile page is an entry point wherever its route lives. */
+const CHAIN_ROOT_PREFIXES = ["/contact/", "/id/"];
+
+function chainSegments(screenIdentity: string): string[] {
+  return normalizePath(screenIdentity).split("/").filter(Boolean);
+}
+
+/** The chain a screen belongs to (for example `profile`, `chats`, `settings`). */
+export function chainSectionOf(screenIdentity: string | null | undefined): string | null {
+  if (!screenIdentity) return null;
+  const [first = ""] = chainSegments(screenIdentity);
+  if (!first) return "home";
+  if (first.startsWith("@")) return "profile";
+  return CHAIN_SECTION_ALIASES[first] ?? first;
+}
+
+/** A chain root is an entry page: a tab, a profile, or a section index. */
+export function isChainRootScreen(screenIdentity: string | null | undefined): boolean {
+  if (!screenIdentity) return false;
+  const segments = chainSegments(screenIdentity);
+  if (segments.length === 0) return true;
+  if (segments.length === 1) return !CHAIN_NON_ROOT_SCREENS.has(`/${segments[0]}`);
+  const screen = `/${segments.join("/")}`;
+  return CHAIN_ROOT_PREFIXES.some((prefix) => screen.startsWith(prefix));
+}
+
+/** True when the destination sits one level deeper inside the current chain. */
+function isChainChildScreen(destinationScreen: string, currentScreen: string): boolean {
+  const destination = chainSegments(destinationScreen);
+  const current = chainSegments(currentScreen);
+  if (destination.length > current.length) return true;
+  // A conversation's info pages are children of that conversation.
+  return (
+    destination.length === 2 &&
+    current.length === 2 &&
+    destination[0] === "chat-info" &&
+    current[0] === "chat" &&
+    destination[1] === current[1]
+  );
+}
+
+/** True when this navigation should replace the current screen in history. */
+export function shouldReplaceChainHistory(
+  destinationScreen: string | null,
+  currentScreen: string | null,
+): boolean {
+  if (!destinationScreen || !currentScreen) return false;
+  if (destinationScreen === currentScreen) return false;
+
+  const destinationSection = chainSectionOf(destinationScreen);
+  const currentSection = chainSectionOf(currentScreen);
+  const currentIsRoot = isChainRootScreen(currentScreen);
+
+  if (destinationSection !== currentSection) {
+    // Leaving the chain erases the page left behind, unless that page is the
+    // root the new page is opened from.
+    return !currentIsRoot;
+  }
+
+  if (currentIsRoot) {
+    // The root stays underneath everything opened from it, but one root does
+    // not stack on another root of the same chain (profile → profile).
+    return isChainRootScreen(destinationScreen);
+  }
+
+  // A deeper page in the same chain stacks on top of the current page.
+  if (isChainChildScreen(destinationScreen, currentScreen)) return false;
+  // Returning to the chain root reuses the entry already in the stack.
+  if (isChainRootScreen(destinationScreen)) return false;
+  // Sideways to a sibling page: the page left behind is erased.
+  return true;
+}
+
 /** Normalize duplicate native URL events, including Android scheme variants. */
 export function incomingLinkEventKey(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -193,6 +291,11 @@ export class NavigationRouteGate {
   constructor(duplicateWindowMs = 5_000, maxVisitedRoutes = 200) {
     this.duplicateWindowMs = duplicateWindowMs;
     this.maxVisitedRoutes = maxVisitedRoutes;
+  }
+
+  /** The screen identity of the focused route (route groups removed). */
+  getCurrentScreenIdentity(): string | null {
+    return this.currentScreenIdentity;
   }
 
   updateCurrentRoute(identity: string | null, screenIdentity: string | null): void {

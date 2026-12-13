@@ -17,6 +17,9 @@ import { GlassBackButton } from "@/components/ui/GlassBackButton";
 import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import AfuTextInput from "@/components/ui/AfuTextInput";
 import AuthContent from "@/components/ui/AuthContent";
+import AuthDesktopHero from "@/components/web/AuthDesktopHero";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
+import AuthLanguagePicker from "@/components/web/AuthLanguagePicker";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/context/LanguageContext";
@@ -88,22 +91,26 @@ export default function ResetPasswordNative() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: colors.background, flexDirection: desktopWeb ? "row" : "column" }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
+      <AuthDesktopHero />
+      <View style={{ flex: 1, minWidth: 0, position: "relative" }}>
+      <AuthLanguagePicker />
       <ScrollView
+        style={{ flex: 1, minWidth: 0 }}
         contentContainerStyle={[
           s.root,
           desktopWeb && s.rootDesktop,
           {
             backgroundColor: colors.background,
             paddingTop: desktopWeb
-              ? Math.max(67, insets.top + 24)
+              ? 32
               : Math.max(56, insets.top + 24),
           },
         ]}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator
       >
         <AuthContent
           style={[
@@ -116,7 +123,7 @@ export default function ResetPasswordNative() {
           style={s.back}
           onPress={() => step === "code" ? setStep("email") : router.back()}
           icon="chevron-back"
-          label={step === "code" ? "Back" : "Sign in"}
+          label={step === "code" ? t("Back") : t("Sign in")}
         />
 
         {/* Icon — flat, no box */}
@@ -129,12 +136,12 @@ export default function ResetPasswordNative() {
 
         {/* Title */}
         <Text style={[s.title, { color: colors.text }]}>
-          {step === "email" ? "Forgot password?" : "Create new password"}
+          {step === "email" ? t("Forgot password?") : t("Create new password")}
         </Text>
         <Text style={[s.sub, { color: colors.textMuted }]}>
           {step === "email"
-            ? "Enter your email and we'll send a 6-digit reset code."
-            : `Code sent to ${email}. Enter it below with your new password.`}
+            ? t("Enter your email and we'll send a 6-digit reset code.")
+            : t("Code sent to {{email}}. Enter it below with your new password.", { email })}
         </Text>
 
         {/* Error */}
@@ -242,6 +249,7 @@ export default function ResetPasswordNative() {
         )}
         </AuthContent>
       </ScrollView>
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -250,9 +258,10 @@ const s = StyleSheet.create({
   root: { flexGrow: 1, padding: 28, paddingTop: 56 },
   rootDesktop: { justifyContent: "center", paddingTop: 48, paddingBottom: 48 },
   authCardDesktop: {
+    ...DESKTOP_CARD_SHADOW,
     flexGrow: 0,
     width: "100%",
-    maxWidth: 560,
+    maxWidth: 460,
     padding: 36,
     borderRadius: 28,
     borderWidth: StyleSheet.hairlineWidth,

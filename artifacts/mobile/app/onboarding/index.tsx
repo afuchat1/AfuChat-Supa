@@ -25,12 +25,19 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useDeviceAdaptation } from "@/hooks/useDeviceAdaptation";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
+import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
+import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
+import { DEFAULT_UI_LANGUAGE, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
+import { useLanguage } from "@/context/LanguageContext";
+import { localizedCountryName } from "@/lib/countryNames";
+import { formatDate } from "@/lib/i18n";
 import * as Haptics from "@/lib/haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { supabase } from "@/lib/supabase";
 import { uploadAvatar as uploadAvatarMedia } from "@/lib/mediaUpload";
 import { useAuth } from "@/context/AuthContext";
+import { setOnboardingCompleted } from "@/lib/onboardingState";
 import { useTheme } from "@/hooks/useTheme";
 import { showAlert } from "@/lib/alert";
 import { getGoogleProfileDetails } from "@/lib/googleOAuth";
@@ -45,6 +52,9 @@ import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import { ensureAfuAiChat } from "@/lib/afuAiBot";
 import { checkUsernameAvailability, usernamePurchasePrompt } from "@/lib/usernameAvailability";
+import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import CountryFlag from "@/components/ui/CountryFlag";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import OnboardingBackdrop from "@/components/onboarding/OnboardingBackdrop";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -87,27 +97,10 @@ function getDaysInMonth(month: number, year: number) {
   return new Date(year, month, 0).getDate();
 }
 
-// ─── Dot indicator ─────────────────────────────────────────────────────────────
-function DotIndicator({ index, step, accent }: { index: number; step: number; accent: string }) {
-  const isActive = index === step - 1;
-  return (
-    <View
-      style={[
-        st.dot,
-        {
-          width:        isActive ? 20 : 7,
-          borderRadius: isActive ? 5 : 3.5,
-          opacity:      isActive ? 1 : 0.3,
-          backgroundColor: accent,
-        },
-      ]}
-    />
-  );
-}
-
 // ─── Main screen ───────────────────────────────────────────────────────────────
 export default function OnboardingScreen() {
   const { colors } = useTheme();
+  const { t, preferredLang, setPreferredLang } = useLanguage();
   const { user, profile, refreshProfile } = useAuth();
   const { safeAreaInsets: insets } = useDeviceAdaptation();
   const { width } = useWindowDimensions();
@@ -120,6 +113,8 @@ export default function OnboardingScreen() {
   const [hydratedUserId, setHydratedUserId] = useState<string | null>(null);
   const draftRef = useRef<Record<string, any> | null>(null);
   const draftCompletedRef = useRef(false);
+  // Accounts already handed back to the app from this screen in this session.
+  const selfHealAttemptedRef = useRef<Set<string>>(new Set());
   const handleInputRef = useRef<any>(null);
   const scrollRef = useRef<any>(null);
   const displayNameInputRef = useRef<any>(null);
@@ -208,6 +203,21 @@ export default function OnboardingScreen() {
     return () => { active = false; };
   }, [userId, activeDraftKey]);
 
+  // A finished account must never be held in setup. If the profile already
+  // says setup is done (completed on another device, or the app closed before
+  // the last navigation), remember it locally and hand the user back to the
+  // app. One attempt per account per session so a stale cache can never bounce
+  // the user between setup and chats.
+  const profileOnboardingDone =
+    currentProfile?.onboarding_completed === true;
+  useEffect(() => {
+    if (!userId || !profileOnboardingDone || draftCompletedRef.current) return;
+    setOnboardingCompleted(userId, true);
+    if (selfHealAttemptedRef.current.has(userId)) return;
+    selfHealAttemptedRef.current.add(userId);
+    router.replace("/(tabs)/chats");
+  }, [userId, profileOnboardingDone]);
+
   const draftSnapshot = {
     version: 1, step, displayName, handle, selectedCountry, phoneNumber,
     dobDay, dobMonth, dobYear, gender,
@@ -237,10 +247,48 @@ export default function OnboardingScreen() {
     return () => subscription.remove();
   }, [activeDraftKey, hydratedUserId, userId]);
 
+  // Flush the latest snapshot before the page closes or reloads on web, so a
+  // refresh mid-setup never loses what the user already entered.
+  useEffect(() => {
+    if (Platform.OS !== "web" || !activeDraftKey || hydratedUserId !== userId) return;
+    if (typeof window === "undefined") return;
+    const flush = () => {
+      if (draftCompletedRef.current || !draftRef.current) return;
+      AsyncStorage.setItem(activeDraftKey, JSON.stringify(draftRef.current)).catch(() => {});
+    };
+    window.addEventListener("beforeunload", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [activeDraftKey, hydratedUserId, userId]);
+
   // ── Navigation helpers ────────────────────────────────────────────────────────
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [step]);
+
+  // The last step is the full profile preview: give its scroll area a visible,
+  // themed scrollbar on web so long summaries read as scrollable.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-onboarding-summary-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      [data-afu-scroll="onboarding-summary"] { scrollbar-width: thin; scrollbar-color: ${colors.textMuted} transparent; }
+      [data-afu-scroll="onboarding-summary"]::-webkit-scrollbar { width: 8px; }
+      [data-afu-scroll="onboarding-summary"]::-webkit-scrollbar-track { background: transparent; }
+      [data-afu-scroll="onboarding-summary"]::-webkit-scrollbar-thumb {
+        background: ${colors.textMuted}80;
+        border-radius: 999px;
+      }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
 
   function goNext() {
     if (step >= TOTAL_STEPS) return;
@@ -274,7 +322,7 @@ export default function OnboardingScreen() {
       case 4:
         return selectedInterests.size >= 3;
       case 5:
-        return true;
+        return Boolean(currentAvatarUrl);
       default:
         return false;
     }
@@ -391,6 +439,17 @@ export default function OnboardingScreen() {
   function normalizeLocalNumber(raw: string): string {
     const digits = raw.replace(/\D/g, "");
     return digits.startsWith("0") ? digits.replace(/^0+/, "") : digits;
+  }
+
+  // Longest national number the selected country's plan allows (Uganda: 9
+  // digits after the trunk 0), so the field cannot accept extra digits.
+  function maxPhoneDigits(): number {
+    if (!selectedCountry) return 15;
+    return Math.max(...selectedCountry.phoneLength);
+  }
+
+  function limitPhoneDigits(raw: string): string {
+    return normalizeLocalNumber(raw).slice(0, maxPhoneDigits());
   }
 
   function formatPhoneForDisplay(raw: string): string {
@@ -572,6 +631,9 @@ export default function OnboardingScreen() {
     }
 
     draftCompletedRef.current = true;
+    // Persist completion on this device before navigating, so a refresh or a
+    // cold start never asks a finished account to set up again.
+    setOnboardingCompleted(userId, true);
     if (activeDraftKey) await AsyncStorage.removeItem(activeDraftKey).catch(() => {});
     try { const { rewardXp } = await import("../../lib/rewardXp"); await rewardXp("profile_completed"); } catch (_) {}
     await refreshProfile().catch(() => {});
@@ -587,23 +649,40 @@ export default function OnboardingScreen() {
   }
 
   // ── Derived display data ─────────────────────────────────────────────────────
+  // Country names come from the runtime's CLDR data, so the list and the
+  // search both follow the selected UI language.
+  const countryNameOf = (c: { code: string; name: string }) =>
+    localizedCountryName(c.code, c.name, preferredLang);
   const filteredCountries = countrySearch.trim()
-    ? getCountries().filter((c) => c.name.toLowerCase().includes(countrySearch.toLowerCase()) || c.dial.includes(countrySearch) || c.code.toLowerCase().includes(countrySearch.toLowerCase()))
+    ? getCountries().filter(
+        (c) =>
+          countryNameOf(c).toLowerCase().includes(countrySearch.toLowerCase()) ||
+          c.name.toLowerCase().includes(countrySearch.toLowerCase()) ||
+          c.dial.includes(countrySearch) ||
+          c.code.toLowerCase().includes(countrySearch.toLowerCase()),
+      )
     : getCountries();
 
   const currentYear = new Date().getFullYear();
   const years = Array.from({ length: currentYear - 1920 - 12 }, (_, i) => currentYear - 13 - i);
   const days  = Array.from({ length: getDaysInMonth(dobMonth, dobYear) }, (_, i) => i + 1);
 
+  // Month names follow the selected UI language instead of staying English.
+  const monthName = (month: number, style: "long" | "short" = "long") => {
+    if (!month) return "";
+    try {
+      return formatDate(new Date(2020, month - 1, 15), preferredLang, { month: style });
+    } catch {
+      return style === "short" ? MONTHS[month - 1].slice(0, 3) : MONTHS[month - 1];
+    }
+  };
+
   // ── Step renderers (identical content to original) ───────────────────────────
   function renderStep1() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="person-add-outline" size={20} color={colors.accent} />
-          </View>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Create your profile</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Create your profile")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Choose the name people see and a username they can use to find you."}
           </Text>
@@ -611,63 +690,60 @@ export default function OnboardingScreen() {
 
         <View style={st.fieldsGroup}>
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Display Name</Text>
-            <View style={[st.field, {
-              backgroundColor: colors.inputBg,
-              borderColor: focusedField === "displayName" ? colors.accent : colors.border,
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Display Name")}</Text>
+            <View style={[st.fieldShell, {
+              backgroundColor: colors.background,
+              borderColor: focusedField === "displayName" ? colors.accent : "transparent",
             }]}>
-              <Ionicons name="person" size={18} color={focusedField === "displayName" ? colors.accent : colors.textMuted} style={st.fieldIcon} />
-              <TextInput
-                ref={displayNameInputRef}
-                appearance="embedded"
-                style={[st.input, { color: colors.text }]}
-                placeholder="e.g. John Doe"
-                placeholderTextColor={colors.textMuted}
-                value={displayName}
-                onChangeText={(value) => {
-                  displayNameEditedRef.current = true;
-                  setDisplayName(value);
-                }}
-                autoCapitalize="words"
-                returnKeyType="next"
-                onSubmitEditing={() => handleInputRef.current?.focus()}
-                onFocus={() => focusInput("displayName", displayNameInputRef)}
-                onBlur={() => blurInput("displayName", displayNameInputRef)}
-              />
+              <View style={st.inputSlot}>
+                <TextInput
+                  ref={displayNameInputRef}
+                  appearance="embedded"
+                  style={[st.input, { color: colors.text }]}
+                  placeholder={t("e.g. John Doe")}
+                  placeholderTextColor={colors.textMuted}
+                  value={displayName}
+                  onChangeText={(value) => {
+                    displayNameEditedRef.current = true;
+                    setDisplayName(value);
+                  }}
+                  autoCapitalize="words"
+                  returnKeyType="next"
+                  onSubmitEditing={() => handleInputRef.current?.focus()}
+                  onFocus={() => focusInput("displayName", displayNameInputRef)}
+                  onBlur={() => blurInput("displayName", displayNameInputRef)}
+                />
+              </View>
             </View>
           </View>
 
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Username</Text>
-            <View style={[st.field, {
-              backgroundColor: colors.inputBg,
-              borderColor: focusedField === "handle" ? colors.accent : colors.border,
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Username")}</Text>
+            <View style={[st.fieldShell, {
+              backgroundColor: colors.background,
+              borderColor: focusedField === "handle" ? colors.accent : "transparent",
             }]}>
-              <Ionicons
-                name="at"
-                size={18}
-                color={handleStatus === "available" ? "#34C759" : handleStatus === "taken" || handleStatus === "invalid_format" ? "#FF3B30" : focusedField === "handle" ? colors.accent : colors.textMuted}
-                style={st.fieldIcon}
-              />
-              <TextInput
-                ref={handleInputRef}
-                appearance="embedded"
-                style={[st.input, { color: colors.text }]}
-                placeholder="e.g. johndoe"
-                placeholderTextColor={colors.textMuted}
-                value={handle}
-                onChangeText={(t) => setHandle(t.replace(/[^a-zA-Z0-9_@]/g, "").toLowerCase())}
-                autoCapitalize="none"
-                autoCorrect={false}
-                onFocus={() => focusInput("handle", handleInputRef)}
-                onBlur={() => blurInput("handle", handleInputRef)}
-              />
+              <View style={st.inputSlot}>
+                <TextInput
+                  ref={handleInputRef}
+                  appearance="embedded"
+                  style={[st.input, { color: colors.text }]}
+                  placeholder={t("e.g. johndoe")}
+                  placeholderTextColor={colors.textMuted}
+                  value={handle}
+                  onChangeText={(t) => setHandle(t.replace(/[^a-zA-Z0-9_@]/g, "").toLowerCase())}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  onFocus={() => focusInput("handle", handleInputRef)}
+                  onBlur={() => blurInput("handle", handleInputRef)}
+                />
+              </View>
               {handleStatus === "checking" && <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 8 }} />}
               {handleStatus === "available" && <Ionicons name="checkmark-circle" size={20} color="#34C759" style={{ marginRight: 8 }} />}
               {(handleStatus === "taken" || handleStatus === "listed") && <Ionicons name="close-circle" size={20} color="#FF3B30" style={{ marginRight: 8 }} />}
             </View>
-            {handleStatus === "invalid_format" && <Text style={st.errorHint}>Use only letters, numbers, and underscores (min 3 chars)</Text>}
-            {handleStatus === "taken" && <Text style={st.errorHint}>Username already taken</Text>}
+            {handleStatus === "invalid_format" && <Text style={st.errorHint}>{t("Use only letters, numbers, and underscores (min 3 chars)")}</Text>}
+            {handleStatus === "taken" && <Text style={st.errorHint}>{t("Username already taken")}</Text>}
             {handleStatus === "available" && <Text style={st.successHint}>✓ @{handle.replace(/[^a-zA-Z0-9_]/g,"").toLowerCase()} is available</Text>}
             {handleStatus === "taken" && takenHandleProfile && (
               <View style={[st.takenCard, { backgroundColor: colors.inputBg, borderColor: "#FF3B30" }]}>
@@ -679,7 +755,7 @@ export default function OnboardingScreen() {
                   </View>
                 </View>
                 <TouchableOpacity style={[st.takenLoginBtn, { backgroundColor: colors.accent }]} onPress={() => router.replace("/(auth)/login")}>
-                  <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>Log In Instead</Text>
+                  <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{t("Log In Instead")}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -692,7 +768,7 @@ export default function OnboardingScreen() {
                   </Text>
                 </View>
                 <TouchableOpacity style={[st.takenLoginBtn, { backgroundColor: colors.accent }]} onPress={() => router.push("/app/afuusernames")}>
-                  <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>Buy username</Text>
+                  <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{t("Buy username")}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -707,10 +783,7 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="phone-portrait-outline" size={20} color={colors.accent} />
-          </View>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Add account recovery</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Add account recovery")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Add a number to recover your account and find people you know. It is never shown publicly."}
           </Text>
@@ -718,17 +791,17 @@ export default function OnboardingScreen() {
 
         <View style={st.fieldsGroup}>
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Country</Text>
-            <TouchableOpacity style={[st.field, { backgroundColor: colors.inputBg }]} onPress={() => setShowCountryPicker(true)}>
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Country")}</Text>
+            <TouchableOpacity style={[st.fieldShell, { backgroundColor: colors.background }]} onPress={() => setShowCountryPicker(true)}>
               {selectedCountry ? (
                 <>
-                  <Text style={st.countryFlag}>{selectedCountry.flag}</Text>
-                  <Text style={[st.countryName, { color: colors.text }]}>{selectedCountry.name}</Text>
+                  <View style={st.countryFlagWrap}><CountryFlag code={selectedCountry.code} size={22} /></View>
+                  <Text style={[st.countryName, { color: colors.text }]}>{countryNameOf(selectedCountry)}</Text>
                 </>
               ) : (
                 <>
                   <Ionicons name="globe" size={18} color={colors.textMuted} style={st.fieldIcon} />
-                  <Text style={[st.placeholderText, { color: colors.textMuted }]}>Select your country</Text>
+                  <Text style={[st.placeholderText, { color: colors.textMuted }]}>{t("Select your country")}</Text>
                 </>
               )}
               <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
@@ -737,36 +810,38 @@ export default function OnboardingScreen() {
 
           {selectedCountry && (
             <View style={st.fieldWrap}>
-              <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Phone Number</Text>
+              <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Phone Number")}</Text>
               <View style={st.phoneRow}>
-                <View style={[st.dialCodeBox, { backgroundColor: colors.inputBg }]}>
-                  <Text style={st.countryFlag}>{selectedCountry.flag}</Text>
+                <View style={[st.dialCodeBox, { backgroundColor: colors.background }]}>
+                  <View style={st.countryFlagWrap}><CountryFlag code={selectedCountry.code} size={22} /></View>
                   <Text style={[st.dialCodeText, { color: colors.text }]}>{selectedCountry.dial}</Text>
                 </View>
                 <View style={[st.phoneField, {
-                  backgroundColor: colors.inputBg,
-                  borderColor: focusedField === "phone" ? colors.accent : colors.border,
+                  backgroundColor: colors.background,
+                  borderColor: focusedField === "phone" ? colors.accent : "transparent",
                   flex: 1,
                 }]}>
-                  <TextInput
-                    ref={phoneInputRef}
-                    appearance="embedded"
-                    style={[st.input, { color: colors.text }]}
-                    placeholder="e.g. 772 123 456"
-                    placeholderTextColor={colors.textMuted}
-                    value={phoneNumber}
-                    onChangeText={(t) => setPhoneNumber(formatPhoneForDisplay(t))}
-                    keyboardType="phone-pad"
-                    onFocus={() => focusInput("phone", phoneInputRef)}
-                    onBlur={() => blurInput("phone", phoneInputRef)}
-                  />
+                  <View style={st.inputSlot}>
+                    <TextInput
+                      ref={phoneInputRef}
+                      appearance="embedded"
+                      style={[st.input, { color: colors.text }]}
+                      placeholder={t("e.g. 772 123 456")}
+                      placeholderTextColor={colors.textMuted}
+                      value={phoneNumber}
+                      onChangeText={(t) => setPhoneNumber(formatPhoneForDisplay(limitPhoneDigits(t)))}
+                      keyboardType="phone-pad"
+                      onFocus={() => focusInput("phone", phoneInputRef)}
+                      onBlur={() => blurInput("phone", phoneInputRef)}
+                    />
+                  </View>
                   {phoneAvailStatus === "checking" && <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 8 }} />}
                   {phoneAvailStatus === "available" && <Ionicons name="checkmark-circle" size={20} color="#34C759" style={{ marginRight: 8 }} />}
                   {phoneAvailStatus === "taken" && <Ionicons name="close-circle" size={20} color="#FF3B30" style={{ marginRight: 8 }} />}
                 </View>
               </View>
-              {!!phoneNumber && !phoneV.valid && phoneV.reason === "tooShort" && <Text style={[st.fieldHint, { color: colors.textMuted }]}>Number seems too short</Text>}
-              {!!phoneNumber && !phoneV.valid && phoneV.reason === "tooLong"  && <Text style={st.errorHint}>Number seems too long</Text>}
+              {!!phoneNumber && !phoneV.valid && phoneV.reason === "tooShort" && <Text style={[st.fieldHint, { color: colors.textMuted }]}>{t("Number seems too short")}</Text>}
+              {!!phoneNumber && !phoneV.valid && phoneV.reason === "tooLong"  && <Text style={st.errorHint}>{t("Number seems too long")}</Text>}
               {phoneV.valid && phoneAvailStatus === "available" && <Text style={st.successHint}>✓ Phone number is available</Text>}
               {phoneAvailStatus === "taken" && takenPhoneProfile && (
                 <View style={[st.takenCard, { backgroundColor: colors.inputBg, borderColor: "#FF3B30" }]}>
@@ -778,7 +853,7 @@ export default function OnboardingScreen() {
                     </View>
                   </View>
                   <TouchableOpacity style={[st.takenLoginBtn, { backgroundColor: colors.accent }]} onPress={() => router.replace("/(auth)/login")}>
-                    <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>Log In Instead</Text>
+                    <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{t("Log In Instead")}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -793,10 +868,7 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="calendar-outline" size={20} color={colors.accent} />
-          </View>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Set your profile details</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Set your profile details")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Your birthday is private and used only for age verification and recommendations."}
           </Text>
@@ -804,18 +876,18 @@ export default function OnboardingScreen() {
 
         <View style={st.fieldsGroup}>
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Date of Birth</Text>
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Date of Birth")}</Text>
             <View style={st.dobRow}>
               {(["day","month","year"] as const).map((part) => (
                 <TouchableOpacity
                   key={part}
-                  style={[st.dobSelector, { backgroundColor: colors.inputBg, flex: part === "month" ? 1.4 : 1 }]}
+                  style={[st.dobSelector, { backgroundColor: colors.background, flex: part === "month" ? 1.4 : 1 }]}
                   onPress={() => setShowDobPicker(part)}
                 >
                   <Text style={[st.dobSelectorText, {
                     color: (part === "day" ? dobDay : part === "month" ? dobMonth : dobYear) ? colors.text : colors.textMuted,
                   }]}>
-                    {part === "day" ? (dobDay || "Day") : part === "month" ? (dobMonth ? MONTHS[dobMonth - 1].slice(0, 3) : "Month") : (dobYear || "Year")}
+                    {part === "day" ? (dobDay || t("Day")) : part === "month" ? (dobMonth ? monthName(dobMonth, "short") : t("Month")) : (dobYear || t("Year"))}
                   </Text>
                   <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
                 </TouchableOpacity>
@@ -824,9 +896,9 @@ export default function OnboardingScreen() {
           </View>
 
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Gender</Text>
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Gender")}</Text>
             <View style={st.genderRow}>
-              {([["male","Male","♂"], ["female","Female","♀"]] as const).map(([val, label, icon]) => (
+              {([["male",t("Male"),"♂"], ["female",t("Female"),"♀"]] as const).map(([val, label, icon]) => (
                 <TouchableOpacity
                   key={val}
                   style={[st.genderBtn, { backgroundColor: gender === val ? colors.accent : colors.inputBg }]}
@@ -847,10 +919,7 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="sparkles-outline" size={20} color={colors.accent} />
-          </View>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Personalize your feed</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Personalize your feed")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Pick at least three interests to shape the people, communities and conversations you discover."}
           </Text>
@@ -859,7 +928,7 @@ export default function OnboardingScreen() {
         <View style={st.fieldsGroup}>
           <View>
             <Text style={[st.interestCount, { color: colors.textSecondary, textAlign: "left", marginBottom: 10 }]}>
-              {selectedInterests.size}/3 minimum selected
+              {selectedInterests.size}/3
             </Text>
             <View style={st.interestsGrid}>
               {INTERESTS.map(({ id, label, icon }) => {
@@ -871,7 +940,7 @@ export default function OnboardingScreen() {
                     onPress={() => toggleInterest(id)}
                   >
                     <Ionicons name={icon as any} size={16} color={sel ? "#fff" : colors.textMuted} />
-                    <Text style={[st.interestText, { color: sel ? "#fff" : colors.text }]}>{label}</Text>
+                    <Text style={[st.interestText, { color: sel ? "#fff" : colors.text }]}>{t(label)}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -886,16 +955,9 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <View style={[st.stepIconBadge, { backgroundColor: colors.accent + "18" }]}>
-            <Ionicons name="camera-outline" size={20} color={colors.accent} />
-          </View>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Finish your profile</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Finish your profile")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
-            {googleProfile.avatarUrl && !avatarUri
-              ? "Your Google profile photo is ready to use. You can change it or add one later."
-              : currentAvatarUrl
-                ? "Your current profile photo will stay unless you choose another one."
-                : "A profile photo is optional. You can add one later."}
+            {t("Add a photo so people can recognise you, then start building your place in the AfuChat community.")}
           </Text>
         </View>
 
@@ -916,20 +978,20 @@ export default function OnboardingScreen() {
           </TouchableOpacity>
           <TouchableOpacity onPress={pickAvatar}>
             <Text style={[st.photoActionText, { color: colors.accent }]}>
-              {currentAvatarUrl ? "Change Photo" : "Add Photo (optional)"}
+              {currentAvatarUrl ? t("Change Photo") : t("Add Photo")}
             </Text>
           </TouchableOpacity>
         </View>
 
         <View style={[st.summaryCard, { backgroundColor: colors.inputBg }]}>
-          <Text style={[st.summaryTitle, { color: colors.text }]}>Your Profile Summary</Text>
+          <Text style={[st.summaryTitle, { color: colors.text }]}>{t("Your Profile Summary")}</Text>
           {[
-            ["Name",     displayName],
-            ["Username", `@${handle.replace(/[^a-zA-Z0-9_]/g,"").toLowerCase()}`],
-                  ["Country",  `${selectedCountry?.flag ?? ""} ${selectedCountry?.name ?? "N/A"}`],
-            ["Phone",    `${selectedCountry?.dial ?? ""} ${phoneNumber}`],
-            ["Born",     `${dobDay} ${MONTHS[dobMonth - 1] ?? ""} ${dobYear}`],
-                  ["Gender",   gender === "male" ? "Male" : gender === "female" ? "Female" : "N/A"],
+            [t("Name"),     displayName],
+            [t("Username"), `@${handle.replace(/[^a-zA-Z0-9_]/g,"").toLowerCase()}`],
+                  [t("Country"),  `${selectedCountry?.flag ?? ""} ${selectedCountry ? countryNameOf(selectedCountry) : "N/A"}`],
+            [t("Phone"),    `${selectedCountry?.dial ?? ""} ${phoneNumber}`],
+            [t("Date of Birth"), `${dobDay} ${monthName(dobMonth)} ${dobYear}`],
+                  [t("Gender"),   gender === "male" ? t("Male") : gender === "female" ? t("Female") : "N/A"],
           ].map(([label, val]) => (
             <View key={label} style={st.summaryRow}>
               <Text style={[st.summaryLabel, { color: colors.textMuted }]}>{label}</Text>
@@ -946,28 +1008,46 @@ export default function OnboardingScreen() {
   function renderCountryPicker() {
     return (
       <Modal visible={showCountryPicker} animationType="slide" presentationStyle="pageSheet">
-        <View style={[st.modalContainer, { backgroundColor: colors.background }]}>
-          <View style={[st.modalHeader, { borderBottomColor: colors.border }]}>
-            <Text style={[st.modalTitle, { color: colors.text }]}>Select Country</Text>
-            <TouchableOpacity onPress={() => { setShowCountryPicker(false); setCountrySearch(""); }}>
-              <Ionicons name="close" size={24} color={colors.text} />
+        <View style={[st.modalOverlay, desktopWeb && st.modalOverlayDesktop]}>
+        <OnboardingBackdrop />
+        <View style={[st.modalContainer, desktopWeb && st.modalContainerDesktop, { backgroundColor: desktopWeb ? colors.cardSurface : "transparent" }]}>
+          <View style={[st.modalHeader, { borderBottomColor: colors.border, paddingTop: desktopWeb ? 16 : insets.top + 12 }]}>
+            <TouchableOpacity
+              onPress={() => { setShowCountryPicker(false); setCountrySearch(""); }}
+              accessibilityRole="button"
+              accessibilityLabel={t("Go back")}
+              hitSlop={8}
+            >
+              <Ionicons name="chevron-back" size={24} color={colors.text} />
             </TouchableOpacity>
+            <Text numberOfLines={1} style={[st.modalTitle, { color: colors.text }]}>{t("Select Country")}</Text>
+            <View style={st.modalHeaderActions}>
+              <ThemeToggleButton size={34} />
+              <LanguageDropdown
+                compact
+                options={UI_LANGUAGE_OPTIONS}
+                value={preferredLang ?? DEFAULT_UI_LANGUAGE}
+                onChange={(code) => { void setPreferredLang(code); }}
+              />
+            </View>
           </View>
           <FlatList
             data={filteredCountries}
             keyExtractor={(item) => item.code}
             ListHeaderComponent={
-              <View style={[st.searchBox, { backgroundColor: colors.inputBg }]}>
+              <View style={[st.searchShell, { backgroundColor: colors.background }]}>
                 <Ionicons name="search" size={18} color={colors.textMuted} />
-                <TextInput
-                  appearance="embedded"
-                  style={[st.searchInput, { color: colors.text }]}
-                  placeholder="Search country..."
-                  placeholderTextColor={colors.textMuted}
-                  value={countrySearch}
-                  onChangeText={setCountrySearch}
-                  autoFocus
-                />
+                <View style={st.inputSlot}>
+                  <TextInput
+                    appearance="embedded"
+                    style={[st.searchInput, { color: colors.text }]}
+                    placeholder={t("Search country...")}
+                    placeholderTextColor={colors.textMuted}
+                    value={countrySearch}
+                    onChangeText={setCountrySearch}
+                    autoFocus
+                  />
+                </View>
               </View>
             }
             renderScrollComponent={(props) => (
@@ -978,14 +1058,16 @@ export default function OnboardingScreen() {
                 style={[st.countryItem, { borderBottomColor: colors.border }, selectedCountry?.code === item.code && { backgroundColor: colors.inputBg }]}
                 onPress={() => { setSelectedCountry(item); setShowCountryPicker(false); setCountrySearch(""); setPhoneNumber(""); Haptics.selectionAsync(); }}
               >
-                <Text style={st.countryItemFlag}>{item.flag}</Text>
-                <Text style={[st.countryItemName, { color: colors.text }]}>{item.name}</Text>
+                <CountryFlag code={item.code} size={24} />
+                <Text style={[st.countryItemName, { color: colors.text }]}>{countryNameOf(item)}</Text>
                 <Text style={[st.countryItemDial, { color: colors.textMuted }]}>{item.dial}</Text>
                 {selectedCountry?.code === item.code && <Ionicons name="checkmark-circle" size={20} color={colors.accent} style={{ marginLeft: 8 }} />}
               </TouchableOpacity>
             )}
             keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: desktopWeb ? 16 : insets.bottom + 16 }}
           />
+        </View>
         </View>
       </Modal>
     );
@@ -995,42 +1077,60 @@ export default function OnboardingScreen() {
     if (!showDobPicker) return null;
     let data: { label: string; value: number }[] = [];
     let title = "";
-    if (showDobPicker === "day")        { data = days.map((d) => ({ label: String(d), value: d })); title = "Select Day"; }
-    else if (showDobPicker === "month") { data = MONTHS.map((m, i) => ({ label: m, value: i + 1 })); title = "Select Month"; }
-    else                                { data = years.map((y) => ({ label: String(y), value: y })); title = "Select Year"; }
+    if (showDobPicker === "day")        { data = days.map((d) => ({ label: String(d), value: d })); title = t("Select Day"); }
+    else if (showDobPicker === "month") { data = MONTHS.map((_, i) => ({ label: monthName(i + 1), value: i + 1 })); title = t("Select Month"); }
+    else                                { data = years.map((y) => ({ label: String(y), value: y })); title = t("Select Year"); }
 
     return (
       <Modal visible={!!showDobPicker} animationType="slide" presentationStyle="pageSheet">
-        <View style={[st.modalContainer, { backgroundColor: colors.background }]}>
-          <View style={[st.modalHeader, { borderBottomColor: colors.border }]}>
-            <Text style={[st.modalTitle, { color: colors.text }]}>{title}</Text>
-            <TouchableOpacity onPress={() => setShowDobPicker(null)}>
-              <Ionicons name="close" size={24} color={colors.text} />
-            </TouchableOpacity>
+        <View style={[st.modalOverlay, desktopWeb && st.modalOverlayDesktop]}>
+          <OnboardingBackdrop />
+          <View style={[st.modalContainer, desktopWeb && st.modalContainerDesktop, { backgroundColor: desktopWeb ? colors.cardSurface : "transparent" }]}>
+            <View style={[st.modalHeader, { borderBottomColor: colors.border, paddingTop: desktopWeb ? 16 : insets.top + 12 }]}>
+              <TouchableOpacity
+                onPress={() => setShowDobPicker(null)}
+                accessibilityRole="button"
+                accessibilityLabel={t("Go back")}
+                hitSlop={8}
+              >
+                <Ionicons name="chevron-back" size={24} color={colors.text} />
+              </TouchableOpacity>
+              <Text numberOfLines={1} style={[st.modalTitle, { color: colors.text }]}>{title}</Text>
+              <View style={st.modalHeaderActions}>
+                <ThemeToggleButton size={34} />
+                <LanguageDropdown
+                  compact
+                  options={UI_LANGUAGE_OPTIONS}
+                  value={preferredLang ?? DEFAULT_UI_LANGUAGE}
+                  onChange={(code) => { void setPreferredLang(code); }}
+                />
+              </View>
+            </View>
+            <FlatList
+              data={data}
+              keyExtractor={(item) => String(item.value)}
+              renderItem={({ item }) => {
+                const selected = (showDobPicker === "day" && dobDay === item.value) || (showDobPicker === "month" && dobMonth === item.value) || (showDobPicker === "year" && dobYear === item.value);
+                return (
+                  <TouchableOpacity
+                    style={[st.pickerItem, { borderBottomColor: colors.border }, selected && { backgroundColor: colors.inputBg }]}
+                    onPress={() => {
+                      if (showDobPicker === "day") setDobDay(item.value);
+                      else if (showDobPicker === "month") setDobMonth(item.value);
+                      else setDobYear(item.value);
+                      setShowDobPicker(null);
+                      Haptics.selectionAsync();
+                    }}
+                  >
+                    <Text style={[st.pickerItemText, { color: colors.text }]}>{item.label}</Text>
+                    {selected && <Ionicons name="checkmark-circle" size={20} color={colors.accent} />}
+                  </TouchableOpacity>
+                );
+              }}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: desktopWeb ? 16 : insets.bottom + 16 }}
+            />
           </View>
-          <FlatList
-            data={data}
-            keyExtractor={(item) => String(item.value)}
-            renderItem={({ item }) => {
-              const selected = (showDobPicker === "day" && dobDay === item.value) || (showDobPicker === "month" && dobMonth === item.value) || (showDobPicker === "year" && dobYear === item.value);
-              return (
-                <TouchableOpacity
-                  style={[st.pickerItem, { borderBottomColor: colors.border }, selected && { backgroundColor: colors.inputBg }]}
-                  onPress={() => {
-                    if (showDobPicker === "day") setDobDay(item.value);
-                    else if (showDobPicker === "month") setDobMonth(item.value);
-                    else setDobYear(item.value);
-                    setShowDobPicker(null);
-                    Haptics.selectionAsync();
-                  }}
-                >
-                  <Text style={[st.pickerItemText, { color: colors.text }]}>{item.label}</Text>
-                  {selected && <Ionicons name="checkmark-circle" size={20} color={colors.accent} />}
-                </TouchableOpacity>
-              );
-            }}
-            keyboardShouldPersistTaps="handled"
-          />
         </View>
       </Modal>
     );
@@ -1043,23 +1143,57 @@ export default function OnboardingScreen() {
     <React.Fragment>
     <OnboardingBackdrop />
     <View style={st.root}>
-      {/* ── Top bar ── */}
-      <View style={[st.topBar, desktopWeb && st.topBarDesktop, { paddingTop: webTopInset + 8 }]}>
-        {step > 1 ? (
-          <GlassBackButton onPress={goBack} icon="chevron-back" />
-        ) : (
-          <View style={{ width: 44, height: 44 }} />
-        )}
-        <Text style={[st.stepIndicator, { color: colors.textMuted }]}>Step {step} of {TOTAL_STEPS}</Text>
-        <View style={{ width: 44, height: 44 }} />
-      </View>
-
-      {/* ── Page dot indicator ── */}
-      <View style={[st.dotsRow, desktopWeb && st.dotsRowDesktop]}>
-        {stepRenderers.map((_, i) => (
-          <DotIndicator key={i} index={i} step={step} accent={colors.accent} />
-        ))}
-      </View>
+      <View style={desktopWeb ? st.paneDesktop : st.paneMobile}>
+      {/* Desktop: nav controls float outside the card */}
+      {desktopWeb ? (
+        <View style={st.floatingBarDesktop}>
+          {step > 1 ? (
+            <GlassBackButton onPress={goBack} icon="chevron-back" />
+          ) : (
+            <View style={{ width: 40, height: 40 }} />
+          )}
+          <View style={st.navActions}>
+            <ThemeToggleButton size={40} />
+            <LanguageDropdown
+              compact
+              options={UI_LANGUAGE_OPTIONS}
+              value={preferredLang ?? DEFAULT_UI_LANGUAGE}
+              onChange={(code) => { void setPreferredLang(code); }}
+            />
+          </View>
+        </View>
+      ) : null}
+      <View
+        style={
+          desktopWeb
+            ? [st.cardDesktop, DESKTOP_CARD_SHADOW, { backgroundColor: colors.cardSurface, borderColor: colors.border }]
+            : st.cardMobile
+        }
+      >
+      {desktopWeb ? (
+        <View style={st.cardBrandRow}>
+          <AfuBrandLockup size={36} />
+        </View>
+      ) : null}
+      {/* ── Top bar (mobile) ── */}
+      {!desktopWeb ? (
+        <View style={[st.topBar, { paddingTop: webTopInset + 8 }]}>
+          {step > 1 ? (
+            <GlassBackButton onPress={goBack} icon="chevron-back" />
+          ) : (
+            <View style={{ width: 40, height: 40 }} />
+          )}
+          <View style={st.navActions}>
+            <ThemeToggleButton size={40} />
+            <LanguageDropdown
+              compact
+              options={UI_LANGUAGE_OPTIONS}
+              value={preferredLang ?? DEFAULT_UI_LANGUAGE}
+              onChange={(code) => { void setPreferredLang(code); }}
+            />
+          </View>
+        </View>
+      ) : null}
 
       {/* A single vertical scroll container avoids nested pager/keyboard gesture
           conflicts on Android OEM keyboards and keeps the active form mounted. */}
@@ -1070,11 +1204,12 @@ export default function OnboardingScreen() {
         contentContainerStyle={[
           st.scrollContent,
           desktopWeb && [st.scrollContentDesktop, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
-          { paddingBottom: desktopWeb ? 40 : insets.bottom + 140 },
+          { paddingBottom: desktopWeb ? 24 : insets.bottom + 140 },
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={step === TOTAL_STEPS}
+        {...(Platform.OS === "web" ? ({ dataSet: { "afu-scroll": "onboarding-summary" } } as any) : {})}
       >
         {stepRenderers[step - 1]()}
       </KeyboardAwareScrollView>
@@ -1084,7 +1219,7 @@ export default function OnboardingScreen() {
         style={[
           st.bottomBar,
           desktopWeb && st.bottomBarDesktop,
-          { paddingBottom: desktopWeb ? 34 : Math.max(insets.bottom, 16) },
+          { paddingBottom: desktopWeb ? 0 : Math.max(insets.bottom, 16) },
         ]}
       >
         <Pressable
@@ -1102,11 +1237,14 @@ export default function OnboardingScreen() {
             <ActivityIndicator color="#fff" />
           ) : (
             <Text style={[st.nextBtnText, { color: canProceed() ? "#fff" : colors.textMuted }]}>
-              {step === TOTAL_STEPS ? "Get Started" : "Continue"}
+              {step === TOTAL_STEPS ? t("Get Started") : t("Continue")}
             </Text>
           )}
         </Pressable>
       </KeyboardStickyView>
+
+      </View>
+      </View>
 
       {renderCountryPicker()}
       {renderDobPicker()}
@@ -1120,6 +1258,30 @@ export default function OnboardingScreen() {
 const st = StyleSheet.create({
   root:    { flex: 1 },
 
+  // Desktop: brand column + centered form card
+  paneMobile: { flex: 1, minHeight: 0 },
+  cardMobile: { flex: 1, minHeight: 0 },
+  paneDesktop: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto" as any,
+    minWidth: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    paddingVertical: 40,
+  },
+  cardDesktop: {
+    width: "100%",
+    maxWidth: 560,
+    maxHeight: "92%",
+    flexShrink: 1,
+    borderRadius: 32,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  cardBrandRow: { alignItems: "center", paddingTop: 24, paddingBottom: 8 },
+
   // Header
   topBar: {
     width: "100%",
@@ -1131,28 +1293,17 @@ const st = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom:  12,
   },
-  topBarDesktop: {
-    maxWidth: 840,
-    paddingHorizontal: 24,
-    paddingBottom: 16,
+  floatingBarDesktop: {
+    position: "absolute",
+    top: 24,
+    left: 24,
+    right: 24,
+    zIndex: 5,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  stepIndicator: { fontSize: 14, fontFamily: "Inter_500Medium", flexShrink: 1, minWidth: 0, textAlign: "center" },
-
-  // Page dots
-  dotsRow: {
-    flexDirection:  "row",
-    alignItems:     "center",
-    justifyContent: "center",
-    gap:  8,
-    paddingBottom: 14,
-    paddingTop:  2,
-  },
-  dotsRowDesktop: { paddingBottom: 20 },
-  dot: {
-    height: 7,
-    // width animated per DotIndicator
-  },
-
+  navActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   pagerOuter: { flex: 1, minHeight: 0 },
   pagerOuterDesktop: { width: "100%" },
 
@@ -1167,38 +1318,34 @@ const st = StyleSheet.create({
     minWidth: 0,
   },
   scrollContentDesktop: {
-    maxWidth: 840,
-    paddingHorizontal: 40,
-    paddingTop: 36,
-    paddingBottom: 40,
-    flexGrow: 0,
-    borderRadius: 28,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginTop: 8,
-    marginBottom: 120,
+    maxWidth: "100%",
+    paddingHorizontal: 24,
+    paddingTop: 10,
+    paddingBottom: 24,
+    flexGrow: 1,
   },
 
   // Step content layout
-  stepContent: { width: "100%", minWidth: 0, gap: 22 },
-  stepHeader:  { width: "100%", minWidth: 0, alignItems: "stretch", gap: 7 },
-  stepIconBadge: { width: 38, height: 38, alignSelf: "flex-start", borderRadius: 13, alignItems: "center", justifyContent: "center", marginBottom: 2 },
+  stepContent: { width: "100%", minWidth: 0, gap: 20 },
+  stepHeader:  { width: "100%", minWidth: 0, alignItems: "stretch", gap: 8 },
   stepTitle:   { width: "100%", minWidth: 0, flexShrink: 1, fontSize: 24, fontFamily: "Inter_700Bold", textAlign: "left", letterSpacing: -0.4 },
   stepDesc:    { width: "100%", minWidth: 0, flexShrink: 1, fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "left", lineHeight: 21, paddingHorizontal: 0 },
 
   // Form fields
-  fieldsGroup: { gap: 16 },
-  fieldWrap:   { gap: 7 },
+  fieldsGroup: { gap: 18 },
+  fieldWrap:   { gap: 8 },
   fieldLabel:  { minWidth: 0, flexShrink: 1, fontSize: 13, fontFamily: "Inter_600SemiBold", paddingLeft: 2 },
-  field: {
+  fieldShell: {
     flexDirection: "row",
     alignItems:    "center",
     borderRadius:  999,
-    paddingHorizontal: 14,
-    height: 52,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 18,
+    height: 56,
+    borderWidth: 1,
   },
+  inputSlot:   { flex: 1, minWidth: 0 },
   fieldIcon:   { marginRight: 10 },
-  input:       { flex: 1, minWidth: 0, fontSize: 16, fontFamily: "Inter_400Regular", height: 52, outlineStyle: "none" } as any,
+  input:       { flex: 1, minWidth: 0, fontSize: 16, fontFamily: "Inter_400Regular", height: 56, outlineStyle: "none" } as any,
   fieldHint:   { minWidth: 0, flexShrink: 1, fontSize: 12, fontFamily: "Inter_400Regular", paddingLeft: 2 },
   errorHint:   { minWidth: 0, flexShrink: 1, fontSize: 12, fontFamily: "Inter_500Medium",  paddingLeft: 2, color: "#FF3B30" },
   successHint: { minWidth: 0, flexShrink: 1, fontSize: 12, fontFamily: "Inter_500Medium",  paddingLeft: 2, color: "#34C759" },
@@ -1206,20 +1353,20 @@ const st = StyleSheet.create({
   takenLoginBtn: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
 
   // Phone
-  countryFlag:  { fontSize: 22, marginRight: 10 },
+  countryFlagWrap: { marginRight: 10 },
   countryName:  { fontSize: 16, fontFamily: "Inter_400Regular", flex: 1, minWidth: 0, flexShrink: 1 },
   placeholderText: { fontSize: 16, fontFamily: "Inter_400Regular", flex: 1, minWidth: 0, flexShrink: 1 },
   phoneRow:     { width: "100%", minWidth: 0, flexDirection: "row", gap: 8 },
-  dialCodeBox:  { flexDirection: "row", alignItems: "center", borderRadius: 999, paddingHorizontal: 12, height: 52, minWidth: 90, flexShrink: 0 },
+  dialCodeBox:  { flexDirection: "row", alignItems: "center", borderRadius: 999, paddingHorizontal: 16, height: 56, minWidth: 90, flexShrink: 0 },
   dialCodeText: { fontSize: 15, fontFamily: "Inter_500Medium" },
-  phoneField:   { minWidth: 0, flexDirection: "row", alignItems: "center", borderRadius: 999, paddingHorizontal: 14, height: 52, borderWidth: StyleSheet.hairlineWidth },
+  phoneField:   { minWidth: 0, flexDirection: "row", alignItems: "center", borderRadius: 999, paddingHorizontal: 18, height: 56, borderWidth: 1 },
 
   // DOB / gender
   dobRow:          { width: "100%", minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
-  dobSelector:     { minWidth: 0, flexShrink: 1, height: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 999, paddingHorizontal: 14 },
+  dobSelector:     { minWidth: 0, flexShrink: 1, height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 999, paddingHorizontal: 18 },
   dobSelectorText: { minWidth: 0, flexShrink: 1, fontSize: 15, fontFamily: "Inter_500Medium" },
   genderRow:       { width: "100%", minWidth: 0, flexDirection: "row", gap: 12 },
-  genderBtn:       { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 52, paddingHorizontal: 16, borderRadius: 999 },
+  genderBtn:       { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 56, paddingHorizontal: 16, borderRadius: 999 },
   genderText:      { minWidth: 0, flexShrink: 1, fontSize: 16, fontFamily: "Inter_600SemiBold" },
 
   // Interests
@@ -1255,25 +1402,46 @@ const st = StyleSheet.create({
     alignItems: "center",
   },
   bottomBarDesktop: {
-    maxWidth: 840,
+    position: "relative",
+    maxWidth: "100%",
     left: 0,
     right: 0,
-    alignSelf: "center",
+    alignSelf: "stretch",
     backgroundColor: "transparent",
-    paddingHorizontal: 40,
-    paddingTop: 16,
+    paddingHorizontal: 24,
+    paddingTop: 8,
+    paddingBottom: 24,
   },
   nextBtn:     { width: "100%", maxWidth: 560, height: NEXT_BUTTON_HEIGHT, borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 1 },
   nextBtnText: { color: "#fff", fontSize: 17, fontFamily: "Inter_600SemiBold" },
 
   // Modals
+  modalOverlay: { flex: 1 },
+  modalOverlayDesktop: {
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+  },
   modalContainer: { flex: 1 },
-  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 16 },
-  modalTitle:  { fontSize: 18, fontFamily: "Inter_600SemiBold" },
-  searchBox:   { flexDirection: "row", alignItems: "center", margin: 16, borderRadius: 999, paddingHorizontal: 12, height: 44, gap: 8 },
+  modalContainerDesktop: {
+    flexGrow: 0,
+    flexShrink: 1,
+    flexBasis: "auto",
+    width: "100%",
+    maxWidth: 520,
+    height: "82%",
+    borderRadius: 24,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(0,0,0,0.12)",
+  },
+  modalHeader: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 16 },
+  modalTitle:  { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, fontSize: 18, fontFamily: "Inter_600SemiBold", textAlign: "center" },
+  modalHeaderActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  searchShell: { flexDirection: "row", alignItems: "center", margin: 16, borderRadius: 999, paddingHorizontal: 12, height: 44, gap: 8 },
   searchInput: { flex: 1, fontSize: 16, fontFamily: "Inter_400Regular", height: 44 },
   countryItem: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
-  countryItemFlag: { fontSize: 24 },
+
   countryItemName: { fontSize: 16, fontFamily: "Inter_400Regular", flex: 1, minWidth: 0, flexShrink: 1 },
   countryItemDial: { fontSize: 14, fontFamily: "Inter_400Regular", flexShrink: 0 },
   pickerItem:     { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14 },

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Modal,
   Platform,
@@ -10,15 +10,15 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import FlagIcon from "@/components/ui/FlagIcon";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 
-export type LanguageOption = {
-  code: string;
-  name: string;
-  flag: string;
-};
+import type { LanguageOption } from "@/lib/languageOptions";
+
+export type { LanguageOption };
 
 type LanguageDropdownProps = {
   options: LanguageOption[];
@@ -28,6 +28,8 @@ type LanguageDropdownProps = {
   suggestedCode?: string | null;
   /** Detected country name, shown as context inside the open list. */
   detectedCountry?: string | null;
+  /** Small pill trigger for headers and auth screens. */
+  compact?: boolean;
 };
 
 export default function LanguageDropdown({
@@ -36,13 +38,38 @@ export default function LanguageDropdown({
   onChange,
   suggestedCode,
   detectedCountry,
+  compact = false,
 }: LanguageDropdownProps) {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const { height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  // Wide desktop web: open the list as a centred dialog with safe padding
+  // instead of a sheet pinned to the bottom edge.
+  const centeredSheet = Platform.OS === "web" && screenWidth >= 1024;
   const [open, setOpen] = useState(false);
   const current = options.find((option) => option.code === value) ?? options[0];
+
+  // Web: the language list gets a visible, themed scrollbar so it reads as
+  // scrollable. Native uses the platform indicator below.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-language-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      [data-afu-scroll="languages"] { scrollbar-width: thin; scrollbar-color: ${colors.textMuted} transparent; }
+      [data-afu-scroll="languages"]::-webkit-scrollbar { width: 8px; }
+      [data-afu-scroll="languages"]::-webkit-scrollbar-track { background: transparent; }
+      [data-afu-scroll="languages"]::-webkit-scrollbar-thumb {
+        background: ${colors.textMuted}80;
+        border-radius: 999px;
+      }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
 
   function chooseLanguage(code: string) {
     setOpen(false);
@@ -50,7 +77,7 @@ export default function LanguageDropdown({
   }
 
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, compact && styles.wrapperCompact]}>
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
@@ -58,20 +85,26 @@ export default function LanguageDropdown({
         accessibilityState={{ expanded: open }}
         style={({ pressed }) => [
           styles.trigger,
+          compact && styles.triggerCompact,
           { backgroundColor: colors.surface },
+          compact && { borderColor: colors.border },
           pressed && styles.pressed,
         ]}
       >
-        <View style={[styles.flagBubble, { backgroundColor: colors.inputBg }]}>
-          <Text style={styles.flag}>{current?.flag}</Text>
+        <View style={[styles.flagBubble, compact && styles.flagBubbleCompact, { backgroundColor: compact ? "transparent" : colors.inputBg }]}>
+          <FlagIcon code={current?.code} size={compact ? 18 : 22} />
         </View>
-        <Text
-          style={[styles.triggerLabel, { color: colors.text }]}
-          numberOfLines={1}
-        >
-          {current?.name}
-        </Text>
-        <Ionicons name="chevron-down" size={20} color={colors.textSecondary} />
+        {!compact && (
+          <>
+            <Text
+              style={[styles.triggerLabel, { color: colors.text }]}
+              numberOfLines={1}
+            >
+              {current?.name}
+            </Text>
+            <Ionicons name="chevron-down" size={20} color={colors.textSecondary} />
+          </>
+        )}
       </Pressable>
 
       <Modal
@@ -81,7 +114,13 @@ export default function LanguageDropdown({
         onRequestClose={() => setOpen(false)}
         statusBarTranslucent
       >
-        <View style={styles.modalRoot}>
+        <View
+          style={[
+            styles.modalRoot,
+            compact && styles.modalRootCompact,
+            centeredSheet && styles.modalRootCentered,
+          ]}
+        >
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => setOpen(false)}
@@ -92,10 +131,12 @@ export default function LanguageDropdown({
           <View
             style={[
               styles.panel,
+              compact && styles.panelCompact,
+              centeredSheet && styles.panelCentered,
               {
                 backgroundColor: colors.surface,
-                maxHeight: Math.round(screenHeight * 0.72),
-                paddingBottom: Math.max(insets.bottom, 14),
+                maxHeight: Math.round(screenHeight * (centeredSheet ? 0.78 : 0.72)),
+                paddingBottom: compact ? 8 : centeredSheet ? 12 : Math.max(insets.bottom, 14),
               },
             ]}
           >
@@ -122,7 +163,9 @@ export default function LanguageDropdown({
             </View>
 
             <ScrollView
-              showsVerticalScrollIndicator={false}
+              showsVerticalScrollIndicator
+              persistentScrollbar
+              {...({ dataSet: { "afu-scroll": "languages" } } as any)}
               contentContainerStyle={styles.list}
             >
               {options.map((option) => {
@@ -140,7 +183,7 @@ export default function LanguageDropdown({
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Text style={styles.rowFlag}>{option.flag}</Text>
+                    <FlagIcon code={option.code} size={21} />
                     <Text
                       style={[
                         styles.rowLabel,
@@ -173,6 +216,7 @@ export default function LanguageDropdown({
 
 const styles = StyleSheet.create({
   wrapper: { width: "100%", maxWidth: 560, alignSelf: "center" },
+  wrapperCompact: { width: "auto", maxWidth: 220, alignSelf: "flex-end" },
   trigger: {
     minHeight: 58,
     flexDirection: "row",
@@ -187,6 +231,19 @@ const styles = StyleSheet.create({
       web: { boxShadow: "0 6px 18px rgba(0,0,0,0.16)" } as any,
     }),
   },
+  // Icon-only round button used on the auth screens' headers.
+  triggerCompact: {
+    width: 44,
+    height: 44,
+    minHeight: 44,
+    borderRadius: 22,
+    gap: 0,
+    paddingLeft: 0,
+    paddingRight: 0,
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "transparent",
+  },
   pressed: { opacity: 0.82 },
   flagBubble: {
     width: 42,
@@ -195,7 +252,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  flag: { fontSize: 23, lineHeight: 27 },
+  flagBubbleCompact: { width: 32, height: 32, borderRadius: 16 },
   triggerLabel: {
     flex: 1,
     fontSize: 16,
@@ -206,6 +263,21 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  modalRootCompact: { justifyContent: "center", padding: 20 },
+  modalRootCentered: { justifyContent: "center", paddingHorizontal: 40, paddingVertical: 48 },
+  panelCentered: {
+    ...DESKTOP_CARD_SHADOW,
+    maxWidth: 480,
+    borderRadius: 26,
+    paddingTop: 6,
+  },
+  panelCompact: {
+    maxWidth: 420,
+    borderRadius: 22,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 4,
   },
   panel: {
     width: "100%",
@@ -243,7 +315,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 14,
   },
-  rowFlag: { fontSize: 21, lineHeight: 25 },
   rowLabel: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium" },
   suggestedChip: {
     paddingHorizontal: 8,

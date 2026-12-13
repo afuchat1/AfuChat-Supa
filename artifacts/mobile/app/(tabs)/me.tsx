@@ -11,6 +11,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { MeTabSkeleton } from "@/components/ui/Skeleton";
 import { Redirect, router, useFocusEffect } from "expo-router";
@@ -105,9 +106,14 @@ const mi = StyleSheet.create({
 
 // ─── SectionLabel ────────────────────────────────────────────────────────────
 
-function SectionLabel({ label, colors }: { label: string; colors: any }) {
+function SectionLabel({ label, colors, flat, ruleColor }: { label: string; colors: any; flat?: boolean; ruleColor?: string }) {
   const { t } = useLanguage();
-  return <Text style={[sl.text, { color: colors.textMuted }]}>{t(label).toUpperCase()}</Text>;
+  return (
+    <>
+      {flat ? <View style={{ height: 1, backgroundColor: ruleColor ?? colors.border, marginTop: 20, marginHorizontal: 14 }} /> : null}
+      <Text style={[sl.text, { color: colors.textMuted, marginTop: flat ? 12 : 24 }]}>{t(label).toUpperCase()}</Text>
+    </>
+  );
 }
 const sl = StyleSheet.create({
   text: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.7, marginBottom: 6, marginTop: 24, marginLeft: 20 },
@@ -115,9 +121,16 @@ const sl = StyleSheet.create({
 
 // ─── MenuCard ─────────────────────────────────────────────────────────────────
 
-function MenuCard({ children, colors }: { children: React.ReactNode; colors: any }) {
+function MenuCard({ children, colors, flat }: { children: React.ReactNode; colors: any; flat?: boolean }) {
+  // On the desktop shell the page is already one raised card, so groups sit
+  // directly on it and are separated by a hairline instead of another card.
   return (
-    <View style={[mc.card, { backgroundColor: colors.cardSurface }]}>
+    <View
+      style={[
+        mc.card,
+        flat ? null : { backgroundColor: colors.cardSurface },
+      ]}
+    >
       {children}
     </View>
   );
@@ -133,7 +146,7 @@ type ProfileFields = {
   website_url?: string | null; display_name?: string | null; handle?: string | null;
 };
 
-function ProfileCompletionBar({ profile, isPremium, colors, accent }: { profile: ProfileFields | null; isPremium: boolean; colors: any; accent: string }) {
+function ProfileCompletionBar({ profile, isPremium, colors, accent, flat, ruleColor }: { profile: ProfileFields | null; isPremium: boolean; colors: any; accent: string; flat?: boolean; ruleColor?: string }) {
   const fillAnim = useRef(new Animated.Value(0)).current;
   const { t } = useLanguage();
   const checks = [
@@ -151,8 +164,8 @@ function ProfileCompletionBar({ profile, isPremium, colors, accent }: { profile:
   if (score === checks.length) return null;
   return (
     <View>
-      <SectionLabel label="profile.title" colors={colors} />
-      <MenuCard colors={colors}>
+      <SectionLabel label="profile.title" colors={colors} flat={flat} ruleColor={ruleColor} />
+      <MenuCard colors={colors} flat={flat}>
         <TouchableOpacity style={pc.wrap} onPress={() => router.push("/profile/edit")} activeOpacity={0.8}>
           <View style={pc.topRow}>
             <View style={{ flex: 1 }}>
@@ -200,6 +213,36 @@ const pc = StyleSheet.create({
 export default function MeScreen() {
   const { colors, accent, isDark } = useTheme();
   const { t, preferredLang } = useLanguage();
+  // On the desktop shell the page floats on the shared canvas card, so it must
+  // not paint its own opaque background over it.
+  const { width } = useWindowDimensions();
+  const isDesktopShell = Platform.OS === "web" && width >= 980;
+  // The theme's border token is transparent, so the flat sections draw their
+  // separators with a neutral hairline instead.
+  const ruleColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(28,22,12,0.08)";
+
+  // Web: the profile card gets a visible, themed scrollbar so long pages read
+  // as scrollable instead of hiding their position.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-me-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      [data-afu-scroll="me"] { overflow-y: scroll !important; }
+      [data-afu-scroll="me"],
+      [data-afu-scroll="me"] * { scrollbar-width: thin !important; scrollbar-color: ${colors.textMuted} transparent !important; }
+      [data-afu-scroll="me"]::-webkit-scrollbar,
+      [data-afu-scroll="me"] *::-webkit-scrollbar { width: 8px; height: 8px; }
+      [data-afu-scroll="me"]::-webkit-scrollbar-track,
+      [data-afu-scroll="me"] *::-webkit-scrollbar-track { background: transparent; }
+      [data-afu-scroll="me"]::-webkit-scrollbar-thumb,
+      [data-afu-scroll="me"] *::-webkit-scrollbar-thumb { background: ${colors.textMuted}80; border-radius: 999px; }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
   const { profile: authProfile, isPremium, isVerifiedCreator, subscription, loading, user } = useAuth();
   const planLabel = useMemo(() => {
     const tier = subscription?.plan_tier?.toLowerCase();
@@ -494,7 +537,7 @@ export default function MeScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: isDesktopShell ? "transparent" : colors.background }}>
       <StatusBar
         style={
           profile?.banner_url
@@ -504,6 +547,7 @@ export default function MeScreen() {
       />
       <ScrollView
         style={{ flex: 1 }}
+        {...(Platform.OS === "web" ? ({ dataSet: { "afu-scroll": "me" } } as any) : {})}
         contentContainerStyle={[s.content, {
           paddingTop: 0,
           paddingBottom: insets.bottom + 96,
@@ -514,7 +558,7 @@ export default function MeScreen() {
       >
 
         {/* ── Hero Card ───────────────────────────────────────────────────── */}
-      <View style={[s.heroCard, { backgroundColor: colors.cardSurface }]}>
+      <View style={[s.heroCard, { backgroundColor: isDesktopShell ? "transparent" : colors.cardSurface }]}>
 
           {profile?.banner_url ? (
             <>
@@ -535,7 +579,7 @@ export default function MeScreen() {
               </TouchableOpacity>
               {renderProfileAvatar("cover")}
             </ProfileCover>
-            <View style={[s.identityBelowCover, { backgroundColor: colors.background }]}>
+            <View style={[s.identityBelowCover, { backgroundColor: isDesktopShell ? "transparent" : colors.background }]}>
               {renderProfileIdentity()}
             </View>
             </>
@@ -573,7 +617,8 @@ export default function MeScreen() {
         </View>
 
         {/* ── Stats Row ───────────────────────────────────────────────────── */}
-        <View style={[s.statsRow, { backgroundColor: colors.surface }]}>
+        {isDesktopShell ? <View style={{ height: 1, backgroundColor: ruleColor, marginHorizontal: 14 }} /> : null}
+        <View style={[s.statsRow, isDesktopShell ? null : { backgroundColor: colors.surface }]}>
           {[
             {
                label: "profile.followers", count: followerCount,
@@ -608,7 +653,8 @@ export default function MeScreen() {
         ) : null}
 
         {/* ── Quick Actions ───────────────────────────────────────────────── */}
-        <View style={[s.quickRow, { backgroundColor: colors.surface }]}>
+        {isDesktopShell ? <View style={{ height: 1, backgroundColor: ruleColor, marginHorizontal: 14 }} /> : null}
+        <View style={[s.quickRow, isDesktopShell ? null : { backgroundColor: colors.surface }]}>
           {[
              { icon: "create",    label: "profile.edit_profile", color: accent, onPress: () => router.push("/profile/edit") },
              { icon: "person",    label: "profile.my_profile",   color: accent, onPress: () => profile?.handle && navigateToProfile(profile.handle, true).catch(() => {}) },
@@ -644,8 +690,8 @@ export default function MeScreen() {
           </TouchableOpacity>
         ) : (
           <View>
-             <SectionLabel label="profile.subscription" colors={colors} />
-            <MenuCard colors={colors}>
+             <SectionLabel label="profile.subscription" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
+            <MenuCard colors={colors} flat={isDesktopShell}>
               <MenuItem
                 icon="diamond"
                 iconColor={accent}
@@ -659,12 +705,12 @@ export default function MeScreen() {
         )}
 
         {/* ── Profile Completion ──────────────────────────────────────────── */}
-        <ProfileCompletionBar profile={profile} isPremium={isPremium} colors={colors} accent={accent} />
+        <ProfileCompletionBar profile={profile} isPremium={isPremium} colors={colors} accent={accent} flat={isDesktopShell} ruleColor={ruleColor} />
 
         {/* ── My Content ─────────────────────────────────────────────────── */}
         <View>
-           <SectionLabel label="profile.my_content" colors={colors} />
-          <MenuCard colors={colors}>
+           <SectionLabel label="profile.my_content" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
+          <MenuCard colors={colors} flat={isDesktopShell}>
             <MenuItem
               icon="grid"
               iconColor={accent}
@@ -695,8 +741,8 @@ export default function MeScreen() {
 
         {/* ── Social & Growth ─────────────────────────────────────────────── */}
         <View>
-           <SectionLabel label="profile.social_growth" colors={colors} />
-          <MenuCard colors={colors}>
+           <SectionLabel label="profile.social_growth" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
+          <MenuCard colors={colors} flat={isDesktopShell}>
             <MenuItem
               icon="trophy"
               iconColor={accent}
@@ -718,8 +764,8 @@ export default function MeScreen() {
 
         {/* ── Settings ────────────────────────────────────────────────────── */}
         <View>
-           <SectionLabel label="profile.app" colors={colors} />
-          <MenuCard colors={colors}>
+           <SectionLabel label="profile.app" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
+          <MenuCard colors={colors} flat={isDesktopShell}>
             <MenuItem
               icon="settings"
               iconColor={colors.textMuted}

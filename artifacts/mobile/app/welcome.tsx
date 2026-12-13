@@ -13,11 +13,12 @@ import {
 import { StatusBar } from "expo-status-bar";
 import Image from "@/components/ui/OptimizedImage";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
 
-const IL_MESSAGING  = require("@/assets/illustrations/messaging.webp");
-const IL_COMMUNITY  = require("@/assets/illustrations/community.webp");
-const IL_AI         = require("@/assets/illustrations/ai.webp");
-const IL_WALLET     = require("@/assets/illustrations/wallet.webp");
+const IL_MESSAGING  = require("@/assets/illustrations/fig-chat.webp");
+const IL_COMMUNITY  = require("@/assets/illustrations/fig-community.webp");
+const IL_AI         = require("@/assets/illustrations/fig-ai.webp");
+const IL_WALLET     = require("@/assets/illustrations/fig-wallet.webp");
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,6 +29,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { storage, KEYS } from "@/lib/storage/mmkv";
 import * as Haptics from "@/lib/haptics";
 import Colors from "@/constants/colors";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import LanguageSelectionStep from "@/components/onboarding/LanguageSelectionStep";
 import OnboardingBackdrop from "@/components/onboarding/OnboardingBackdrop";
 
@@ -122,9 +124,12 @@ function OnboardingPage({
   const { t } = useLanguage();
   const { colors, isDark } = useTheme();
   const desktopWeb = Platform.OS === "web" && width >= 1024;
+  // Percentage padding would resolve against the full slide track on web, so
+  // the desktop gutter is derived from this page's own width instead.
+  const pagePad = desktopWeb ? Math.max(32, Math.round(width * 0.08)) : 0;
 
   return (
-    <View style={[s.page, desktopWeb && s.pageDesktop, { width, height, backgroundColor: colors.background }]}>
+    <View style={[s.page, desktopWeb && s.pageDesktop, { width, height, backgroundColor: colors.background }, desktopWeb && { paddingHorizontal: pagePad }]}>
       {/* Every page owns its illustration, background orbs, header, and CTA.
           The parent track moves this complete surface as one unit. */}
       <OnboardingBackdrop />
@@ -136,20 +141,39 @@ function OnboardingPage({
         />
       </View>
 
-      <View style={[s.topBar, desktopWeb && s.topBarDesktop, { paddingTop: topInset + 12 }]}>
-        <AfuBrandLockup size={20} />
-        <TouchableOpacity onPress={onSkip} hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}>
-            <View style={[s.skipPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text
-              style={[s.skipText, { color: colors.textSecondary }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.82}
-            >
-              {t("welcome.skip")}
-            </Text>
+      <View style={[s.topBar, { paddingTop: topInset + 12, paddingHorizontal: pagePad }]}>
+        <View style={[s.topBarInner, desktopWeb && s.topBarInnerDesktop]}>
+          <View style={s.topBarBrand}>
+            {desktopWeb && pageIndex > 0 ? (
+              <TouchableOpacity
+                onPress={() => onSelect(pageIndex - 1)}
+                accessibilityRole="button"
+                accessibilityLabel={t("Back")}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <View style={[s.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Ionicons name="chevron-back" size={20} color={colors.text} />
+                </View>
+              </TouchableOpacity>
+            ) : null}
+            {desktopWeb ? null : <AfuBrandLockup size={26} />}
           </View>
-        </TouchableOpacity>
+          <View style={s.topBarActions}>
+          <ThemeToggleButton size={38} />
+          <TouchableOpacity onPress={onSkip} hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}>
+            <View style={[s.skipPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text
+                style={[s.skipText, { color: colors.textSecondary }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+              >
+                {t("welcome.skip")}
+              </Text>
+            </View>
+          </TouchableOpacity>
+          </View>
+        </View>
       </View>
 
       <View style={[
@@ -162,6 +186,12 @@ function OnboardingPage({
           start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
           style={s.cardTopBorder}
         />
+
+        {desktopWeb ? (
+          <View style={s.cardBrand}>
+            <AfuBrandLockup size={36} />
+          </View>
+        ) : null}
 
         <View>
           <Text style={[s.title, { color: colors.text }]}>{t(slide.title)}</Text>
@@ -236,7 +266,7 @@ function OnboardingPage({
 
 // ─── Main component ────────────────────────────────────────────────────────────
 export default function WelcomeScreen() {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
@@ -266,8 +296,11 @@ export default function WelcomeScreen() {
   ).current;
 
   useEffect(() => {
-    if (user) router.replace("/(tabs)/discover");
-  }, [user]);
+    // A cached offline identity is not a signed-in account. Skipping the
+    // welcome flow is only allowed with a live session.
+    if (!user || !isAuthenticated) return;
+    router.replace("/(tabs)/discover");
+  }, [user, isAuthenticated]);
 
   function goTo(nextIdx: number) {
     const current = activeIndexRef.current;
@@ -349,23 +382,38 @@ const s = StyleSheet.create({
   pageDesktop: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: "8%" as any,
+    // The card is the only in-flow child; keep it against the right gutter,
+    // clear of the illustration on the left.
+    justifyContent: "flex-end",
   },
 
   topBar: {
     position: "absolute",
     top: 0,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 10,
+  },
+  topBarInner: {
     width: "100%",
     maxWidth: 560,
-    alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 24,
-    zIndex: 10,
   },
-  topBarDesktop: { maxWidth: 1100, paddingHorizontal: 0 },
+  topBarInnerDesktop: { maxWidth: "100%" as any, paddingHorizontal: 0 },
+  topBarBrand: { flexDirection: "row", alignItems: "center", gap: 12 },
+  backButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  topBarActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   logoImg: {
     width: 26,
     height: 26,
@@ -415,16 +463,16 @@ const s = StyleSheet.create({
     paddingBottom: 8,
   },
   illustrationBgDesktop: {
-    left: "4%" as any,
+    left: "2%" as any,
     right: "auto",
-    top: "18%" as any,
-    width: "47%" as any,
-    height: "64%" as any,
+    top: "8%" as any,
+    width: "49%" as any,
+    height: "88%" as any,
     justifyContent: "center",
     paddingBottom: 0,
   },
   illustrationBgImage: {
-    width: "92%" as any,
+    width: "100%" as any,
     height: "100%" as any,
   },
   languageIllustration: {
@@ -444,7 +492,9 @@ const s = StyleSheet.create({
   },
 
   card: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto" as any,
     width: "100%",
     maxWidth: 560,
     alignSelf: "center",
@@ -453,17 +503,22 @@ const s = StyleSheet.create({
     paddingTop: 24,
   },
   cardDesktop: {
-    flex: 0,
-    width: "44%" as any,
-    alignSelf: "flex-end",
-    maxWidth: 560,
-    minHeight: "58%" as any,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto" as any,
+    width: "42%" as any,
+    // Centered like the language card so the panel floats in the middle of
+    // the gutter instead of sitting against the bottom edge.
+    alignSelf: "center",
+    maxWidth: 470,
     justifyContent: "center",
-    paddingHorizontal: 34,
-    paddingTop: 32,
+    paddingHorizontal: 40,
+    paddingTop: 44,
     borderRadius: 30,
     borderWidth: StyleSheet.hairlineWidth,
+    ...DESKTOP_CARD_SHADOW,
   },
+  cardBrand: { alignItems: "center", marginBottom: 22 },
   cardTopBorder: {
     position: "absolute",
     top: 0, left: 26, right: 26,

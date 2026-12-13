@@ -1,7 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Appearance, type ColorSchemeName } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useAuth } from "@/context/AuthContext";
 
 export type ThemeMode = "system" | "light" | "dark";
 export const THEME_MODE_KEY = "afuchat_theme_mode";
@@ -25,7 +24,6 @@ export function ThemeProvider({
   children: React.ReactNode;
   forcedMode?: ThemeMode;
 }) {
-  const { isPremium, loading: authLoading } = useAuth();
   const [themeMode, setThemeModeState] = useState<ThemeMode>("system");
   const [systemScheme, setSystemScheme] = useState<ColorSchemeName>(Appearance.getColorScheme() ?? "light");
 
@@ -38,28 +36,26 @@ export function ThemeProvider({
     return () => subscription.remove();
   }, [forcedMode]);
 
+  // Light, dark, and system themes are free for every visitor, including people
+  // who are signed out on the welcome and auth screens.
   useEffect(() => {
-    if (forcedMode || authLoading) return;
-    if (!isPremium) {
-      setThemeModeState("system");
-      return;
-    }
+    if (forcedMode) return;
     AsyncStorage.getItem(THEME_MODE_KEY).then((saved) => {
       if (saved === "system" || saved === "light" || saved === "dark") {
         setThemeModeState(saved);
       }
     }).catch(() => {});
-  }, [forcedMode, isPremium, authLoading]);
+  }, [forcedMode]);
 
   const setThemeMode = useCallback((mode: ThemeMode) => {
-    if (forcedMode || authLoading || !isPremium) return;
+    if (forcedMode) return;
     setThemeModeState(mode);
     AsyncStorage.setItem(THEME_MODE_KEY, mode).catch(() => {});
-  }, [forcedMode, authLoading, isPremium]);
+  }, [forcedMode]);
 
   // System is the default: an unknown scheme follows the safer light palette
   // instead of making the app appear dark on devices without a reported scheme.
-  const effectiveMode = forcedMode ?? (isPremium ? themeMode : "system");
+  const effectiveMode = forcedMode ?? themeMode;
   const isDark = effectiveMode === "system" ? systemScheme === "dark" : effectiveMode === "dark";
 
   return (

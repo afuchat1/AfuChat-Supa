@@ -11,7 +11,9 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
+import { isDesktopChatsCanvas } from "@/lib/desktopCanvas";
 import { usePathname } from "expo-router";
 import { safeRouter } from "@/lib/navUtils";
 import type { RealtimeChannel, Session } from "@supabase/supabase-js";
@@ -20,6 +22,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { TabSwipeProvider } from "@/context/TabSwipeContext";
 import { getLocalConversations } from "@/lib/storage/localConversations";
+import {
+  getOnboardingGateAction,
+  getOnboardingGateStatus,
+} from "@/lib/onboardingState";
 import { supabase } from "@/lib/supabase";
 import { getTotalUnread, subscribeUnread } from "@/lib/chatUnreadEvents";
 import { Avatar } from "@/components/ui/Avatar";
@@ -436,12 +442,22 @@ const pill = StyleSheet.create({
 
 function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const pathname = usePathname() || "/";
+  const isCanvas = isDesktopChatsCanvas(pathname, width);
+  // expo-router's web tab view keeps every visited scene mounted as a plain
+  // View, so a transparent chats scene would let the route you just left show
+  // through. Hide the inactive scenes while the chats canvas is on screen;
+  // everywhere else they keep the opaque background that already covers them.
+  const otherSceneStyle = isCanvas
+    ? ({ display: "none" } as const)
+    : { backgroundColor: colors.background };
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         animation: "none",
-        sceneStyle: { backgroundColor: colors.background },
+        sceneStyle: { backgroundColor: isCanvas ? "transparent" : colors.background },
         tabBarStyle: {
           display: "none",
           backgroundColor: "transparent",
@@ -454,22 +470,38 @@ function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
     >
       <Tabs.Screen name="index"         options={{ href: null }} />
       <Tabs.Screen name="chats"         options={{ href: isLoggedIn ? undefined : null }} />
-      <Tabs.Screen name="discover"      options={{ href: isLoggedIn ? undefined : null, lazy: true }} />
-      <Tabs.Screen name="shorts"        options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: { backgroundColor: colors.background } }} />
-      <Tabs.Screen name="search"        options={{ href: null }} />
-      <Tabs.Screen name="contacts"      options={{ href: null }} />
-      <Tabs.Screen name="communities"   options={{ href: null }} />
-      <Tabs.Screen name="apps"          options={{ href: isLoggedIn ? undefined : null, lazy: true }} />
-      <Tabs.Screen name="me"            options={{ href: isLoggedIn ? undefined : null, lazy: true }} />
+      <Tabs.Screen name="discover"      options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="shorts"        options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="search"        options={{ href: null, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="contacts"      options={{ href: null, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="communities"   options={{ href: null, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="apps"          options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="me"            options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
     </Tabs>
   );
 }
 
 export default function TabLayout() {
-  const { session, profile, loading, user } = useAuth();
+  const { session, profile, loading, user, isAuthenticated, authSettled } = useAuth();
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const pathname = usePathname() || "/";
+  // Desktop chats paints the canvas itself; this wrapper must not cover it.
+  const isCanvas = isDesktopChatsCanvas(pathname, width);
   const isLoggedIn     = !!session || !!user;
   const prevSessionRef = useRef<Session | null>(null);
+
+  // Profile setup gate. A definite "unfinished" (server profile or the durable
+  // device record) keeps every tab closed; an unknown account is treated as
+  // unfinished rather than guessed into the chats. Without a live session the
+  // account is sent to sign-in, since setup cannot be saved unauthenticated.
+  const onboardingStatus = getOnboardingGateStatus(
+    user?.id ?? session?.user?.id,
+    profile?.onboarding_completed,
+    loading,
+  );
+  const gateAction = getOnboardingGateAction(onboardingStatus, isAuthenticated);
+  const gateBlocked = gateAction === "onboarding" || gateAction === "login";
 
   useEffect(() => {
     if (loading) return;
@@ -481,17 +513,17 @@ export default function TabLayout() {
   }, [session, user, loading]);
 
   useEffect(() => {
-    if (loading) return;
-    if (!session || !user) return;
-    if (!profile) return;
-    if (profile.onboarding_completed === false) {
+    if (loading || !authSettled) return;
+    if (gateAction === "onboarding") {
       safeRouter.replace("/onboarding");
+    } else if (gateAction === "login") {
+      safeRouter.replace("/(auth)/login");
     }
-  }, [session, user, profile, loading]);
+  }, [gateAction, loading, authSettled]);
 
   const isRedirecting =
     (!loading && prevSessionRef.current !== null && !isLoggedIn) ||
-    (!loading && isLoggedIn && profile?.onboarding_completed === false);
+    (!loading && isLoggedIn && gateBlocked);
 
   if (loading || isRedirecting) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
@@ -499,7 +531,7 @@ export default function TabLayout() {
 
   return (
     <TabSwipeProvider>
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: isCanvas ? "transparent" : colors.background }}>
         {/* Keyed by login state so the navigator is rebuilt when the session
             arrives instead of mutating its route names in place, which made
             React Navigation warn about an unhandled ROUTE_NAMES_CHANGED. */}

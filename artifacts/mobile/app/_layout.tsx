@@ -8,14 +8,19 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 import { showAlert } from "@/lib/alert";
 markStartupPhase("primary");
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { AppState, BackHandler, Image, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, BackHandler, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
 import { router, Stack, useGlobalSearchParams, usePathname, useRootNavigationState } from "expo-router";
+import {
+  DarkTheme as RouterDarkTheme,
+  DefaultTheme as RouterDefaultTheme,
+  ThemeProvider as RouterThemeProvider,
+} from "expo-router";
 import { setCurrentPage, resolvePageInfo } from "@/lib/pageTracker";
 import { StatusBar, setStatusBarHidden, setStatusBarStyle } from "expo-status-bar";
 import * as Font from "expo-font";
@@ -25,8 +30,7 @@ import { refreshAllPermissions } from "@/lib/permissionsManager";
 import { handleIncomingUrl } from "@/lib/deepLinkHandler";
 import { verifyDeepLinks } from "@/lib/deepLinkVerifier";
 import { incomingLinkEventKey, RecentEventGate } from "@/lib/navigationDedupe";
-import { updateCurrentRoute } from "@/lib/navigationGuard";
-import { BASE44_PREVIEW_MODE } from "@/lib/env";
+import { installNavigationGuard, updateCurrentRoute } from "@/lib/navigationGuard";
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -38,11 +42,14 @@ import {
 // non-blocking for the web UI; native keeps the branded splash visible briefly
 // so the complete app switches to Inter together rather than rendering pages
 // with a mixture of loaded and fallback font faces.
+// `display: "swap"` makes the browser paint fallback text immediately instead
+// of leaving an empty gap where the text should be until each font file loads
+// (expo-font's web default is `font-display: auto`, which hides text).
 const APP_FONTS = {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
+  Inter_400Regular: { uri: Inter_400Regular, display: "swap" as const },
+  Inter_500Medium: { uri: Inter_500Medium, display: "swap" as const },
+  Inter_600SemiBold: { uri: Inter_600SemiBold, display: "swap" as const },
+  Inter_700Bold: { uri: Inter_700Bold, display: "swap" as const },
 } as Parameters<typeof Font.useFonts>[0];
 
 import { AuthProvider, useAuth } from "@/context/AuthContext";
@@ -55,6 +62,7 @@ import { ChatPreferencesProvider } from "@/context/ChatPreferencesContext";
 import { DataModeProvider } from "@/context/DataModeContext";
 import { StoryAvailabilityProvider } from "@/context/StoryAvailabilityContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { OnboardingRouteGuard } from "@/components/guards/OnboardingRouteGuard";
 import { ToastContainer } from "@/components/ui/ToastContainer";
 import AlertModal from "@/components/ui/AlertModal";
 import { GlobalInboxListener } from "@/components/GlobalInboxListener";
@@ -71,6 +79,8 @@ import NativeShareShortcutSync from "@/components/NativeShareShortcutSync";
 import { safeRouter } from "@/lib/navUtils";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { getNativeShareChatId } from "@/lib/nativeShareShortcuts";
+import DesktopShell from "@/components/web/DesktopShell";
+import { isDesktopChatsCanvas } from "@/lib/desktopCanvas";
 
 // NOTE: react-native-mmkv has been downgraded to v3 (stable JSI bridge) and
 // react-native-nitro-modules has been removed.  v4/Nitro caused an unrecoverable
@@ -177,6 +187,9 @@ function PageWatcher() {
   const params = useGlobalSearchParams();
   const paramsKey = JSON.stringify(params);
   useEffect(() => {
+    // Expo Router rebuilds the router singleton while the app boots, so the
+    // guard is re-installed here once the app is mounted. It is idempotent.
+    installNavigationGuard();
     updateCurrentRoute(pathname, params as Record<string, unknown>);
     setCurrentPage(resolvePageInfo(pathname));
   }, [pathname, paramsKey]);
@@ -234,9 +247,18 @@ function HardwareBackGuard() {
 // Use a consistent directional transition globally so every pushed page
 // enters from the right and every popped page reverses smoothly.
 function AppNavigationStack() {
-  const { colors } = useTheme();
-  const bg = colors.background;
+  const { colors, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const pathname = usePathname() || "/";
+  // The desktop chats surface paints its own full-display canvas, so its scenes
+  // stay transparent instead of covering it with the flat background.
+  const bg = isDesktopChatsCanvas(pathname, width) ? "transparent" : colors.background;
+  const navTheme = useMemo(() => {
+    const base = isDark ? RouterDarkTheme : RouterDefaultTheme;
+    return { ...base, colors: { ...base.colors, background: bg } };
+  }, [bg, isDark]);
   const stack = (
+    <RouterThemeProvider value={navTheme}>
     <Stack
       screenOptions={{
         headerShown: false,
@@ -264,8 +286,11 @@ function AppNavigationStack() {
       />
       <Stack.Screen name="+not-found" />
     </Stack>
+    </RouterThemeProvider>
   );
-  return stack;
+  // Web gets the persistent desktop shell (sidebar + master/detail chats).
+  // Native platforms keep the full-screen stack.
+  return Platform.OS === "web" ? <DesktopShell>{stack}</DesktopShell> : stack;
 }
 
 // ─── Global bottom navigation ─────────────────────────────────────────────────
@@ -580,76 +605,8 @@ function DeepLinkGate({ navigationReady }: { navigationReady: boolean }) {
 }
 
 
-const GOOGLE_PLAY_LOGO = require("@/assets/images/Google_Play_logo.png");
-const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.afuchat.mobile";
-
-function DesktopAccessBlocked() {
-  const openGooglePlay = () => {
-    Linking.openURL(GOOGLE_PLAY_URL).catch(() => {});
-  };
-
-  return (
-    <View style={{ flex: 1, minHeight: "100vh" as any, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingVertical: 32, backgroundColor: "#E8E1D5" }}>
-      <View style={{ width: "100%", maxWidth: 560, alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ color: "#202226", fontSize: 36, lineHeight: 43, fontWeight: "800", textAlign: "center", letterSpacing: -0.8 }}>
-          AfuChat is made for mobile
-        </Text>
-        <Text style={{ marginTop: 16, color: "#35383D", fontSize: 19, lineHeight: 29, fontWeight: "600", textAlign: "center", maxWidth: 480 }}>
-          To use AfuChat, open it on your phone or tablet app. The desktop experience is not available yet.
-        </Text>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="Download AfuChat on Google Play"
-          onPress={openGooglePlay}
-          style={({ pressed }) => ({
-            marginTop: 28,
-            padding: 0,
-            backgroundColor: "transparent",
-            opacity: pressed ? 0.72 : 1,
-            transform: [{ scale: pressed ? 0.96 : 1 }],
-          })}
-        >
-          <Image source={GOOGLE_PLAY_LOGO} resizeMode="contain" style={{ width: 132, height: 132 }} />
-        </Pressable>
-        <Text style={{ marginTop: 24, color: "#35383D", fontSize: 17, lineHeight: 26, fontWeight: "600", textAlign: "center" }}>
-          Desktop support is planned for a future update.
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-function isDesktopOrTabletWebClient(): boolean {
-  if (Platform.OS !== "web" || typeof navigator === "undefined") return false;
-
-  const agent = navigator.userAgent || "";
-  const platform = (navigator as any).userAgentData?.platform || navigator.platform || "";
-  const touchPoints = (navigator as any).maxTouchPoints || 0;
-
-  // iPads (including iPadOS desktop-mode, which reports itself as a Mac),
-  // Android tablets, and other tablet browsers must never enter the web app.
-  const ipad = /iPad/i.test(agent) || (/Macintosh|MacIntel/i.test(platform) && touchPoints > 1);
-  const androidTablet = /Android/i.test(agent) && !/Mobile/i.test(agent);
-  const tabletAgent = /Tablet|PlayBook|Silk/i.test(agent) || ipad || androidTablet;
-
-  // Desktop-class operating systems are blocked even when their browser
-  // spoofs a narrow viewport or a mobile user-agent string.
-  const desktopPlatform = /Windows|Macintosh|MacIntel|Linux x86_64|X11|CrOS/i.test(platform);
-  const desktopAgent = /Windows NT|Macintosh|X11|CrOS/i.test(agent);
-
-  return tabletAgent || desktopPlatform || desktopAgent;
-}
-
 export default function RootLayout() {
-  const { width: viewportWidth } = useWindowDimensions();
   const rootNavigationState = useRootNavigationState();
-  // Preview-only bypass: the Base44 sandbox browser reports a desktop user
-  // agent, so the mobile gate would hide the whole app there. Never active
-  // outside the sandbox (EXPO_PUBLIC_BASE44_PREVIEW_MODE is unset in builds).
-  const desktopBlocked =
-    Platform.OS === "web" &&
-    !BASE44_PREVIEW_MODE &&
-    (viewportWidth >= 768 || isDesktopOrTabletWebClient());
   // Register the same bundled font family globally, but never make route
   // visibility depend on font loading. Until Inter is ready, every route uses
   // the platform sans-serif fallback; once ready, all routes switch together.
@@ -759,8 +716,6 @@ export default function RootLayout() {
   }, [rootNavigationState?.key]);
 
 
-  if (desktopBlocked) return <DesktopAccessBlocked />;
-
   return (
     <ErrorBoundary FallbackComponent={BootstrapErrorFallback}>
       <ShareIntentProvider options={{ scheme: "afuchat" }}>
@@ -794,6 +749,7 @@ export default function RootLayout() {
                                 <MiniAppRuntimeProvider>
                                   <GlobalMusicPlayerProvider>
                                     <DeepLinkGate navigationReady={!!rootNavigationState?.key} />
+                                    <OnboardingRouteGuard />
                                     <IncomingShareGate navigationReady={!!rootNavigationState?.key} />
                                     <NativeShareShortcutSync />
                                     <AppNavigationStack />

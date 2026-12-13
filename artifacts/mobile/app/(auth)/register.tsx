@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { KeyboardAvoidingViewCompat as KeyboardAvoidingView } from "@/components/KeyboardAvoidingViewCompat";
 import { StatusBar } from "expo-status-bar";
+import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import { TextInput } from "@/components/ui/AfuTextInput";
 import type { TextInputInstance } from "react-native";
 
@@ -32,7 +33,10 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
+import { getPostAuthDestination } from "@/lib/postAuthDestination";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
+import AuthDesktopHero from "@/components/web/AuthDesktopHero";
+import AuthLanguagePicker from "@/components/web/AuthLanguagePicker";
 import { GitHubLogo, GoogleLogo } from "@/components/ui/OAuthLogos";
 import Colors from "@/constants/colors";
 import {
@@ -91,15 +95,15 @@ const inp = StyleSheet.create({
 });
 
 // ─── Checkbox ─────────────────────────────────────────────────────────────────
-function Checkbox({ checked, onToggle, accent, children }: { checked: boolean; onToggle: () => void; isDark: boolean; accent: string; children: React.ReactNode }) {
+function Checkbox({ checked, onToggle, accent, isDark, children }: { checked: boolean; onToggle: () => void; isDark: boolean; accent: string; children: React.ReactNode }) {
   const { colors } = useTheme();
   return (
-    <TouchableOpacity style={cb.row} onPress={onToggle} activeOpacity={0.7}>
-      <View style={[cb.box, {
-        borderColor: checked ? accent : colors.iconMuted,
-        backgroundColor: checked ? accent : colors.surface,
-      }]}>
-        {checked && <Ionicons name="checkmark" size={12} color="#fff" />}
+    <TouchableOpacity style={cb.row} onPress={onToggle} activeOpacity={0.7} hitSlop={8}>
+      {/* The ring is painted with two filled layers (not a border) so it stays
+          visible on every platform and theme. */}
+      <View style={[cb.box, { backgroundColor: checked ? accent : isDark ? "#8F8AEA" : accent }]}>
+        <View style={[cb.inner, { backgroundColor: checked ? accent : colors.surface }]} />
+        {checked && <Ionicons name="checkmark" size={14} color="#fff" />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
     </TouchableOpacity>
@@ -107,7 +111,8 @@ function Checkbox({ checked, onToggle, accent, children }: { checked: boolean; o
 }
 const cb = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  box: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: "center", justifyContent: "center", marginTop: 1, flexShrink: 0 },
+  box: { width: 24, height: 24, borderRadius: 7, alignItems: "center", justifyContent: "center", marginTop: 1, flexShrink: 0, overflow: "hidden" },
+  inner: { position: "absolute", top: 2, left: 2, right: 2, bottom: 2, borderRadius: 5 },
 });
 
 // ─── Glass modal wrapper ───────────────────────────────────────────────────────
@@ -157,6 +162,7 @@ const gm = StyleSheet.create({
 // ─── Email verify modal ────────────────────────────────────────────────────────
 function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent }: { visible: boolean; email: string; onClose: () => void; onVerified: () => void; isDark: boolean; accent: string }) {
   const { colors } = useTheme();
+  const { t } = useLanguage();
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -210,18 +216,18 @@ function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent 
     <GlassModal visible={visible} onClose={onClose} isDark={isDark}>
       <View style={{ paddingHorizontal: 24, paddingTop: 22, paddingBottom: 24 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-          <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: colors.text }}>Verify your email</Text>
+          <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: colors.text }}>{t("Verify your email")}</Text>
           <TouchableOpacity onPress={onClose} hitSlop={12}><Ionicons name="close" size={20} color={colors.iconMuted} /></TouchableOpacity>
         </View>
         <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.textSecondary, marginBottom: 20, lineHeight: 20 }}>
-          {sending ? "Sending verification code…" : `We sent a 6-digit code to ${email}`}
+          {sending ? t("Sending verification code…") : t("We sent a 6-digit code to {{email}}", { email })}
         </Text>
         <View style={{ gap: 12 }}>
           <AuthInput
             inputRef={codeInputRef}
             testID="signup-email-code-input"
             icon="keypad"
-            placeholder="6-digit code"
+            placeholder={t("6-digit code")}
             value={code}
             onChangeText={(value: string) => setCode(value.replace(/\D/g, "").slice(0, 6))}
             keyboardType="number-pad"
@@ -234,11 +240,11 @@ function EmailVerifyModal({ visible, email, onClose, onVerified, isDark, accent 
           />
           <TouchableOpacity style={[sc.primaryBtn, (loading || sending || code.length !== 6) && { opacity: 0.6 }]} onPress={verify} disabled={loading || sending || code.length !== 6} activeOpacity={0.85}>
             <LinearGradient colors={[accent, Colors.brandDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={sc.primaryGrad}>
-              {(loading || sending) ? <ActivityIndicator color="#fff" size="small" /> : <Text style={sc.primaryText}>Verify email</Text>}
+              {(loading || sending) ? <ActivityIndicator color="#fff" size="small" /> : <Text style={sc.primaryText}>{t("Verify email")}</Text>}
             </LinearGradient>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => { setCode(""); sentRef.current = false; sendCode(); }} disabled={sending} style={{ alignSelf: "center", paddingVertical: 4 }}>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: accent }}>{sending ? "Sending…" : "Resend code"}</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: accent }}>{sending ? t("Sending…") : t("Resend code")}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -251,7 +257,7 @@ export default function SignUpScreen() {
   const { isDark, colors } = useTheme();
   const { accent } = useAppAccent();
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
   const panelWidth = SW || 2048;
@@ -263,7 +269,14 @@ export default function SignUpScreen() {
   // race: SIGNED_IN fires → setUser() → this effect → router.replace("/(tabs)/chats")
   // which overwrote the intentional router.replace("/onboarding") and sent
   // the new user back to the start of onboarding with a fresh (empty) state.
-  useEffect(() => { if (user) router.replace("/(tabs)/chats"); }, []);
+  useEffect(() => {
+    // A cached offline identity is not a signed-in account; only a live
+    // session may skip registration and head into the app.
+    if (!user || !isAuthenticated) return;
+    void getPostAuthDestination(user.id)
+      .then((destination) => router.replace(destination as any))
+      .catch(() => router.replace("/(tabs)/chats"));
+  }, []);
 
   const [step, setStep] = useState<"landing" | "email">("landing");
   const [email, setEmail] = useState("");
@@ -498,7 +511,7 @@ export default function SignUpScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, overflow: "hidden" }}>
+    <View style={{ flex: 1, backgroundColor: colors.background, overflow: "hidden", flexDirection: desktopWeb ? "row" : "column" }}>
       <StatusBar style={isDark ? "light" : "dark"} />
 
       {/* ── Background orbs ── */}
@@ -508,24 +521,29 @@ export default function SignUpScreen() {
         <SoftOrb cx={SW * 0.40} cy={SH * 0.88} size={180} color={accent} />
       </View>
 
+      {/* ── Desktop brand column ── */}
+      <AuthDesktopHero showBrand={false} />
+
+      <View style={sc.pane}>
+      <AuthLanguagePicker />
       {/* ── LANDING PANEL ── */}
       <Animated.View style={[sc.panel, { transform: [{ translateX: landingX }], pointerEvents: step === "landing" ? "auto" : "none" } as any]}>
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{ flexGrow: 1 }}
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator
           keyboardShouldPersistTaps="handled"
         >
         <AuthContent style={[
-          { flexGrow: 1, paddingHorizontal: 28, paddingTop: webTopInset + 40, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 32 },
+          { flexGrow: 1, paddingHorizontal: 28, paddingTop: desktopWeb ? 32 : webTopInset + 40, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 32 },
           desktopWeb && [sc.desktopLandingCard, { backgroundColor: colors.cardSurface, borderColor: colors.border }],
         ]}>
 
           {/* Logo + tagline */}
           <View style={{ alignItems: "center", marginBottom: 48 }}>
-            <AfuBrandLockup size={20} style={{ marginBottom: 14 }} />
+            <AfuBrandLockup size={desktopWeb ? 28 : 20} style={{ marginBottom: 14 }} />
             <View style={sc.freeBadge}>
-              <Text style={[sc.freeBadgeText, { color: colors.text }]}>Free forever</Text>
+              <Text style={[sc.freeBadgeText, { color: colors.text }]}>{t("Free forever")}</Text>
             </View>
           </View>
 
@@ -590,12 +608,12 @@ export default function SignUpScreen() {
             ref={formScrollRef}
             style={{ flex: 1 }}
             contentContainerStyle={[
-              { flexGrow: 1, paddingTop: webTopInset + 16, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 40 },
+              { flexGrow: 1, paddingTop: desktopWeb ? 32 : webTopInset + 16, paddingBottom: Math.max(insets.bottom, desktopWeb ? 34 : 0) + 40 },
               desktopWeb && sc.desktopFormScroll,
             ]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator
           >
             <AuthContent style={[
               { flexGrow: 1, paddingHorizontal: 28 },
@@ -610,7 +628,7 @@ export default function SignUpScreen() {
 
             <View style={{ gap: 14 }}>
               <AuthInput
-                icon="mail" placeholder="Email address"
+                icon="mail" placeholder={t("Email address")}
                 inputRef={emailRef}
                 value={email} onChangeText={setEmail}
                 keyboardType="email-address" autoComplete="email"
@@ -623,7 +641,7 @@ export default function SignUpScreen() {
               />
               <AuthInput
                 inputRef={pwdRef}
-                icon="lock-closed" placeholder="Password (min. 8 characters)"
+                icon="lock-closed" placeholder={t("Password (min. 8 characters)")}
                 value={password} onChangeText={setPassword}
                 secureTextEntry={!showPwd} autoComplete="new-password"
                 testID="signup-password-input"
@@ -642,16 +660,16 @@ export default function SignUpScreen() {
             <View style={{ gap: 14, marginTop: 20, marginBottom: 24 }}>
               <Checkbox checked={ageOk} onToggle={() => setAgeOk(p => !p)} isDark={isDark} accent={accent}>
                 <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.textSecondary, lineHeight: 19, flex: 1, minWidth: 0, textAlign: "left" }}>
-                  {"I confirm I am "}
-                  <Text style={{ fontFamily: "Inter_600SemiBold", color: colors.text }}>13 years of age or older</Text>
+                  {`${t("I confirm I am")} `}
+                  <Text style={{ fontFamily: "Inter_600SemiBold", color: colors.text }}>{t("13 years of age or older")}</Text>
                 </Text>
               </Checkbox>
               <Checkbox checked={termsOk} onToggle={() => setTermsOk(p => !p)} isDark={isDark} accent={accent}>
                 <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.textSecondary, lineHeight: 19, flex: 1, minWidth: 0, textAlign: "left" }}>
-                  {"I agree to the "}
-                  <Text style={{ color: accent, fontFamily: "Inter_500Medium" }} onPress={() => router.push("/terms")}>Terms of Service</Text>
-                  {" "}and{" "}
-                  <Text style={{ color: accent, fontFamily: "Inter_500Medium" }} onPress={() => router.push("/privacy")}>Privacy Policy</Text>
+                  {`${t("I agree to the")} `}
+                  <Text style={{ color: accent, fontFamily: "Inter_500Medium" }} onPress={() => router.push("/terms")}>{t("Terms of Service")}</Text>
+                  {` ${t("and")} `}
+                  <Text style={{ color: accent, fontFamily: "Inter_500Medium" }} onPress={() => router.push("/privacy")}>{t("Privacy Policy")}</Text>
                 </Text>
               </Checkbox>
             </View>
@@ -680,6 +698,7 @@ export default function SignUpScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </Animated.View>
+      </View>
 
       <EmailVerifyModal
         visible={verifyVisible} email={verifyEmail}
@@ -698,10 +717,14 @@ export default function SignUpScreen() {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const sc = StyleSheet.create({
+  pane: { flex: 1, minWidth: 0, position: "relative", overflow: "hidden" },
   panel: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
   desktopLandingCard: {
-    flex: 0,
+    ...DESKTOP_CARD_SHADOW,
     flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto",
+    maxWidth: 460,
     marginVertical: "auto" as any,
     paddingHorizontal: 40,
     paddingVertical: 34,
@@ -710,8 +733,10 @@ const sc = StyleSheet.create({
   },
   desktopFormScroll: { justifyContent: "center", paddingHorizontal: 24 },
   desktopFormCard: {
+    ...DESKTOP_CARD_SHADOW,
     flexGrow: 0,
     width: "100%",
+    maxWidth: 460,
     padding: 36,
     borderRadius: 30,
     borderWidth: StyleSheet.hairlineWidth,
