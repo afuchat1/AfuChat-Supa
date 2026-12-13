@@ -231,9 +231,13 @@ export default function MeScreen() {
     tag.id = id;
     tag.textContent = `
       [data-afu-scroll="me"] { overflow-y: scroll !important; }
-      [data-afu-scroll="me"] * { scrollbar-width: thin; scrollbar-color: ${colors.textMuted} transparent; }
+      [data-afu-scroll="me"],
+      [data-afu-scroll="me"] * { scrollbar-width: thin !important; scrollbar-color: ${colors.textMuted} transparent !important; }
+      [data-afu-scroll="me"]::-webkit-scrollbar,
       [data-afu-scroll="me"] *::-webkit-scrollbar { width: 8px; height: 8px; }
+      [data-afu-scroll="me"]::-webkit-scrollbar-track,
       [data-afu-scroll="me"] *::-webkit-scrollbar-track { background: transparent; }
+      [data-afu-scroll="me"]::-webkit-scrollbar-thumb,
       [data-afu-scroll="me"] *::-webkit-scrollbar-thumb { background: ${colors.textMuted}80; border-radius: 999px; }
     `;
     document.head.appendChild(tag);
