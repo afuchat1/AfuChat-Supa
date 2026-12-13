@@ -45,7 +45,6 @@ import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import { ensureAfuAiChat } from "@/lib/afuAiBot";
 import { checkUsernameAvailability, usernamePurchasePrompt } from "@/lib/usernameAvailability";
-import OnboardingBackdrop from "@/components/onboarding/OnboardingBackdrop";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 
@@ -87,24 +86,6 @@ const MONTHS = [
 function getDaysInMonth(month: number, year: number) {
   if (!month || !year) return 31;
   return new Date(year, month, 0).getDate();
-}
-
-// ─── Dot indicator ─────────────────────────────────────────────────────────────
-function DotIndicator({ index, step, accent }: { index: number; step: number; accent: string }) {
-  const isActive = index === step - 1;
-  return (
-    <View
-      style={[
-        st.dot,
-        {
-          width:        isActive ? 20 : 7,
-          borderRadius: isActive ? 5 : 3.5,
-          opacity:      isActive ? 1 : 0.3,
-          backgroundColor: accent,
-        },
-      ]}
-    />
-  );
 }
 
 // ─── Main screen ───────────────────────────────────────────────────────────────
@@ -1043,8 +1024,7 @@ export default function OnboardingScreen() {
 
   return (
     <React.Fragment>
-    <OnboardingBackdrop />
-    <View style={st.root}>
+    <View style={[st.root, { backgroundColor: colors.background }]}>
       <View style={desktopWeb ? st.paneDesktop : st.paneMobile}>
       <View
         style={
@@ -1065,15 +1045,7 @@ export default function OnboardingScreen() {
         ) : (
           <View style={{ width: 44, height: 44 }} />
         )}
-        <Text style={[st.stepIndicator, { color: colors.textMuted }]}>Step {step} of {TOTAL_STEPS}</Text>
         <View style={{ width: 44, height: 44 }} />
-      </View>
-
-      {/* ── Page dot indicator ── */}
-      <View style={[st.dotsRow, desktopWeb && st.dotsRowDesktop]}>
-        {stepRenderers.map((_, i) => (
-          <DotIndicator key={i} index={i} step={step} accent={colors.accent} />
-        ))}
       </View>
 
       {/* A single vertical scroll container avoids nested pager/keyboard gesture
@@ -1178,23 +1150,6 @@ const st = StyleSheet.create({
     paddingHorizontal: 32,
     paddingBottom: 6,
   },
-  stepIndicator: { fontSize: 14, fontFamily: "Inter_500Medium", flexShrink: 1, minWidth: 0, textAlign: "center" },
-
-  // Page dots
-  dotsRow: {
-    flexDirection:  "row",
-    alignItems:     "center",
-    justifyContent: "center",
-    gap:  8,
-    paddingBottom: 14,
-    paddingTop:  2,
-  },
-  dotsRowDesktop: { paddingBottom: 20 },
-  dot: {
-    height: 7,
-    // width animated per DotIndicator
-  },
-
   pagerOuter: { flex: 1, minHeight: 0 },
   pagerOuterDesktop: { width: "100%" },
 
