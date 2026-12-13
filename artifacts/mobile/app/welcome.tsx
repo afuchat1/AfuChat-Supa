@@ -473,15 +473,24 @@ const s = StyleSheet.create({
     flexGrow: 0,
     flexShrink: 0,
     flexBasis: "auto" as any,
-    width: "44%" as any,
-    alignSelf: "flex-end",
-    maxWidth: 560,
-    minHeight: "58%" as any,
+    width: "42%" as any,
+    // Centered like the language card so the panel floats in the middle of
+    // the gutter instead of sitting against the bottom edge.
+    alignSelf: "center",
+    maxWidth: 470,
     justifyContent: "center",
-    paddingHorizontal: 34,
-    paddingTop: 32,
+    paddingHorizontal: 40,
+    paddingTop: 44,
     borderRadius: 30,
     borderWidth: StyleSheet.hairlineWidth,
+    ...Platform.select({
+      web: {
+        shadowColor: "#17144A",
+        shadowOffset: { width: 0, height: 18 },
+        shadowOpacity: 0.12,
+        shadowRadius: 30,
+      } as any,
+    }),
   },
   cardTopBorder: {
     position: "absolute",
