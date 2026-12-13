@@ -430,16 +430,16 @@ const s = StyleSheet.create({
     paddingBottom: 8,
   },
   illustrationBgDesktop: {
-    left: "4%" as any,
+    left: "2%" as any,
     right: "auto",
-    top: "18%" as any,
-    width: "47%" as any,
-    height: "64%" as any,
+    top: "8%" as any,
+    width: "49%" as any,
+    height: "88%" as any,
     justifyContent: "center",
     paddingBottom: 0,
   },
   illustrationBgImage: {
-    width: "92%" as any,
+    width: "100%" as any,
     height: "100%" as any,
   },
   languageIllustration: {

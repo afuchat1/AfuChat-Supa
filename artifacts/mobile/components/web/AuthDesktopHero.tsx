@@ -81,14 +81,14 @@ const styles = StyleSheet.create({
   glowTop: { width: 460, height: 460, top: -160, right: -150, opacity: 0.08 },
   glowBottom: { width: 380, height: 380, bottom: -140, left: -120, opacity: 0.06 },
   top: { flexDirection: "row", alignItems: "center" },
-  body: { flex: 1, justifyContent: "center", paddingVertical: 40 },
+  body: { flex: 1, justifyContent: "center", paddingVertical: 24 },
   // Figurine group sits between the highlights and the footer. It is the first
   // element to give up height on short screens so the copy never collides.
   artWrap: {
     flexGrow: 0,
     flexShrink: 1,
-    flexBasis: 226,
-    minHeight: 104,
+    flexBasis: 336,
+    minHeight: 120,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
