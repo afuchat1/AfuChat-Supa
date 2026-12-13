@@ -94,15 +94,15 @@ const inp = StyleSheet.create({
 });
 
 // ─── Checkbox ─────────────────────────────────────────────────────────────────
-function Checkbox({ checked, onToggle, accent, children }: { checked: boolean; onToggle: () => void; isDark: boolean; accent: string; children: React.ReactNode }) {
+function Checkbox({ checked, onToggle, accent, isDark, children }: { checked: boolean; onToggle: () => void; isDark: boolean; accent: string; children: React.ReactNode }) {
   const { colors } = useTheme();
   return (
-    <TouchableOpacity style={cb.row} onPress={onToggle} activeOpacity={0.7}>
-      <View style={[cb.box, {
-        borderColor: checked ? accent : colors.iconMuted,
-        backgroundColor: checked ? accent : colors.surface,
-      }]}>
-        {checked && <Ionicons name="checkmark" size={12} color="#fff" />}
+    <TouchableOpacity style={cb.row} onPress={onToggle} activeOpacity={0.7} hitSlop={8}>
+      {/* The ring is painted with two filled layers (not a border) so it stays
+          visible on every platform and theme. */}
+      <View style={[cb.box, { backgroundColor: checked ? accent : isDark ? "#8F8AEA" : accent }]}>
+        <View style={[cb.inner, { backgroundColor: checked ? accent : colors.surface }]} />
+        {checked && <Ionicons name="checkmark" size={14} color="#fff" />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
     </TouchableOpacity>
@@ -110,7 +110,8 @@ function Checkbox({ checked, onToggle, accent, children }: { checked: boolean; o
 }
 const cb = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  box: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: "center", justifyContent: "center", marginTop: 1, flexShrink: 0 },
+  box: { width: 24, height: 24, borderRadius: 7, alignItems: "center", justifyContent: "center", marginTop: 1, flexShrink: 0, overflow: "hidden" },
+  inner: { position: "absolute", top: 2, left: 2, right: 2, bottom: 2, borderRadius: 5 },
 });
 
 // ─── Glass modal wrapper ───────────────────────────────────────────────────────
