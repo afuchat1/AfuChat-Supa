@@ -1857,6 +1857,16 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   const hasStoryReply = msg.attachment_url && msg.attachment_type === "story_reply";
   const hasTextContent = msg.encrypted_content && !["📷 Photo", "🎥 Video", "GIF"].includes(msg.encrypted_content);
 
+  // Attachments own the bubble. The photo/video cancels the bubble's inner
+  // padding so it bleeds to the bubble's own edges, while the caption and the
+  // timestamp stay inset — the card reads as one solid shape instead of an
+  // image floating inside a padded box.
+  const mediaBleeds = !flatSurface && (hasImage || hasVideo);
+  const mediaHasHeader = (!isMe && showName && !!(senderName || msg.sender?.avatar_url)) || !!replyPreview;
+  const mediaWrapStyle = mediaBleeds
+    ? [st.mediaBleed, mediaHasHeader ? null : st.mediaBleedFlushTop]
+    : null;
+
   // Plain text messages get an inline (WhatsApp-style) timestamp.
   // All other types (image, audio, file, sticker, AI) keep the metaRow below.
   const isPlainText = !hasImage && !hasVideo && !hasMusic && !hasAudio && !hasFile && !hasStoryReply && !isSticker;
@@ -2020,6 +2030,10 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             <View style={[StyleSheet.absoluteFill, { backgroundColor: BRAND + "38", borderRadius: chatRadius ?? 18, pointerEvents: "none" }]} />
           )}
 
+          {/* Zero-height spacer that gives a media bubble its width, since the
+              bleeding photo itself stretches to whatever width that is. */}
+          {mediaBleeds && <View style={st.mediaSizingSpacer} />}
+
           {hasImage ? (
             <>
                 <TouchableOpacity
@@ -2032,15 +2046,19 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                 onLongPress={messageLongPress}
                 delayLongPress={300}
                 activeOpacity={0.9}
-                  style={{ position: "relative", maxWidth: "100%" }}
+                  style={mediaWrapStyle ?? { position: "relative", maxWidth: "100%" }}
               >
                 {groupedImageUrls.length > 0 ? (
-                  <View style={st.imageGroupGrid}>
+                  <View style={mediaBleeds ? st.imageGroupGridBleed : st.imageGroupGrid}>
                     {groupedImageUrls.map((url, index) => (
                       <ExpoImage
                         key={`${url}-${index}`}
                         source={{ uri: groupAttachUris[url] ?? url }}
-                        style={groupedImageUrls.length === 1 ? st.attachImage : st.imageGroupTile}
+                        style={
+                          groupedImageUrls.length === 1
+                            ? (mediaBleeds ? st.attachImageBleed : st.attachImage)
+                            : (mediaBleeds ? st.imageGroupTileBleed : st.imageGroupTile)
+                        }
                         contentFit="cover"
                         cachePolicy="memory-disk"
                         transition={0}
@@ -2050,7 +2068,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                 ) : (
                   <ExpoImage
                     source={{ uri: attachUri || msg.attachment_url! }}
-                    style={st.attachImage}
+                    style={mediaBleeds ? st.attachImageBleed : st.attachImage}
                     contentFit="cover"
                     cachePolicy="memory-disk"
                     transition={0}
@@ -2075,11 +2093,11 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               )}
             </>
           ) : hasVideo ? (
-            <TouchableOpacity onLongPress={messageLongPress} delayLongPress={300} activeOpacity={0.9} style={{ position: "relative", maxWidth: "100%" }}>
-              <View style={[st.attachVideo, { backgroundColor: colors.backgroundSecondary }]}>
+            <TouchableOpacity onLongPress={messageLongPress} delayLongPress={300} activeOpacity={0.9} style={mediaWrapStyle ?? { position: "relative", maxWidth: "100%" }}>
+              <View style={[mediaBleeds ? st.attachVideoBleed : st.attachVideo, { backgroundColor: colors.backgroundSecondary }]}>
                 <VideoPreview
                   uri={msg.attachment_url!}
-                  style={{ width: "100%", height: "100%", borderRadius: 8 }}
+                  style={{ width: "100%", height: "100%", borderRadius: mediaBleeds ? 0 : 8 }}
                   contentFit="cover"
                   nativeControls
                   isLooping={false}
@@ -12236,6 +12254,29 @@ const st = StyleSheet.create({
     height: (ATTACH_H - 2) / 2,
   },
   attachVideo: { width: ATTACH_W, aspectRatio: ATTACH_W / ATTACH_H, maxWidth: "100%", borderRadius: 10, overflow: "hidden" },
+
+  // Media that owns the bubble. The wrapper cancels the bubble's inner padding
+  // (8px sides, 5px top) so the photo/video runs to the bubble's own edges; the
+  // bubble's clipped rounded shape supplies the corners and the caption below
+  // keeps its normal inset.
+  mediaBleed: { position: "relative", alignSelf: "stretch", marginHorizontal: -8 },
+  mediaBleedFlushTop: { marginTop: -5 },
+  // Gives a media bubble its width — the bleeding media then fills it.
+  mediaSizingSpacer: { width: ATTACH_W, height: 0 },
+  attachImageBleed: { width: "100%", aspectRatio: ATTACH_W / ATTACH_H, borderRadius: 0 },
+  imageGroupGridBleed: {
+    width: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 2,
+    overflow: "hidden",
+  },
+  imageGroupTileBleed: {
+    flexBasis: "48%",
+    flexGrow: 1,
+    aspectRatio: (ATTACH_W - 2) / (ATTACH_H - 2),
+  },
+  attachVideoBleed: { width: "100%", aspectRatio: ATTACH_W / ATTACH_H, borderRadius: 0, overflow: "hidden" },
   audioRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 180 },
   fileRow: { flexDirection: "row", alignItems: "center", gap: 10, maxWidth: 260 },
   fileIconBg: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },
