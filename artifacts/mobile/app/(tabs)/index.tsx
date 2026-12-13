@@ -1787,7 +1787,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         styles.root,
         {
           backgroundColor: panelMode ? "transparent" : colors.background,
-          width: panelMode ? 360 : undefined,
           borderRightWidth: panelMode ? 0.5 : 0,
           borderRightColor: colors.border,
         },
@@ -1795,23 +1794,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     >
       <View style={desktopLayout ? styles.desktopRow : styles.desktopStack}>
       <View style={desktopLayout ? [styles.desktopListColumn, { backgroundColor: desktopCardBg }] : styles.desktopStack}>
-      {panelMode ? (
-        <View style={[styles.panelHeader, { backgroundColor: listSurfaceBg }]}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
-            <AfuChatWordmark style={[styles.chatBrandName, { color: colors.text }]} />
-            <Text style={[styles.panelTitle, { color: colors.text }]}>Chats</Text>
-          </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <TouchableOpacity
-              onPress={() => safeRouter.push("/chat/new" as any)}
-              style={[styles.panelHeaderBtn, { backgroundColor: colors.backgroundSecondary }]}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="create" size={18} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : (
       <View
         style={[
           styles.header,
@@ -1922,7 +1904,6 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
            )}
         </View>
       </View>
-      )}
       <OfflineBanner />
 
       {!panelMode && !selectMode && <HomeBanner />}
@@ -2686,22 +2667,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 15,
     fontFamily: "Inter_500Medium",
-  },
-  panelHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  panelTitle: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  panelHeaderBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
   },
   emptyTitle: { fontSize: 18, fontFamily: "Inter_600SemiBold" },
   headerIcon: { padding: 4, position: "relative" },
