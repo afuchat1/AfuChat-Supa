@@ -25,6 +25,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useDeviceAdaptation } from "@/hooks/useDeviceAdaptation";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
+import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
+import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
+import { DEFAULT_UI_LANGUAGE, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
+import { useLanguage } from "@/context/LanguageContext";
+import { safeRouter } from "@/lib/navUtils";
 import * as Haptics from "@/lib/haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
@@ -92,6 +97,7 @@ function getDaysInMonth(month: number, year: number) {
 // ─── Main screen ───────────────────────────────────────────────────────────────
 export default function OnboardingScreen() {
   const { colors } = useTheme();
+  const { preferredLang, setPreferredLang } = useLanguage();
   const { user, profile, refreshProfile } = useAuth();
   const { safeAreaInsets: insets } = useDeviceAdaptation();
   const { width } = useWindowDimensions();
@@ -1014,6 +1020,24 @@ export default function OnboardingScreen() {
     <OnboardingBackdrop />
     <View style={st.root}>
       <View style={desktopWeb ? st.paneDesktop : st.paneMobile}>
+      {/* Desktop: nav controls float outside the card */}
+      {desktopWeb ? (
+        <View style={st.floatingBarDesktop}>
+          <GlassBackButton
+            onPress={step > 1 ? goBack : () => safeRouter.back("/(auth)/login")}
+            icon="chevron-back"
+          />
+          <View style={st.navActions}>
+            <ThemeToggleButton size={40} />
+            <LanguageDropdown
+              compact
+              options={UI_LANGUAGE_OPTIONS}
+              value={preferredLang ?? DEFAULT_UI_LANGUAGE}
+              onChange={(code) => { void setPreferredLang(code); }}
+            />
+          </View>
+        </View>
+      ) : null}
       <View
         style={
           desktopWeb
@@ -1026,15 +1050,24 @@ export default function OnboardingScreen() {
           <AfuBrandLockup size={36} />
         </View>
       ) : null}
-      {/* ── Top bar ── */}
-      <View style={[st.topBar, desktopWeb && st.topBarDesktop, { paddingTop: desktopWeb ? 0 : webTopInset + 8 }]}>
-        {step > 1 ? (
-          <GlassBackButton onPress={goBack} icon="chevron-back" />
-        ) : (
-          <View style={{ width: 44, height: 44 }} />
-        )}
-        <View style={{ width: 44, height: 44 }} />
-      </View>
+      {/* ── Top bar (mobile) ── */}
+      {!desktopWeb ? (
+        <View style={[st.topBar, { paddingTop: webTopInset + 8 }]}>
+          <GlassBackButton
+            onPress={step > 1 ? goBack : () => safeRouter.back("/(auth)/login")}
+            icon="chevron-back"
+          />
+          <View style={st.navActions}>
+            <ThemeToggleButton size={40} />
+            <LanguageDropdown
+              compact
+              options={UI_LANGUAGE_OPTIONS}
+              value={preferredLang ?? DEFAULT_UI_LANGUAGE}
+              onChange={(code) => { void setPreferredLang(code); }}
+            />
+          </View>
+        </View>
+      ) : null}
 
       {/* A single vertical scroll container avoids nested pager/keyboard gesture
           conflicts on Android OEM keyboards and keeps the active form mounted. */}
@@ -1133,18 +1166,17 @@ const st = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom:  12,
   },
-  topBarDesktop: {
+  floatingBarDesktop: {
     position: "absolute",
-    top: 16,
-    left: 16,
-    right: 16,
-    width: "auto",
-    zIndex: 2,
-    maxWidth: "100%",
-    paddingHorizontal: 0,
-    paddingTop: 0,
-    paddingBottom: 0,
+    top: 24,
+    left: 24,
+    right: 24,
+    zIndex: 5,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
+  navActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   pagerOuter: { flex: 1, minHeight: 0 },
   pagerOuterDesktop: { width: "100%" },
 
