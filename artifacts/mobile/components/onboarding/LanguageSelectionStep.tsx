@@ -91,6 +91,9 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
         <AuthDesktopHero showBrand={false} />
 
         <View style={styles.paneDesktop}>
+          <View style={styles.paneTopActions}>
+            <ThemeToggleButton size={38} />
+          </View>
           <View
             style={[
               styles.cardDesktop,
@@ -101,9 +104,6 @@ export default function LanguageSelectionStep({ onComplete }: LanguageSelectionS
               },
             ]}
           >
-            <View style={styles.cardToggle}>
-              <ThemeToggleButton size={38} />
-            </View>
             <AfuBrandLockup size={36} style={styles.cardBrand} />
             <View style={[styles.globeBadge, styles.globeBadgeDesktop]}>
               <BrandGlobe size={76} />
@@ -305,7 +305,14 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  cardToggle: { position: "absolute", top: 18, right: 18, zIndex: 2 },
+  paneTopActions: {
+    position: "absolute",
+    top: 24,
+    right: 40,
+    zIndex: 2,
+    flexDirection: "row",
+    alignItems: "center",
+  },
   cardBrand: { marginBottom: 18 },
   globeBadgeDesktop: { marginTop: 0, marginBottom: 20 },
   titleDesktop: { fontSize: 30, lineHeight: 38, letterSpacing: -0.8 },
