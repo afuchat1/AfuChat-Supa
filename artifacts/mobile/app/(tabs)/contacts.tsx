@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
@@ -116,6 +117,7 @@ function ContactRow({ item, phonebookName }: { item: Contact; phonebookName?: st
 
 export default function ContactsScreen() {
   const { colors } = useTheme();
+  const { t } = useLanguage();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -247,7 +249,7 @@ export default function ContactsScreen() {
           { paddingTop: insets.top + 8, backgroundColor: colors.accent },
         ]}
       >
-        <Text style={styles.headerTitle}>New Message</Text>
+        <Text style={styles.headerTitle}>{t("New Message")}</Text>
         <TouchableOpacity
           onPress={() => setAdding(true)}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -262,7 +264,7 @@ export default function ContactsScreen() {
           <TextInput
             appearance="embedded"
             style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search contacts"
+            placeholder={t("Search contacts")}
             placeholderTextColor={colors.textMuted}
             value={search}
             onChangeText={setSearch}
@@ -278,7 +280,7 @@ export default function ContactsScreen() {
       {adding && (
         <View style={[styles.addModal, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.addHeader}>
-            <Text style={[styles.addTitle, { color: colors.text }]}>Add Contact</Text>
+            <Text style={[styles.addTitle, { color: colors.text }]}>{t("Add Contact")}</Text>
             <TouchableOpacity onPress={() => { setAdding(false); setAddResult(null); setAddQuery(""); }}>
               <Ionicons name="close" size={22} color={colors.text} />
             </TouchableOpacity>
@@ -287,7 +289,7 @@ export default function ContactsScreen() {
             <TextInput
               appearance="embedded"
               style={[styles.addInput, { color: colors.text }]}
-              placeholder="Search by handle or name"
+              placeholder={t("Search by handle or name")}
               placeholderTextColor={colors.textMuted}
               value={addQuery}
               onChangeText={setAddQuery}
@@ -311,12 +313,12 @@ export default function ContactsScreen() {
                 <Text style={[styles.handle, { color: colors.textSecondary }]}>@{addResult.handle}</Text>
               </View>
               <TouchableOpacity style={[styles.addBtn, { backgroundColor: colors.accent }]} onPress={followUser}>
-                <Text style={styles.addBtnText}>Follow</Text>
+                <Text style={styles.addBtnText}>{t("Follow")}</Text>
               </TouchableOpacity>
             </View>
           )}
           {!addLoading && addQuery && !addResult && (
-            <Text style={[styles.noResult, { color: colors.textMuted }]}>No user found</Text>
+            <Text style={[styles.noResult, { color: colors.textMuted }]}>{t("No user found")}</Text>
           )}
         </View>
       )}
@@ -336,8 +338,8 @@ export default function ContactsScreen() {
                   <Ionicons name="bookmark" size={20} color="#fff" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.actionLabel, { color: colors.text }]}>My Notes</Text>
-                  <Text style={[styles.actionHint, { color: colors.textMuted }]}>Private, stored only on this device</Text>
+                  <Text style={[styles.actionLabel, { color: colors.text }]}>{t("My Notes")}</Text>
+                  <Text style={[styles.actionHint, { color: colors.textMuted }]}>{t("Private, stored only on this device")}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
               </TouchableOpacity>
@@ -350,7 +352,7 @@ export default function ContactsScreen() {
                 <View style={[styles.actionIcon, { backgroundColor: "#007AFF" }]}>
                   <Ionicons name="people" size={20} color="#fff" />
                 </View>
-                <Text style={[styles.actionLabel, { color: colors.text }]}>New Group</Text>
+                <Text style={[styles.actionLabel, { color: colors.text }]}>{t("New Group")}</Text>
                 <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ marginLeft: "auto" }} />
               </TouchableOpacity>
               <Separator indent={58} />
@@ -362,7 +364,7 @@ export default function ContactsScreen() {
                 <View style={[styles.actionIcon, { backgroundColor: "#34C759" }]}>
                   <Ionicons name="megaphone" size={20} color="#fff" />
                 </View>
-                <Text style={[styles.actionLabel, { color: colors.text }]}>New Channel</Text>
+                <Text style={[styles.actionLabel, { color: colors.text }]}>{t("New Channel")}</Text>
                 <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ marginLeft: "auto" }} />
               </TouchableOpacity>
               {(
@@ -376,7 +378,7 @@ export default function ContactsScreen() {
                     <View style={[styles.actionIcon, { backgroundColor: colors.accent }]}>
                       <Ionicons name="call" size={20} color="#fff" />
                     </View>
-                    <Text style={[styles.actionLabel, { color: colors.text }]}>Find Contacts on AfuChat</Text>
+                    <Text style={[styles.actionLabel, { color: colors.text }]}>{t("Find Contacts on AfuChat")}</Text>
                     <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ marginLeft: "auto" }} />
                   </TouchableOpacity>
                 </>
@@ -398,7 +400,7 @@ export default function ContactsScreen() {
             {!loading && filtered.length === 0 && !search && (
               <View style={styles.emptyCenter}>
                 <Ionicons name="people" size={56} color={colors.textMuted} />
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>No contacts yet</Text>
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>{t("No contacts yet")}</Text>
                 <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
                   Tap the + icon to find and follow people
                 </Text>

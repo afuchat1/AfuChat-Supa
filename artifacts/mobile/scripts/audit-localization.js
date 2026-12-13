@@ -237,7 +237,7 @@ const tableGroups = [
 // Baseline of hard-coded literal copy still outside the i18n system. The
 // number may go down as copy is migrated; it may never go up, so new UI copy
 // must go through `t()` and be translated instead of adding to this backlog.
-const LITERAL_BACKLOG_BUDGET = 1656;
+const LITERAL_BACKLOG_BUDGET = 1618;
 const certificationPath = path.join(mobileRoot, "lib", "localeCertification.ts");
 const certifiedLanguages = fs.existsSync(certificationPath)
   ? [...fs.readFileSync(certificationPath, "utf8").matchAll(/"([a-z-]+)"/g)].map((match) => match[1])

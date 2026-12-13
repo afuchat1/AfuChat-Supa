@@ -29,6 +29,7 @@ import ThemeToggleButton from "@/components/ui/ThemeToggleButton";
 import LanguageDropdown from "@/components/onboarding/LanguageDropdown";
 import { DEFAULT_UI_LANGUAGE, UI_LANGUAGE_OPTIONS } from "@/lib/languageOptions";
 import { useLanguage } from "@/context/LanguageContext";
+import { localizedCountryName } from "@/lib/countryNames";
 import * as Haptics from "@/lib/haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
@@ -97,7 +98,7 @@ function getDaysInMonth(month: number, year: number) {
 // ─── Main screen ───────────────────────────────────────────────────────────────
 export default function OnboardingScreen() {
   const { colors } = useTheme();
-  const { preferredLang, setPreferredLang } = useLanguage();
+  const { t, preferredLang, setPreferredLang } = useLanguage();
   const { user, profile, refreshProfile } = useAuth();
   const { safeAreaInsets: insets } = useDeviceAdaptation();
   const { width } = useWindowDimensions();
@@ -588,8 +589,18 @@ export default function OnboardingScreen() {
   }
 
   // ── Derived display data ─────────────────────────────────────────────────────
+  // Country names come from the runtime's CLDR data, so the list and the
+  // search both follow the selected UI language.
+  const countryNameOf = (c: { code: string; name: string }) =>
+    localizedCountryName(c.code, c.name, preferredLang);
   const filteredCountries = countrySearch.trim()
-    ? getCountries().filter((c) => c.name.toLowerCase().includes(countrySearch.toLowerCase()) || c.dial.includes(countrySearch) || c.code.toLowerCase().includes(countrySearch.toLowerCase()))
+    ? getCountries().filter(
+        (c) =>
+          countryNameOf(c).toLowerCase().includes(countrySearch.toLowerCase()) ||
+          c.name.toLowerCase().includes(countrySearch.toLowerCase()) ||
+          c.dial.includes(countrySearch) ||
+          c.code.toLowerCase().includes(countrySearch.toLowerCase()),
+      )
     : getCountries();
 
   const currentYear = new Date().getFullYear();
@@ -601,7 +612,7 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Create your profile</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Create your profile")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Choose the name people see and a username they can use to find you."}
           </Text>
@@ -609,7 +620,7 @@ export default function OnboardingScreen() {
 
         <View style={st.fieldsGroup}>
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Display Name</Text>
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Display Name")}</Text>
             <View style={[st.fieldShell, {
               backgroundColor: colors.background,
               borderColor: focusedField === "displayName" ? colors.accent : "transparent",
@@ -619,7 +630,7 @@ export default function OnboardingScreen() {
                   ref={displayNameInputRef}
                   appearance="embedded"
                   style={[st.input, { color: colors.text }]}
-                  placeholder="e.g. John Doe"
+                  placeholder={t("e.g. John Doe")}
                   placeholderTextColor={colors.textMuted}
                   value={displayName}
                   onChangeText={(value) => {
@@ -637,7 +648,7 @@ export default function OnboardingScreen() {
           </View>
 
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Username</Text>
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Username")}</Text>
             <View style={[st.fieldShell, {
               backgroundColor: colors.background,
               borderColor: focusedField === "handle" ? colors.accent : "transparent",
@@ -647,7 +658,7 @@ export default function OnboardingScreen() {
                   ref={handleInputRef}
                   appearance="embedded"
                   style={[st.input, { color: colors.text }]}
-                  placeholder="e.g. johndoe"
+                  placeholder={t("e.g. johndoe")}
                   placeholderTextColor={colors.textMuted}
                   value={handle}
                   onChangeText={(t) => setHandle(t.replace(/[^a-zA-Z0-9_@]/g, "").toLowerCase())}
@@ -661,8 +672,8 @@ export default function OnboardingScreen() {
               {handleStatus === "available" && <Ionicons name="checkmark-circle" size={20} color="#34C759" style={{ marginRight: 8 }} />}
               {(handleStatus === "taken" || handleStatus === "listed") && <Ionicons name="close-circle" size={20} color="#FF3B30" style={{ marginRight: 8 }} />}
             </View>
-            {handleStatus === "invalid_format" && <Text style={st.errorHint}>Use only letters, numbers, and underscores (min 3 chars)</Text>}
-            {handleStatus === "taken" && <Text style={st.errorHint}>Username already taken</Text>}
+            {handleStatus === "invalid_format" && <Text style={st.errorHint}>{t("Use only letters, numbers, and underscores (min 3 chars)")}</Text>}
+            {handleStatus === "taken" && <Text style={st.errorHint}>{t("Username already taken")}</Text>}
             {handleStatus === "available" && <Text style={st.successHint}>✓ @{handle.replace(/[^a-zA-Z0-9_]/g,"").toLowerCase()} is available</Text>}
             {handleStatus === "taken" && takenHandleProfile && (
               <View style={[st.takenCard, { backgroundColor: colors.inputBg, borderColor: "#FF3B30" }]}>
@@ -674,7 +685,7 @@ export default function OnboardingScreen() {
                   </View>
                 </View>
                 <TouchableOpacity style={[st.takenLoginBtn, { backgroundColor: colors.accent }]} onPress={() => router.replace("/(auth)/login")}>
-                  <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>Log In Instead</Text>
+                  <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{t("Log In Instead")}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -687,7 +698,7 @@ export default function OnboardingScreen() {
                   </Text>
                 </View>
                 <TouchableOpacity style={[st.takenLoginBtn, { backgroundColor: colors.accent }]} onPress={() => router.push("/app/afuusernames")}>
-                  <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>Buy username</Text>
+                  <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{t("Buy username")}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -702,7 +713,7 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Add account recovery</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Add account recovery")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Add a number to recover your account and find people you know. It is never shown publicly."}
           </Text>
@@ -710,17 +721,17 @@ export default function OnboardingScreen() {
 
         <View style={st.fieldsGroup}>
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Country</Text>
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Country")}</Text>
             <TouchableOpacity style={[st.fieldShell, { backgroundColor: colors.background }]} onPress={() => setShowCountryPicker(true)}>
               {selectedCountry ? (
                 <>
                   <View style={st.countryFlagWrap}><CountryFlag code={selectedCountry.code} size={22} /></View>
-                  <Text style={[st.countryName, { color: colors.text }]}>{selectedCountry.name}</Text>
+                  <Text style={[st.countryName, { color: colors.text }]}>{countryNameOf(selectedCountry)}</Text>
                 </>
               ) : (
                 <>
                   <Ionicons name="globe" size={18} color={colors.textMuted} style={st.fieldIcon} />
-                  <Text style={[st.placeholderText, { color: colors.textMuted }]}>Select your country</Text>
+                  <Text style={[st.placeholderText, { color: colors.textMuted }]}>{t("Select your country")}</Text>
                 </>
               )}
               <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
@@ -729,7 +740,7 @@ export default function OnboardingScreen() {
 
           {selectedCountry && (
             <View style={st.fieldWrap}>
-              <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Phone Number</Text>
+              <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Phone Number")}</Text>
               <View style={st.phoneRow}>
                 <View style={[st.dialCodeBox, { backgroundColor: colors.background }]}>
                   <View style={st.countryFlagWrap}><CountryFlag code={selectedCountry.code} size={22} /></View>
@@ -745,7 +756,7 @@ export default function OnboardingScreen() {
                       ref={phoneInputRef}
                       appearance="embedded"
                       style={[st.input, { color: colors.text }]}
-                      placeholder="e.g. 772 123 456"
+                      placeholder={t("e.g. 772 123 456")}
                       placeholderTextColor={colors.textMuted}
                       value={phoneNumber}
                       onChangeText={(t) => setPhoneNumber(formatPhoneForDisplay(limitPhoneDigits(t)))}
@@ -759,8 +770,8 @@ export default function OnboardingScreen() {
                   {phoneAvailStatus === "taken" && <Ionicons name="close-circle" size={20} color="#FF3B30" style={{ marginRight: 8 }} />}
                 </View>
               </View>
-              {!!phoneNumber && !phoneV.valid && phoneV.reason === "tooShort" && <Text style={[st.fieldHint, { color: colors.textMuted }]}>Number seems too short</Text>}
-              {!!phoneNumber && !phoneV.valid && phoneV.reason === "tooLong"  && <Text style={st.errorHint}>Number seems too long</Text>}
+              {!!phoneNumber && !phoneV.valid && phoneV.reason === "tooShort" && <Text style={[st.fieldHint, { color: colors.textMuted }]}>{t("Number seems too short")}</Text>}
+              {!!phoneNumber && !phoneV.valid && phoneV.reason === "tooLong"  && <Text style={st.errorHint}>{t("Number seems too long")}</Text>}
               {phoneV.valid && phoneAvailStatus === "available" && <Text style={st.successHint}>✓ Phone number is available</Text>}
               {phoneAvailStatus === "taken" && takenPhoneProfile && (
                 <View style={[st.takenCard, { backgroundColor: colors.inputBg, borderColor: "#FF3B30" }]}>
@@ -772,7 +783,7 @@ export default function OnboardingScreen() {
                     </View>
                   </View>
                   <TouchableOpacity style={[st.takenLoginBtn, { backgroundColor: colors.accent }]} onPress={() => router.replace("/(auth)/login")}>
-                    <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>Log In Instead</Text>
+                    <Text style={{ color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>{t("Log In Instead")}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -787,7 +798,7 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Set your profile details</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Set your profile details")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Your birthday is private and used only for age verification and recommendations."}
           </Text>
@@ -795,7 +806,7 @@ export default function OnboardingScreen() {
 
         <View style={st.fieldsGroup}>
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Date of Birth</Text>
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Date of Birth")}</Text>
             <View style={st.dobRow}>
               {(["day","month","year"] as const).map((part) => (
                 <TouchableOpacity
@@ -806,7 +817,7 @@ export default function OnboardingScreen() {
                   <Text style={[st.dobSelectorText, {
                     color: (part === "day" ? dobDay : part === "month" ? dobMonth : dobYear) ? colors.text : colors.textMuted,
                   }]}>
-                    {part === "day" ? (dobDay || "Day") : part === "month" ? (dobMonth ? MONTHS[dobMonth - 1].slice(0, 3) : "Month") : (dobYear || "Year")}
+                    {part === "day" ? (dobDay || t("Day")) : part === "month" ? (dobMonth ? MONTHS[dobMonth - 1].slice(0, 3) : t("Month")) : (dobYear || t("Year"))}
                   </Text>
                   <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
                 </TouchableOpacity>
@@ -815,9 +826,9 @@ export default function OnboardingScreen() {
           </View>
 
           <View style={st.fieldWrap}>
-            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>Gender</Text>
+            <Text style={[st.fieldLabel, { color: colors.textSecondary }]}>{t("Gender")}</Text>
             <View style={st.genderRow}>
-              {([["male","Male","♂"], ["female","Female","♀"]] as const).map(([val, label, icon]) => (
+              {([["male",t("Male"),"♂"], ["female",t("Female"),"♀"]] as const).map(([val, label, icon]) => (
                 <TouchableOpacity
                   key={val}
                   style={[st.genderBtn, { backgroundColor: gender === val ? colors.accent : colors.inputBg }]}
@@ -838,7 +849,7 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Personalize your feed</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Personalize your feed")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {"Pick at least three interests to shape the people, communities and conversations you discover."}
           </Text>
@@ -874,7 +885,7 @@ export default function OnboardingScreen() {
     return (
       <View style={st.stepContent}>
         <View style={st.stepHeader}>
-          <Text style={[st.stepTitle, { color: colors.text }]}>Finish your profile</Text>
+          <Text style={[st.stepTitle, { color: colors.text }]}>{t("Finish your profile")}</Text>
           <Text style={[st.stepDesc, { color: colors.textSecondary }]}>
             {googleProfile.avatarUrl && !avatarUri
               ? "Your Google profile photo is ready to use. You can change it or add one later."
@@ -907,12 +918,12 @@ export default function OnboardingScreen() {
         </View>
 
         <View style={[st.summaryCard, { backgroundColor: colors.inputBg }]}>
-          <Text style={[st.summaryTitle, { color: colors.text }]}>Your Profile Summary</Text>
+          <Text style={[st.summaryTitle, { color: colors.text }]}>{t("Your Profile Summary")}</Text>
           {[
-            ["Name",     displayName],
-            ["Username", `@${handle.replace(/[^a-zA-Z0-9_]/g,"").toLowerCase()}`],
-                  ["Country",  `${selectedCountry?.flag ?? ""} ${selectedCountry?.name ?? "N/A"}`],
-            ["Phone",    `${selectedCountry?.dial ?? ""} ${phoneNumber}`],
+            [t("Name"),     displayName],
+            [t("Username"), `@${handle.replace(/[^a-zA-Z0-9_]/g,"").toLowerCase()}`],
+                  [t("Country"),  `${selectedCountry?.flag ?? ""} ${selectedCountry ? countryNameOf(selectedCountry) : "N/A"}`],
+            [t("Phone"),    `${selectedCountry?.dial ?? ""} ${phoneNumber}`],
             ["Born",     `${dobDay} ${MONTHS[dobMonth - 1] ?? ""} ${dobYear}`],
                   ["Gender",   gender === "male" ? "Male" : gender === "female" ? "Female" : "N/A"],
           ].map(([label, val]) => (
@@ -935,7 +946,7 @@ export default function OnboardingScreen() {
         <OnboardingBackdrop />
         <View style={[st.modalContainer, desktopWeb && st.modalContainerDesktop, { backgroundColor: desktopWeb ? colors.cardSurface : "transparent" }]}>
           <View style={[st.modalHeader, { borderBottomColor: colors.border, paddingTop: desktopWeb ? 16 : insets.top + 12 }]}>
-            <Text style={[st.modalTitle, { color: colors.text }]}>Select Country</Text>
+            <Text style={[st.modalTitle, { color: colors.text }]}>{t("Select Country")}</Text>
             <TouchableOpacity onPress={() => { setShowCountryPicker(false); setCountrySearch(""); }}>
               <Ionicons name="close" size={24} color={colors.text} />
             </TouchableOpacity>
@@ -950,7 +961,7 @@ export default function OnboardingScreen() {
                   <TextInput
                     appearance="embedded"
                     style={[st.searchInput, { color: colors.text }]}
-                    placeholder="Search country..."
+                    placeholder={t("Search country...")}
                     placeholderTextColor={colors.textMuted}
                     value={countrySearch}
                     onChangeText={setCountrySearch}
@@ -968,7 +979,7 @@ export default function OnboardingScreen() {
                 onPress={() => { setSelectedCountry(item); setShowCountryPicker(false); setCountrySearch(""); setPhoneNumber(""); Haptics.selectionAsync(); }}
               >
                 <CountryFlag code={item.code} size={24} />
-                <Text style={[st.countryItemName, { color: colors.text }]}>{item.name}</Text>
+                <Text style={[st.countryItemName, { color: colors.text }]}>{countryNameOf(item)}</Text>
                 <Text style={[st.countryItemDial, { color: colors.textMuted }]}>{item.dial}</Text>
                 {selectedCountry?.code === item.code && <Ionicons name="checkmark-circle" size={20} color={colors.accent} style={{ marginLeft: 8 }} />}
               </TouchableOpacity>
@@ -986,9 +997,9 @@ export default function OnboardingScreen() {
     if (!showDobPicker) return null;
     let data: { label: string; value: number }[] = [];
     let title = "";
-    if (showDobPicker === "day")        { data = days.map((d) => ({ label: String(d), value: d })); title = "Select Day"; }
-    else if (showDobPicker === "month") { data = MONTHS.map((m, i) => ({ label: m, value: i + 1 })); title = "Select Month"; }
-    else                                { data = years.map((y) => ({ label: String(y), value: y })); title = "Select Year"; }
+    if (showDobPicker === "day")        { data = days.map((d) => ({ label: String(d), value: d })); title = t("Select Day"); }
+    else if (showDobPicker === "month") { data = MONTHS.map((m, i) => ({ label: m, value: i + 1 })); title = t("Select Month"); }
+    else                                { data = years.map((y) => ({ label: String(y), value: y })); title = t("Select Year"); }
 
     return (
       <Modal visible={!!showDobPicker} animationType="slide" presentationStyle="pageSheet">

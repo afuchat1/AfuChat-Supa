@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { supabase } from "@/lib/supabase";
 import { GlassHeader } from "@/components/ui/GlassHeader";
 import { CachedImage } from "@/components/ui/CachedImage";
@@ -58,6 +59,7 @@ type CommunityTab = "groups" | "channels";
 
 export default function CommunitiesScreen() {
   const { colors } = useTheme();
+  const { t } = useLanguage();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
 
@@ -352,7 +354,7 @@ export default function CommunitiesScreen() {
   return (
     <View style={[ss.root, { backgroundColor: colors.background }]}>
       <GlassHeader
-        title="Communities"
+        title={t("Communities")}
         showBack={false}
         right={
           <TouchableOpacity
