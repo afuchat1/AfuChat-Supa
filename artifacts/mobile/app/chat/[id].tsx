@@ -2219,8 +2219,15 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                   // so the last line of text never crowds or overlaps the timestamp.
                    const _iconPad = isMe ? "   " : " "; // space for checkmark icon + margins
                    const _speakPad = canSpeak ? " ".repeat(18) : "";
-                  const ghost = _compactInlineMeta || Platform.OS === "web" ? null : (
-                    <Text style={{ color: bubbleColor, fontSize: 11, fontFamily: "Inter_400Regular", includeFontPadding: false }}>
+                  const ghost = _compactInlineMeta ? null : (
+                    <Text
+                      aria-hidden={Platform.OS === "web" ? true : undefined}
+                      /* Invisible space reservation: it keeps the end of the last
+                         text line free so the single absolute timestamp sits at
+                         the bubble's right edge, on that line when it fits and on
+                         the next line when it does not. Transparent on web so the
+                         reserved text can never show through a highlight/theme. */
+                      style={{ color: Platform.OS === "web" ? "transparent" : bubbleColor, fontSize: 11, fontFamily: "Inter_400Regular", includeFontPadding: false }}>
                        {"   "}{_speakPad}{msg.edited_at ? "edited  " : ""}{_timeStr}{_iconPad}
                     </Text>
                   );
@@ -2297,15 +2304,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                          )}
                           {_compactInlineMeta && renderMeta({ position: "relative", marginLeft: 5, flexShrink: 0 })}
                       </TouchableOpacity>
-                       {!_compactInlineMeta && (
-                         Platform.OS === "web"
-                           /* On web the timestamp gets its own line under the text
-                              instead of an invisible inline spacer, so exactly one
-                              timestamp is ever rendered and the text keeps the
-                              full width of the bubble. */
-                           ? renderMeta({ position: "relative", marginTop: 1, alignSelf: "flex-end" })
-                           : renderMeta({ position: "absolute", bottom: 3, right: 8 })
-                       )}
+                       {!_compactInlineMeta && renderMeta({ position: "absolute", bottom: 3, right: 8 })}
                     </>
                   );
                 })()
