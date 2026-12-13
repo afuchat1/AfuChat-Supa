@@ -14,15 +14,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 import { LANG_LABELS, BUNDLED_UI_LANGUAGES } from "@/lib/i18n";
+import FlagIcon from "@/components/ui/FlagIcon";
 import Colors from "@/constants/colors";
-
-const FLAG: Record<string, string> = {
-  en: "🇬🇧", zh: "🇨🇳", es: "🇪🇸", fr: "🇫🇷",
-  ar: "🇸🇦", hi: "🇮🇳", pt: "🇧🇷", ru: "🇷🇺",
-  ja: "🇯🇵", de: "🇩🇪", sw: "🇰🇪", ko: "🇰🇷",
-  it: "🇮🇹", tr: "🇹🇷",
-  am: "🇪🇹", rw: "🇷🇼", lg: "🇺🇬",
-};
 
 const LANG_LIST = BUNDLED_UI_LANGUAGES.map((code) => ({
   code,
@@ -91,7 +84,7 @@ export default function LanguageSettingsScreen() {
                 activeOpacity={0.7}
               >
                 <View style={[styles.flagBox, { backgroundColor: colors.background }]}>
-                  <Text style={styles.flagText}>{FLAG[lang.code] ?? "🌐"}</Text>
+                  <FlagIcon code={lang.code} size={21} />
                 </View>
                 <View style={styles.rowInfo}>
                   <Text style={[styles.rowName, { color: isSelected ? colors.accent : colors.text }]}>{lang.name}</Text>

@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import FlagIcon from "@/components/ui/FlagIcon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
@@ -66,7 +67,7 @@ export default function LanguageDropdown({
         ]}
       >
         <View style={[styles.flagBubble, compact && styles.flagBubbleCompact, { backgroundColor: compact ? "transparent" : colors.inputBg }]}>
-          <Text style={[styles.flag, compact && styles.flagCompact]}>{current?.flag}</Text>
+          <FlagIcon code={current?.code} size={compact ? 18 : 22} />
         </View>
         {!compact && (
           <>
@@ -148,7 +149,7 @@ export default function LanguageDropdown({
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Text style={styles.rowFlag}>{option.flag}</Text>
+                    <FlagIcon code={option.code} size={21} />
                     <Text
                       style={[
                         styles.rowLabel,
@@ -218,8 +219,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   flagBubbleCompact: { width: 32, height: 32, borderRadius: 16 },
-  flag: { fontSize: 23, lineHeight: 27 },
-  flagCompact: { fontSize: 16, lineHeight: 20 },
   triggerLabel: {
     flex: 1,
     fontSize: 16,
@@ -275,7 +274,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 14,
   },
-  rowFlag: { fontSize: 21, lineHeight: 25 },
   rowLabel: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium" },
   suggestedChip: {
     paddingHorizontal: 8,
