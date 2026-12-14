@@ -3159,6 +3159,14 @@ function ChatScreen({ chatId }: { chatId: string }) {
       useNativeDriver: false,
     }).start();
   }, [keyboardOffsetAnim]);
+  // Snap the composer straight to its resting offset. Used when a picker card
+  // is dismissed: the input bar must land back in place immediately instead of
+  // trailing an animation or staying parked above an empty gap.
+  const snapComposerBottom = useCallback((toValue: number) => {
+    composerBottomTargetRef.current = toValue;
+    keyboardOffsetAnim.stopAnimation();
+    keyboardOffsetAnim.setValue(toValue);
+  }, [keyboardOffsetAnim]);
   const [iAmChatAdmin, setIAmChatAdmin] = useState(false);
   const [joiningChannel, setJoiningChannel] = useState(false);
   const [joiningGroup, setJoiningGroup] = useState(false);
@@ -3743,20 +3751,22 @@ function ChatScreen({ chatId }: { chatId: string }) {
       return;
     }
     setEmojiPickerVisible(false);
+    webKeyboardHandoffRef.current = false;
     if (keyboardHeight <= 0 && webKeyboardHeightRef.current <= 1) {
       setEmojiPanelMounted(false);
-      animateComposerBottom(safeBottomRef.current);
+      snapComposerBottom(safeBottomRef.current);
     }
     afterClose?.();
-  }, [animateComposerBottom, keyboardHeight, setEmojiPickerVisible]);
+  }, [keyboardHeight, setEmojiPickerVisible, snapComposerBottom]);
   const closeAttachmentPickerPanel = useCallback(() => {
     if (!showAttachPanelRef.current) return;
     setAttachmentPanelVisible(false);
+    webKeyboardHandoffRef.current = false;
     if (keyboardHeight <= 0 && webKeyboardHeightRef.current <= 1) {
       setEmojiPanelMounted(false);
-      animateComposerBottom(safeBottomRef.current);
+      snapComposerBottom(safeBottomRef.current);
     }
-  }, [animateComposerBottom, keyboardHeight, setAttachmentPanelVisible]);
+  }, [keyboardHeight, setAttachmentPanelVisible, snapComposerBottom]);
   const typingTimeout = useRef<any>(null);
   const draftSaveTimer = useRef<any>(null);
   const selectionClearTimer = useRef<any>(null);
@@ -9471,6 +9481,10 @@ STRICT RULES:
   // so the input bar never intrudes into the gesture-navigation area on
   // devices where keyboardHeight does not already include that inset.
   const emojiPanelHeight = emojiKeyboardHeight + insets.bottom;
+  // The emoji picker floats as a card 8px above the safe area, so it sheds the
+  // inner safe-area spacer and keeps its top edge where the composer ends.
+  const emojiCardBottom = Math.max(insets.bottom, 8) + 8;
+  const emojiCardHeight = Math.max(120, emojiKeyboardHeight - 16);
   const bottomPickerOpen = showEmojiStickerPicker || showAttachPanel;
   const emojiPanelVisible =
     bottomPickerOpen ||
@@ -10295,12 +10309,10 @@ STRICT RULES:
                           accessibilityLabel={showEmojiStickerPicker ? "Show keyboard" : "Open emoji picker"}
                           onPress={() => {
                             if (showEmojiStickerPicker) {
-                              if (Platform.OS === "web") {
-                                webKeyboardHandoffRef.current = true;
-                              }
-                              setEmojiPickerVisible(false);
-                              setAttachmentPanelVisible(false);
-                              setEmojiPanelMounted(true);
+                              // Closing the card drops the composer back to its
+                              // resting spot right away; leaving only the panel
+                              // state reset left the input bar stuck up top.
+                              closeEmojiStickerPicker();
                               chatInputRef.current?.focus();
                             } else {
                               openEmojiStickerPicker();
@@ -10483,7 +10495,6 @@ STRICT RULES:
                                 // down; only the panel state was reset before, which
                                 // left the input bar stuck above the bottom.
                                 closeAttachmentPickerPanel();
-                                if (Platform.OS === "web") webKeyboardHandoffRef.current = true;
                                 chatInputRef.current?.focus();
                               } else {
                                 openAttachmentPickerPanel();
@@ -10581,18 +10592,34 @@ STRICT RULES:
           pointerEvents={showEmojiStickerPicker ? "auto" : "none"}
           style={{
             position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: emojiPanelHeight,
+            left: 12,
+            right: 12,
+            bottom: emojiCardBottom,
+            height: emojiCardHeight,
             opacity: emojiPanelVisible && !showAttachPanel ? 1 : 0,
             transform: [{ translateY: Platform.OS === "web" ? webKeyboardTranslateY : 0 }],
             backgroundColor: colors.surface,
+            borderRadius: 22,
             zIndex: 50,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: 0.18,
+            shadowRadius: 20,
+            elevation: 12,
           }}
         >
+          <View
+            style={{
+              flex: 1,
+              borderRadius: 22,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              overflow: "hidden",
+            }}
+          >
           <EmojiStickerPicker
-            height={emojiKeyboardHeight}
+            height={emojiCardHeight}
             onEmojiSelected={(emoji) => setInput((prev) => prev + emoji)}
             onSendSticker={sendStickerMessage}
             onSendGif={async (url) => {
@@ -10643,9 +10670,7 @@ STRICT RULES:
             })}
              onClose={closeEmojiStickerPicker}
           />
-          {insets.bottom > 0 && (
-            <View style={{ height: insets.bottom, backgroundColor: colors.surface }} />
-          )}
+          </View>
         </Animated.View>
       )}
 
