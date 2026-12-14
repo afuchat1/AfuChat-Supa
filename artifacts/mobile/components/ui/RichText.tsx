@@ -36,6 +36,7 @@ type SpanType =
   | "strike"
   | "underline"
   | "spoiler"
+  | "quote"
   | "url"
   | "mention"
   | "hashtag"
@@ -58,8 +59,8 @@ type Span = {
  *   _italic_         — only at word boundaries (prevents snake_case false matches)
  *   URL / www / email / @mention / #hashtag
  */
-const INLINE_RE =
-  /(\*\*[^*\n]+?\*\*|(?<![A-Za-z0-9_])__[^_\n]+?__(?![A-Za-z0-9_])|~~[^~\n]+?~~|\|\|[^|\n]+?\|\||`[^`\n]+?`|(?<![A-Za-z0-9_])_[^_\n]+?_(?![A-Za-z0-9_])|https?:\/\/[^\s<)"'\]]+|www\.[^\s<)"'\]]+\.[^\s<)"'\]]{2,}|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|@[A-Za-z0-9_]{1,30}|#[A-Za-z0-9_]{2,30})/g;
+export const INLINE_RE =
+  /((?:^|\n)>[ \t]?[^\n]*|\*\*[^*\n]+?\*\*|(?<![A-Za-z0-9_])__[^_\n]+?__(?![A-Za-z0-9_])|~~[^~\n]+?~~|\|\|[^|\n]+?\|\||`[^`\n]+?`|(?<![A-Za-z0-9_])_[^_\n]+?_(?![A-Za-z0-9_])|https?:\/\/[^\s<)"'\]]+|www\.[^\s<)"'\]]+\.[^\s<)"'\]]{2,}|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|@[A-Za-z0-9_]{1,30}|#[A-Za-z0-9_]{2,30})/g;
 
 function parseRichText(text: string): Span[] {
   if (!text) return [];
@@ -76,7 +77,9 @@ function parseRichText(text: string): Span[] {
       }
       const m = match[0];
 
-      if (m.startsWith("**") && m.endsWith("**")) {
+      if (m.startsWith(">") || m.startsWith("\n>")) {
+        spans.push({ text: m, type: "quote" });
+      } else if (m.startsWith("**") && m.endsWith("**")) {
         spans.push({ text: m.slice(2, -2), type: "bold" });
       } else if (m.startsWith("__") && m.endsWith("__")) {
         spans.push({ text: m.slice(2, -2), type: "underline" });
@@ -367,6 +370,16 @@ export function RichText({
                 textColor={inheritedColor}
               />
             );
+          case "quote":
+            return (
+              <Text key={i}>
+                {span.text.startsWith("\n") ? "\n" : ""}
+                <Text style={[styles.quoteBar, { color: effectiveLinkColor }]}>▍</Text>
+                <Text style={[styles.quoteText, { color: inheritedColor }]}>
+                  {" " + span.text.replace(/^\n?>[ \t]?/, "")}
+                </Text>
+              </Text>
+            );
           case "url":
             return (
               <Text
@@ -452,6 +465,13 @@ const styles = StyleSheet.create({
   },
   underline: {
     textDecorationLine: "underline",
+  },
+  quoteBar: {
+    fontFamily: "Inter_700Bold",
+  },
+  quoteText: {
+    fontStyle: "italic",
+    opacity: 0.85,
   },
   link: {
     fontFamily: "Inter_500Medium",

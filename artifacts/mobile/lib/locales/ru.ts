@@ -19,6 +19,7 @@ const ru: LocaleBundle = {
     "language": "язык",
     "log": "журнал",
     "members": "участники",
+    "subscribers": "подписчики",
     "name": "имя",
     "notifications": "уведомления",
     "open": "открыть",
@@ -84,6 +85,10 @@ const ru: LocaleBundle = {
     "video": "видео"
   },
   phrases: {
+    "Group chat": "Групповой чат",
+    "members": "участники",
+    "online": "в сети",
+    "subscribers": "подписчики",
     "Language": "Язык",
     "Settings": "Настройки",
     "Original (no translation)": "Оригинал (без перевода)",

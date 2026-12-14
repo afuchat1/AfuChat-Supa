@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { OptimizedImage as Image } from "@/components/ui/OptimizedImage";
@@ -18,6 +19,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 
 import { supabase } from "@/lib/supabase";
+import { formatCompactNumber as fmtNum } from "@/lib/i18n";
+import { isDesktopChatPane } from "@/lib/desktopCanvas";
 import { useAuth } from "@/context/AuthContext";
 import { useCall } from "@/context/CallContext";
 import { useTheme } from "@/hooks/useTheme";
@@ -108,11 +111,7 @@ function isOnline(ts: string | null) {
   return Date.now() - new Date(ts).getTime() < 2 * 60_000;
 }
 
-function fmtNum(n: number) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
+
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -229,6 +228,10 @@ export default function ChatInfoScreen() {
   const { user } = useAuth();
   const { status: callStatus, startCall } = useCall();
   const insets = useSafeAreaInsets();
+  // On the web desktop shell the chat info shares the conversation's slot, so
+  // it floats on the chats canvas as its own raised card.
+  const { width: windowWidth } = useWindowDimensions();
+  const desktopPane = isDesktopChatPane(windowWidth);
   const BRAND = accent ?? Colors.brand;
   const callStartingRef = useRef(false);
 
@@ -874,7 +877,13 @@ export default function ChatInfoScreen() {
   // ── Root render ───────────────────────────────────────────────────────────────
 
   return (
-    <View style={[s.root, { backgroundColor: colors.backgroundSecondary }]}>
+    <View
+      style={[
+        s.root,
+        { backgroundColor: colors.backgroundSecondary },
+        desktopPane && s.rootDesktopPane,
+      ]}
+    >
       <FlatList
         key={`${activeTab}-${numColumns}`}
         data={listData}
@@ -903,6 +912,15 @@ export default function ChatInfoScreen() {
 
 const s = StyleSheet.create({
   root: { flex: 1 },
+  // Desktop shell: the card takes the conversation's place beside the chat rail.
+  rootDesktopPane: {
+    marginVertical: 12,
+    marginLeft: 12,
+    marginRight: 12,
+    borderRadius: 18,
+    overflow: "hidden",
+    ...Platform.select({ web: { boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any }),
+  },
 
   topBar: {
     flexDirection: "row",

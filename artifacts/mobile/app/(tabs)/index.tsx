@@ -74,7 +74,7 @@ import {
 } from "@/lib/storage/localNotes";
 import { getPreloadedConversations, hasPreloadedConversations, invalidateConversationsPreload } from "@/lib/conversationsPreload";
 import { prewarmRecentChatMessages } from "@/lib/storage/localMessages";
-import { AFUAI_CONV_ID, AFUAI_BOT_ID, getAIChatSnapshot } from "@/lib/aiChatStore";
+import { AFUAI_BOT_ID } from "@/lib/afuAiBot";
 import { useSuperApp } from "@/lib/superapp/MiniAppRuntime";
 import { addOnlineListener } from "@/lib/offlineSync";
 import { wasChatRecentlyVisited, clearChatVisited, getActiveChatId, markChatVisited } from "@/lib/chatVisited";
@@ -101,6 +101,7 @@ import { prefetchListImages } from "@/lib/storage/imagePrefetcher";
 import { updateNativeShareShortcuts } from "@/lib/nativeShareShortcuts";
 import { cacheChatListRows } from "@/lib/chatListSnapshot";
 import { chatActivityLabel, normalizeChatActivity, type ChatActivity } from "@/lib/chatActivity";
+import { getLocalChatActivities, subscribeLocalChatActivity } from "@/lib/chatTypingStore";
 
 
 function stripMdPreview(s: string): string {
@@ -309,10 +310,11 @@ function ChatRow({
       : (phonebookName || item.other_display_name);
   const avatar = item.kind === "notes" ? null : item.is_group || item.is_channel ? item.avatar_url : item.other_avatar;
   const hasUnread = item.unread_count > 0 && !wasChatRecentlyVisited(item.id);
-  // Notifications is an always-reachable system account, so it stays active in
-  // the list exactly as its chat header says "Online".
+  // Notifications and AfuAI are always-reachable system accounts, so they stay
+  // active in the list exactly as their chat header says "Online".
+  const isSystemAlwaysOnline = isNotificationsChatItem(item) || item.other_id === AFUAI_BOT_ID;
   const isOnlineDot = !item.is_group && !item.is_channel
-    && (isNotificationsChatItem(item) || isUserOnline(item.other_last_seen, item.other_show_online));
+    && (isSystemAlwaysOnline || isUserOnline(item.other_last_seen, item.other_show_online));
 
   return (
     <View
@@ -649,6 +651,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [quickMenuAnchor, setQuickMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [tabFilter, setTabFilter] = useState<ChatTabKey>("all");
   const [chatActivities, setChatActivities] = useState<Record<string, ChatActivity>>({});
+  // A chat screen reuses a realtime topic this list already subscribed to and
+  // then removes it on exit, which would silently kill the list's typing feed.
+  // Re-subscribing whenever the list regains focus restores it.
+  const [typingEpoch, setTypingEpoch] = useState(0);
   const chatActivitiesBySenderRef = useRef<Map<string, Map<string, ChatActivity>>>(new Map());
   const activityTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const realtimeReconcileTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -711,6 +717,25 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     });
   }, []);
 
+  // AfuAI generates its reply in an edge function that keeps running after its
+  // chat screen closes, so its typing state is shared through an in-app store
+  // instead of a realtime broadcast.
+  const [localActivities, setLocalActivities] = useState<Record<string, ChatActivity>>(
+    () => getLocalChatActivities(),
+  );
+  useEffect(() => subscribeLocalChatActivity((chatId, activity) => {
+    setLocalActivities((previous) => {
+      if (!activity) {
+        if (!(chatId in previous)) return previous;
+        const next = { ...previous };
+        delete next[chatId];
+        return next;
+      }
+      if (previous[chatId] === activity) return previous;
+      return { ...previous, [chatId]: activity };
+    });
+  }), []);
+
   // The search card is already open on this route — pressing the header icon
   // again must not push a duplicate screen (which remounts it and re-fetches).
   const isChatSearchOpen = pathname.startsWith("/chat/search");
@@ -738,6 +763,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectionMenuVisible, setSelectionMenuVisible] = useState(false);
+  // Selection actions open as a card anchored to the header's ellipsis, the
+  // same way the chat list's own menu does.
+  const selectionMenuAnchorRef = useRef<View | null>(null);
+  const [selectionMenuAnchor, setSelectionMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [rowMenu, setRowMenu] = useState<{ chat: ChatItem; x: number; y: number } | null>(null);
 
   // ── FAB hide-on-scroll ──────────────────────────────────────────────────────
@@ -1168,7 +1197,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   loadChatsRef.current = loadChats;
 
   useEffect(() => { loadChats(); }, [loadChats]);
-  useFocusEffect(useCallback(() => { loadChats(true); }, [loadChats]));
+  useFocusEffect(useCallback(() => {
+    loadChats(true);
+    setTypingEpoch((epoch) => epoch + 1);
+  }, [loadChats]));
 
   // Push the latest total unread into the shared in-memory store so the tab
   // bar badge updates instantly without waiting for a SQLite round-trip.
@@ -1614,6 +1646,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
   useEffect(() => {
     if (!user) return;
+    // The open chat screen may already own this topic; reusing it here would let
+    // its cleanup tear down our feed, so leave it alone and pick it up on focus.
+    if (supabase.getChannels().some((channel) => channel.topic === `realtime:user-typing-${user.id}`)) return;
     const ch = supabase.channel(`user-typing-${user.id}`, { config: { broadcast: { self: false } } });
     ch.on("broadcast", { event: "typing" }, (payload) => {
       const data = (payload.payload || {}) as any;
@@ -1629,7 +1664,41 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       chatActivitiesBySenderRef.current.clear();
       setChatActivities({});
     };
-  }, [user, chatPrefs.typing_indicators, updateChatActivity]);
+  }, [user, chatPrefs.typing_indicators, updateChatActivity, typingEpoch]);
+
+  // Group typing is broadcast on the group's own channel (DMs arrive on the
+  // user channel above), so the list listens to each group it is showing.
+  const groupTypingIdsKey = chats
+    .filter((c) => c.is_group && !c.is_channel)
+    .map((c) => c.id)
+    .sort()
+    .slice(0, 40)
+    .join(",");
+
+  useEffect(() => {
+    if (!user || !groupTypingIdsKey) return;
+    const created: ReturnType<typeof supabase.channel>[] = [];
+    for (const chatId of groupTypingIdsKey.split(",")) {
+      // Skip topics the open chat screen already owns: sharing one would make
+      // either side's cleanup cancel the other's subscription.
+      if (supabase.getChannels().some((channel) => channel.topic === `realtime:typing:${chatId}`)) continue;
+      const channel = supabase.channel(`typing:${chatId}`, { config: { broadcast: { self: false } } });
+      channel
+        .on("broadcast", { event: "typing" }, (payload) => {
+          const data = (payload.payload || {}) as any;
+          const uid = data.user_id;
+          if (!uid || uid === user.id) return;
+          if ((data.chat_id ?? chatId) !== chatId) return;
+          const activity = normalizeChatActivity(data);
+          updateChatActivity(chatId, uid, activity === "typing" && !chatPrefs.typing_indicators ? null : activity);
+        })
+        .subscribe();
+      created.push(channel);
+    }
+    return () => {
+      created.forEach((channel) => supabase.removeChannel(channel));
+    };
+  }, [user, groupTypingIdsKey, chatPrefs.typing_indicators, updateChatActivity, typingEpoch]);
 
   const tabFiltered = chats.filter((c) => {
     if (showArchivedOnly) return c.is_archived;
@@ -1697,6 +1766,22 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     }
     setQuickMenuAnchor(null);
     setQuickMenuVisible(true);
+  }
+
+  function openSelectionMenu() {
+    const anchor = selectionMenuAnchorRef.current as any;
+    if (anchor && typeof anchor.measureInWindow === "function") {
+      anchor.measureInWindow((x, y, w, h) => {
+        setSelectionMenuAnchor({
+          top: y + h + 6,
+          right: Math.max(8, windowWidth - (x + w)),
+        });
+        setSelectionMenuVisible(true);
+      });
+      return;
+    }
+    setSelectionMenuAnchor(null);
+    setSelectionMenuVisible(true);
   }
 
   const quickMenuActions: QuickMenuAction[] = [
@@ -1879,9 +1964,18 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
          {selectMode && (
            <View
-             style={{ position: "absolute", left: 0, right: 0, bottom: 12, alignItems: "center", pointerEvents: "none" }}
+             style={{
+               position: "absolute",
+               left: 0,
+               right: 0,
+               top: insets.top + 8,
+               bottom: 12,
+               alignItems: "center",
+               justifyContent: "center",
+               pointerEvents: "none",
+             }}
            >
-            <Text style={[styles.headerTitle, { color: colors.text }]}>
+            <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
               {selectedIds.size > 0 ? `${selectedIds.size} selected` : "Select chats"}
             </Text>
            </View>
@@ -1901,7 +1995,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setSelectionMenuVisible(true)}
+                ref={selectionMenuAnchorRef as any}
+                onPress={openSelectionMenu}
                 hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                 accessibilityRole="button"
                 accessibilityLabel="More actions for selected chats"
@@ -2056,7 +2151,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                           <ChatRow
                             item={item}
                             phonebookName={!item.is_group && !item.is_channel ? phonebookNames.get(item.other_id) : undefined}
-                            activity={chatActivities[item.id]}
+                            activity={chatActivities[item.id] || localActivities[item.id]}
                             selectMode={selectMode}
                             isSelected={selectedIds.has(item.id)}
                             onEnterSelectMode={() => enterSelectMode(item.id)}
@@ -2134,7 +2229,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                           <ChatRow
                             item={item}
                             phonebookName={!item.is_group && !item.is_channel ? phonebookNames.get(item.other_id) : undefined}
-                            activity={chatActivities[item.id]}
+                            activity={chatActivities[item.id] || localActivities[item.id]}
                             selectMode={selectMode}
                             isSelected={selectedIds.has(item.id)}
                             onEnterSelectMode={() => enterSelectMode(item.id)}
@@ -2202,7 +2297,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                   <ChatRow
                     item={item}
                     phonebookName={!item.is_group && !item.is_channel ? phonebookNames.get(item.other_id) : undefined}
-                    activity={chatActivities[item.id]}
+                    activity={chatActivities[item.id] || localActivities[item.id]}
                     selectMode={selectMode}
                     isSelected={selectedIds.has(item.id)}
                     onEnterSelectMode={() => enterSelectMode(item.id)}
@@ -2348,51 +2443,57 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         animationType="fade"
         onRequestClose={() => setSelectionMenuVisible(false)}
       >
-        <Pressable
-          style={selStyles.menuBackdrop}
-          onPress={() => setSelectionMenuVisible(false)}
-        >
+        <View style={styles.quickMenuRoot}>
           <Pressable
-            style={[selStyles.menuCard, { backgroundColor: colors.cardSurface }]}
-            onPress={(event) => event.stopPropagation()}
+            style={[styles.quickMenuScrim, StyleSheet.absoluteFill]}
+            onPress={() => setSelectionMenuVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close selection menu"
+          />
+          <View
+            style={[
+              styles.quickMenuCard,
+              {
+                top: selectionMenuAnchor ? selectionMenuAnchor.top : insets.top + 52,
+                right: selectionMenuAnchor ? selectionMenuAnchor.right : 12,
+                // Hug the single row instead of stretching to the menu width.
+                width: "auto",
+                minWidth: 0,
+                paddingVertical: 4,
+                backgroundColor: colors.cardSurface,
+                borderColor: colors.border,
+              },
+            ]}
           >
-            <View style={selStyles.menuHandle} />
-            <Text style={[selStyles.menuTitle, { color: colors.text }]}>
-              {selectedIds.size > 0 ? `${selectedIds.size} selected` : "Chat actions"}
-            </Text>
-            {selectedIds.size > 0 ? (
-              <TouchableOpacity
-                style={selStyles.menuAction}
-                onPress={handleDeleteFromSelectionMenu}
-                activeOpacity={0.75}
-                accessibilityRole="button"
-                accessibilityLabel="Delete selected chats"
-              >
-                <View style={[selStyles.menuIcon, { backgroundColor: "rgba(255,59,48,0.14)" }]}>
-                  <Ionicons name="trash-outline" size={20} color="#FF3B30" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[selStyles.menuActionTitle, { color: "#FF3B30" }]}>Delete chats</Text>
-                  <Text style={[selStyles.menuActionSub, { color: colors.textMuted }]}>
-                    Remove the selected conversations
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-              </TouchableOpacity>
-            ) : (
-              <Text style={[selStyles.menuHint, { color: colors.textMuted }]}>
-                Select one or more chats first.
-              </Text>
-            )}
             <TouchableOpacity
-              style={[selStyles.menuCancel, { backgroundColor: colors.backgroundSecondary }]}
-              onPress={() => setSelectionMenuVisible(false)}
-              activeOpacity={0.75}
+              style={[styles.quickMenuRow, { minHeight: 40, paddingRight: 14 }]}
+              onPress={handleDeleteFromSelectionMenu}
+              disabled={selectedIds.size === 0}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: selectedIds.size === 0 }}
+              accessibilityLabel="Delete selected chats"
             >
-              <Text style={[selStyles.menuCancelText, { color: colors.text }]}>Cancel</Text>
+              <View style={styles.quickMenuIcon}>
+                <Ionicons
+                  name="trash-outline"
+                  size={20}
+                  color={selectedIds.size === 0 ? colors.textMuted : "#FF3B30"}
+                />
+              </View>
+              <Text
+                style={{
+                  fontFamily: "Inter_600SemiBold",
+                  fontSize: 15,
+                  color: selectedIds.size === 0 ? colors.textMuted : "#FF3B30",
+                }}
+                numberOfLines={1}
+              >
+                Delete chats
+              </Text>
             </TouchableOpacity>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
 
       <ChatRowContextMenu
@@ -2463,72 +2564,6 @@ const selStyles = StyleSheet.create({
     fontSize: 15,
     fontFamily: "Inter_600SemiBold",
     paddingHorizontal: 4,
-  },
-  menuBackdrop: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: "rgba(0,0,0,0.52)",
-    justifyContent: "flex-end",
-  },
-  menuCard: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 28,
-  },
-  menuHandle: {
-    alignSelf: "center",
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "rgba(128,128,128,0.45)",
-    marginBottom: 18,
-  },
-  menuTitle: {
-    fontSize: 18,
-    fontFamily: "Inter_700Bold",
-    marginBottom: 14,
-  },
-  menuAction: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-  },
-  menuIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  menuActionTitle: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-  },
-  menuActionSub: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    marginTop: 3,
-  },
-  menuHint: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    paddingVertical: 12,
-  },
-  menuCancel: {
-    marginTop: 14,
-    borderRadius: 14,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
-  menuCancelText: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
   },
 });
 

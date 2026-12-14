@@ -58,7 +58,10 @@ function normalizePath(pathname: string): string {
   if (pathname === "/" || pathname === "/(tabs)" || pathname === "/(tabs)/index") {
     return "/(tabs)/chats";
   }
-  if (pathname === "/chats" || pathname.startsWith("/chat/")) return "/(tabs)/chats";
+  // Chat info opens where the conversation sits, so it keeps the chat rail.
+  if (pathname === "/chats" || pathname.startsWith("/chat/") || pathname.startsWith("/chat-info/")) {
+    return "/(tabs)/chats";
+  }
   if (pathname === "/discover") return "/(tabs)/discover";
   if (pathname === "/shorts") return "/(tabs)/shorts";
   if (pathname === "/communities") return "/(tabs)/communities";

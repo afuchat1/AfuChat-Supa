@@ -27,6 +27,7 @@ export function isDesktopChatsCanvas(pathname: string, width: number): boolean {
     path === "/chats" ||
     path === "/(tabs)" ||
     path === "/(tabs)/chats" ||
-    path.startsWith("/chat/")
+    path.startsWith("/chat/") ||
+    path.startsWith("/chat-info/")
   );
 }

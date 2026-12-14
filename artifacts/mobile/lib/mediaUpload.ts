@@ -19,6 +19,7 @@ import { Platform } from "react-native";
 import { fetchWithTimeout, supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
 import * as FileSystem from "expo-file-system/legacy";
 import { FileSystemUploadType } from "expo-file-system/legacy";
+import { compressForUpload, withCompressedExtension } from "./mediaCompression";
 
 function getUploadStagingDirectory(): string | null {
   return FileSystem.documentDirectory
@@ -205,7 +206,9 @@ const MIME_TO_EXT: Record<string, string> = {
   "font/woff2": "woff2",
 };
 
-const UPLOAD_REUSE_CACHE_PREFIX = "@afuchat:uploaded_media:v1:";
+// Bumped when the storage prefix for chat media changes, so a cached upload
+// reference can never hand back a URL that points at the old purged prefix.
+const UPLOAD_REUSE_CACHE_PREFIX = "@afuchat:uploaded_media:v2:";
 type UploadReuseIdentity = {
   key: string;
   scope: string;
@@ -423,10 +426,14 @@ export async function prepareMediaForUpload(
 
 /**
  * Map legacy/logical bucket names to the canonical R2 key prefix.
+ *
+ * Chat media is written under "chat-files/". Only "stories/" has a storage
+ * retention rule on the bucket; chat files, post media and everything else are
+ * kept indefinitely, so sent photos and files no longer disappear.
  */
 const BUCKET_ALIAS: Record<string, string> = {
-  "chat-media": "chat-media",
-  "chat-attachments": "chat-media",
+  "chat-media": "chat-files",
+  "chat-attachments": "chat-files",
   banners: "banners",
   "profile-banners": "banners",
 };
@@ -763,6 +770,7 @@ export async function uploadToStorage(
   fileUri: string,
   contentType?: string,
   onProgress?: (progress: number) => void,
+  options?: { skipCompression?: boolean },
 ): Promise<UploadResult> {
   const requiresExactPath = EXACT_PATH_BUCKETS.has(resolveBucket(bucket));
   if (!requiresExactPath && isAlreadyStoredMediaUrl(fileUri)) {
@@ -770,8 +778,27 @@ export async function uploadToStorage(
     return { publicUrl: fileUri, error: null };
   }
 
+  // Every upload passes the compression gate exactly once: images are
+  // re-encoded at full resolution, videos use the native hardware encoder.
+  const uploadPrepared = async (): Promise<{ result: UploadResult; uploadPath: string }> => {
+    // Callers that already compressed (e.g. the moment editor) opt out so the
+    // file is never encoded twice.
+    const prepared = options?.skipCompression
+      ? { uri: fileUri, mime: contentType, ext: null as string | null }
+      : await compressForUpload(fileUri, contentType);
+    const uploadPath = withCompressedExtension(filePath, prepared.ext);
+    const result = await uploadToStorageUncached(
+      bucket,
+      uploadPath,
+      prepared.uri,
+      prepared.mime,
+      onProgress,
+    );
+    return { result, uploadPath };
+  };
+
   if (requiresExactPath) {
-    return uploadToStorageUncached(bucket, filePath, fileUri, contentType, onProgress);
+    return (await uploadPrepared()).result;
   }
 
   let identity: UploadReuseIdentity | null = null;
@@ -782,7 +809,7 @@ export async function uploadToStorage(
   } catch {}
 
   if (!identity) {
-    return uploadToStorageUncached(bucket, filePath, fileUri, contentType, onProgress);
+    return (await uploadPrepared()).result;
   }
 
   const inFlightKey = identity.key;
@@ -800,9 +827,9 @@ export async function uploadToStorage(
       return { publicUrl: cached.publicUrl, error: null };
     }
 
-    const result = await uploadToStorageUncached(bucket, filePath, fileUri, contentType, onProgress);
+    const { result, uploadPath } = await uploadPrepared();
     if (result.publicUrl && !result.error) {
-      await saveReusableUpload(identity!, bucket, filePath, result.publicUrl);
+      await saveReusableUpload(identity!, bucket, uploadPath, result.publicUrl);
     }
     return result;
   })();

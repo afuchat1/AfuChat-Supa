@@ -54,6 +54,7 @@ import { useTheme } from "@/hooks/useTheme";
 import * as Haptics from "@/lib/haptics";
 import { showAlert } from "@/lib/alert";
 import { uploadToStorage } from "@/lib/mediaUpload";
+import { withCompressedExtension } from "@/lib/mediaCompression";
 import { audioFocus } from "@/lib/audioFocus";
 import { registerVideoAsset } from "@/lib/videoApi";
 import {
@@ -2045,7 +2046,21 @@ export default function CreateVideoScreen() {
         );
 
         updatePostProgress(0.2);
-        const { publicUrl, error: upErr } = await uploadToStorage("videos", filePath, compressionMeta.uri, resolvedMime);
+        // Compression can change the container (WebM/MOV → MP4), so the key and
+        // Content-Type must follow the file that is actually uploaded.
+        const uploadMime = compressionMeta.mime || resolvedMime;
+        const uploadPath = withCompressedExtension(
+          filePath,
+          uploadMime === "video/mp4" ? "mp4" : null,
+        );
+        const { publicUrl, error: upErr } = await uploadToStorage(
+          "videos",
+          uploadPath,
+          compressionMeta.uri,
+          uploadMime,
+          undefined,
+          { skipCompression: true },
+        );
         if (upErr || !publicUrl) throw new Error(upErr || "Upload failed");
 
         updatePostProgress(0.65);

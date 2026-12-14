@@ -35,6 +35,10 @@ const ATTACH_W = Math.round(_SW * 0.58);
 const ATTACH_H = Math.round(ATTACH_W * 0.82);
 const STORY_REPLY_W = Math.round(_SW * 0.50);
 const STORY_REPLY_H = Math.round(STORY_REPLY_W * 0.65);
+// The picker's outer bar (categories, or the GIF search field) floats between
+// the card and the composer, so the input bar has to clear the bar (44) plus
+// its 8px gap to stay visible.
+const EMOJI_CAT_BAR_STACK = 52;
 
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useIsFocused } from "expo-router";
@@ -132,7 +136,7 @@ import {
 } from "@/lib/chatAttachmentMetadata";
 import { syncPendingMessages } from "@/lib/offlineSync";
 import { translateUserContent, detectMessageLanguage } from "@/lib/translate";
-import { LANG_LABELS } from "@/lib/i18n";
+import { LANG_LABELS, formatCompactNumber } from "@/lib/i18n";
 import { ALPHABETICAL_UI_LANGUAGES } from "@/lib/languageOptions";
 import { useLanguage } from "@/context/LanguageContext";
 import { useChatPreferences, CHAT_THEME_COLORS, BUBBLE_RADIUS } from "@/context/ChatPreferencesContext";
@@ -146,6 +150,7 @@ import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase,
 import { buildNavigationContext, ACTION_ROUTES_GUIDE, detectVoiceNavCommand, pickNavConfirmation } from "@/lib/platformKnowledge";
 import { isValidInternalRoute } from "@/lib/routeCatalog";
 import { AFUAI_BOT_ID } from "@/lib/afuAiBot";
+import { emitLocalChatActivity } from "@/lib/chatTypingStore";
 import { getAfuAiPublicContext } from "@/lib/afuAiPublicContext";
 import {
   dismissChatNotifications,
@@ -164,11 +169,24 @@ import WallpaperOverlay from "@/components/chat/WallpaperOverlay";
 import { getDailyUsage, recordDailyUsage } from "@/lib/featureUsage";
 import { acknowledgeMessagesDelivered } from "@/lib/messageReceipts";
 import { getActivePlanTier, getSubscriptionPrice } from "@/lib/creatorEntitlements";
-import EmojiStickerPicker from "@/components/chat/EmojiStickerPicker";
+import EmojiStickerPicker, {
+  EmojiCategoryBar,
+  StickerCategoryBar,
+  GifSearchBar,
+  type EmojiCategoryBarState,
+  type EmojiCategoryBarActions,
+  type StickerCategoryBarState,
+  type StickerCategoryBarActions,
+  type GifSearchActions,
+} from "@/components/chat/EmojiStickerPicker";
 import GiftPickerSheet, { DbGift } from "@/components/gifts/GiftPickerSheet";
 import { formatCompactAmount } from "@/lib/formatCompactAmount";
 import AiEditorSheet from "@/components/ui/AiEditorSheet";
 import FormatToolbar from "@/components/chat/FormatToolbar";
+import ComposerFormattedText, {
+  fromComposerDisplay,
+  toComposerDisplay,
+} from "@/components/chat/ComposerFormattedText";
 import MiniProfilePopup from "@/components/chat/MiniProfilePopup";
 import { VoiceWaveform } from "@/components/chat/VoiceWaveform";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -647,6 +665,9 @@ type ChatInfo = {
   channel_role?: "owner" | "member";
   /** Groups only: undefined while unknown (offline cache), false when previewing. */
   group_is_member?: boolean;
+  /** Groups only: total members and how many are active right now. */
+  member_count?: number;
+  member_online_count?: number;
 };
 
 type MessageGateStatus = "unknown" | "limited" | "unlocked";
@@ -828,21 +849,32 @@ function BubbleSurface({ width, height, radius, isMe, color, highlight }: {
   );
 }
 
-async function requestAfuAiReply(
+/**
+ * AfuAI chat turn: the edge function generates the reply AND saves it to the
+ * conversation, so an answer still arrives when the user leaves this screen
+ * before it is ready. `messageId` is the persisted row when the server managed
+ * to store it (null means the client should fall back to its own insert).
+ */
+async function requestAfuAiChatReply(
+  chatId: string,
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
   maxTokens: number,
-): Promise<string> {
+): Promise<{ reply: string; messageId: string | null; sentAt: string | null }> {
   const response = await fetch(`${getEdgeFnBase()}/afu-ai-reply`, {
     method: "POST",
     headers: await aiRequestHeaders(),
-    body: JSON.stringify({ messages, fast: true, max_tokens: maxTokens }),
+    body: JSON.stringify({ chat_id: chatId, messages, fast: true, max_tokens: maxTokens }),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     throw new Error(`AI request failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}`);
   }
   const data = await response.json();
-  return String(data?.reply ?? data?.message?.content ?? data?.content ?? "").trim();
+  return {
+    reply: String(data?.reply ?? "").trim(),
+    messageId: typeof data?.message_id === "string" ? data.message_id : null,
+    sentAt: typeof data?.sent_at === "string" ? data.sent_at : null,
+  };
 }
 
 function extractAfuAiImagePrompt(text: string): string | null {
@@ -1107,6 +1139,11 @@ function stripMd(s: string) {
     .replace(/^#{1,3}\s*/gm, "")
     .replace(/`/g, "");
 }
+// True once the composer holds a completed formatting span, so the preview
+// above the input can show exactly how the bubble will render it.
+const COMPOSER_FORMAT_SPAN_RE =
+  /(\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\|\|[^|\n]+\|\||`[^`\n]+`|(?:^|\n)>[ \t]?[^\n]+|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_]))/;
+
 function stripMdForPreview(s: string): string {
   return s
     .replace(/\[ACTION:[^\]]+\]/g, "")
@@ -1867,6 +1904,12 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   const hasStoryReply = msg.attachment_url && msg.attachment_type === "story_reply";
   const hasTextContent = msg.encrypted_content && !["📷 Photo", "🎥 Video", "GIF"].includes(msg.encrypted_content);
 
+  // An AI reply made only of action/suggestion tags has no text of its own —
+  // render just its chips, never an empty bubble where the markup used to be.
+  const aiChipsOnly = !!msg._isAi && !hasTextContent && !msg.attachment_url &&
+    !msg._aiInvoices?.length && !msg._aiExecAction &&
+    ((msg._aiActions?.length ?? 0) > 0 || (msg._aiSuggestions?.length ?? 0) > 0);
+
   // Attachments own the bubble. The photo/video cancels the bubble's inner
   // padding so it bleeds to the bubble's own edges, while the caption and the
   // timestamp stay inset — the card reads as one solid shape instead of an
@@ -2006,7 +2049,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             anchored to the bubble's own bottom edge while the reaction row
             below it grows independently. */}
         <View style={[st.bubbleShape, flatSurface && { maxWidth: "100%" }]}>
-        {showTail && !flatSurface && bubbleBox && (
+        {showTail && !flatSurface && bubbleBox && !aiChipsOnly && (
           <BubbleSurface
             width={bubbleBox.w}
             height={bubbleBox.h}
@@ -2033,6 +2076,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             replyPreview ? st.bubbleWithReply : null,
             isPending && { opacity: 0.6 },
             !flatSurface && chatPrefsLocal.compact_mode && { paddingVertical: 5 },
+            aiChipsOnly && { backgroundColor: "transparent", paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
           ]}>
           {!isMe && showName && !mediaBleeds && (senderName || msg.sender?.avatar_url) && (
             onSenderPress ? (
@@ -2471,7 +2515,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               Plain text messages render their timestamp inline in the text flow above.
               hideTimestamp suppresses the time text but keeps the read-receipt icon
               so the user still gets delivery confirmation in regular chats. */}
-           {!useInlineTimestamp && !captionOwnsMeta && (
+           {!useInlineTimestamp && !captionOwnsMeta && !aiChipsOnly && (
              <View
                style={[
                  st.metaRow,
@@ -2809,6 +2853,41 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const { colors, isDark } = useTheme();
   const { appearance: chatAppearance, updateAppearance: updateChatAppearance } = useChatAppearance(id as string | undefined);
   const BRAND = colors.accent;
+  // Web: the thread gets a visible, themed scrollbar so a long conversation
+  // reads as scrollable instead of hiding its position.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-chat-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      @media (min-width: 768px) {
+        [data-afu-scroll="chat"] * { scrollbar-width: thin !important; scrollbar-color: ${colors.textMuted} transparent !important; }
+        [data-afu-scroll="chat"] *::-webkit-scrollbar { width: 8px; height: 8px; }
+        [data-afu-scroll="chat"] *::-webkit-scrollbar-track { background: transparent; }
+        [data-afu-scroll="chat"] *::-webkit-scrollbar-thumb { background: ${colors.textMuted}80; border-radius: 999px; }
+      }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
+  // The composer shows the draft already formatted (see ComposerFormattedText):
+  // only the field's glyph fill is hidden, so its caret, placeholder and
+  // selection keep their normal colours.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const styleId = "afu-composer-formatting";
+    document.getElementById(styleId)?.remove();
+    const tag = document.createElement("style");
+    tag.id = styleId;
+    tag.textContent = `
+      #afu-composer-input { -webkit-text-fill-color: transparent; }
+      #afu-composer-input::placeholder { -webkit-text-fill-color: ${colors.textMuted}; }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
   const { preferredLang, textToSpeech: ttsEnabled, t } = useLanguage();
   const { prefs: chatPrefs, themeColors: chatThemeColors, bubbleRadius: chatBubbleRadius } = useChatPreferences();
   // Bubbles always use the app's chat text size. A missing or malformed stored
@@ -2881,8 +2960,9 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const insets = useSafeAreaInsets();
   // On the desktop shell the conversation has no card of its own: messages and
   // the input bar float straight on the canvas the menu and chat list sit on.
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const desktopPane = isDesktopChatPane(screenWidth);
+  const isWeb = Platform.OS === "web";
   const chatSurfaceBg = desktopPane ? "transparent" : colors.background;
   const [messages, setMessages] = useState<Message[]>(() => {
     const warm = getWarmLocalMessages(id);
@@ -2894,7 +2974,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
         id: message.id,
         chat_id: message.conversation_id,
         sender_id: message.sender_id,
-        encrypted_content: aiParsed ? (aiParsed.text || message.content || "") : (message.content || ""),
+        encrypted_content: aiParsed ? aiParsed.text : (message.content || ""),
         sent_at: message.sent_at,
         reply_to_message_id: message.reply_to_id,
         attachment_url: message.attachment_url,
@@ -2916,10 +2996,22 @@ function ChatScreen({ chatId }: { chatId: string }) {
     });
   });
   const [input, setInput] = useState("");
+  // What the web field holds: the draft with its markers swapped for
+  // zero-width joiners, so the field lays out the formatted text tightly and
+  // its caret/selection sit exactly on it. Indices stay one-to-one with
+  // `input`, which remains the raw draft everything else reads.
+  const composerFieldValue = useMemo(
+    () => (Platform.OS === "web" ? toComposerDisplay(input) : input),
+    [input],
+  );
   const [composerInputLines, setComposerInputLines] = useState(1);
   const composerLineHeight = 20;
   const composerVerticalPadding = 4;
   const composerInputHeight = 44 + (composerInputLines - 1) * composerLineHeight;
+  // Web shows the draft already formatted inside the field: the field's own
+  // glyphs are hidden and a formatted mirror is painted over them. The mirror
+  // follows the field when the three-line box scrolls.
+  const [composerMirrorScroll, setComposerMirrorScroll] = useState(0);
   // Show skeleton immediately on open; setLoading(false) is called once messages are ready.
   const [loading, setLoading] = useState(true);
   const [messageLoadError, setMessageLoadError] = useState(false);
@@ -3123,6 +3215,25 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const [envelopeCount, setEnvelopeCount] = useState("1");
   const [showEmojiStickerPicker, setShowEmojiStickerPicker] = useState(false);
   const showEmojiStickerPickerRef = useRef(false);
+  // Floating emoji category bar lives outside the picker card.
+  const [emojiPickerTab, setEmojiPickerTab] = useState<"emoji" | "gifs" | "stickers">("emoji");
+  const [emojiCategoryState, setEmojiCategoryState] = useState<EmojiCategoryBarState>({ mode: "browse", activeCat: 0 });
+  const emojiCategoryActionsRef = useRef<EmojiCategoryBarActions | null>(null);
+  const handleEmojiCategoryStateChange = useCallback((next: EmojiCategoryBarState) => {
+    setEmojiCategoryState((prev) =>
+      prev.mode === next.mode && prev.activeCat === next.activeCat ? prev : next
+    );
+  }, []);
+  // The sticker tab mirrors its category state the same way.
+  const [stickerCategoryState, setStickerCategoryState] = useState<StickerCategoryBarState>({ mode: "browse", activeCat: 0 });
+  const stickerCategoryActionsRef = useRef<StickerCategoryBarActions | null>(null);
+  // The GIF search field takes the same floating slot.
+  const gifSearchActionsRef = useRef<GifSearchActions | null>(null);
+  const handleStickerCategoryStateChange = useCallback((next: StickerCategoryBarState) => {
+    setStickerCategoryState((prev) =>
+      prev.mode === next.mode && prev.activeCat === next.activeCat ? prev : next
+    );
+  }, []);
   const showAttachPanelRef = useRef(false);
   const [emojiPanelMounted, setEmojiPanelMounted] = useState(false);
   const [chatInputFocused, setChatInputFocused] = useState(false);
@@ -3136,6 +3247,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const webKeyboardHeightRef = useRef(0);
   const webViewportHeightRef = useRef(0);
   const webKeyboardHandoffRef = useRef(false);
+  const webFocusSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const webKeyboardTranslateY = useRef(new Animated.Value(0)).current;
   const safeBottomRef = useRef(insets.bottom);
   safeBottomRef.current = insets.bottom;
@@ -3156,6 +3268,15 @@ function ChatScreen({ chatId }: { chatId: string }) {
       useNativeDriver: false,
     }).start();
   }, [keyboardOffsetAnim]);
+  // Snap the composer straight to its resting offset. Used when a picker card
+  // is dismissed: the input bar must land back in place immediately instead of
+  // trailing an animation or staying parked above an empty gap.
+  const snapComposerBottom = useCallback((toValue: number) => {
+    composerBottomTargetRef.current = toValue;
+    keyboardOffsetAnim.stopAnimation();
+    keyboardOffsetAnim.setValue(toValue);
+  }, [keyboardOffsetAnim]);
+
   const [iAmChatAdmin, setIAmChatAdmin] = useState(false);
   const [joiningChannel, setJoiningChannel] = useState(false);
   const [joiningGroup, setJoiningGroup] = useState(false);
@@ -3243,7 +3364,8 @@ function ChatScreen({ chatId }: { chatId: string }) {
     const onHide = Keyboard.addListener(hideEvent, (e) => {
       const hasBottomPanelOpen = showEmojiStickerPickerRef.current || showAttachPanelRef.current;
       const nextBottom = hasBottomPanelOpen
-        ? emojiKeyboardHeightRef.current + safeBottomRef.current
+        ? emojiKeyboardHeightRef.current + safeBottomRef.current +
+          (showEmojiStickerPickerRef.current ? EMOJI_CAT_BAR_STACK : 0)
         : safeBottomRef.current;
       if (Platform.OS !== "ios") setKeyboardHeight(0);
       if (Platform.OS !== "ios" && !hasBottomPanelOpen) {
@@ -3325,6 +3447,12 @@ function ChatScreen({ chatId }: { chatId: string }) {
       }
 
       if (isKeyboardVisible) {
+        // A real keyboard took over from the picker; the composer handoff
+        // handles the position, so the fallback settle must not fire.
+        if (webFocusSettleTimerRef.current) {
+          clearTimeout(webFocusSettleTimerRef.current);
+          webFocusSettleTimerRef.current = null;
+        }
         setEmojiPanelMounted(true);
         if (settleTimer) clearTimeout(settleTimer);
         settleTimer = setTimeout(() => {
@@ -3340,9 +3468,12 @@ function ChatScreen({ chatId }: { chatId: string }) {
           }
           if (webKeyboardHandoffRef.current) {
             webKeyboardHandoffRef.current = false;
-            const targetBottom = showEmojiStickerPickerRef.current || showAttachPanelRef.current
-              ? emojiKeyboardHeightRef.current + safeBottomRef.current
-              : safeBottomRef.current;
+            const panelBottom = emojiKeyboardHeightRef.current + safeBottomRef.current;
+            const targetBottom = showEmojiStickerPickerRef.current
+              ? panelBottom + EMOJI_CAT_BAR_STACK
+              : showAttachPanelRef.current
+                ? panelBottom
+                : safeBottomRef.current;
             composerBottomTargetRef.current = targetBottom;
             keyboardOffsetAnim.stopAnimation();
             keyboardOffsetAnim.setValue(targetBottom);
@@ -3384,6 +3515,10 @@ function ChatScreen({ chatId }: { chatId: string }) {
 
     return () => {
       if (settleTimer) clearTimeout(settleTimer);
+      if (webFocusSettleTimerRef.current) {
+        clearTimeout(webFocusSettleTimerRef.current);
+        webFocusSettleTimerRef.current = null;
+      }
       viewport?.removeEventListener("resize", onViewportChange);
       viewport?.removeEventListener("scroll", onViewportChange);
       window.removeEventListener("resize", onViewportChange);
@@ -3399,6 +3534,25 @@ function ChatScreen({ chatId }: { chatId: string }) {
     }).start();
   }, [chatSearchAnim, searchActive]);
   const [showChatOptions, setShowChatOptions] = useState(false);
+  // The ⋮ menu is anchored to its header button so it drops down from the dots,
+  // exactly like the chat list's header menu.
+  const chatMenuAnchorRef = useRef<any>(null);
+  const [chatMenuAnchor, setChatMenuAnchor] = useState<{ top: number; right: number } | null>(null);
+  const openChatOptions = useCallback(() => {
+    const anchor = chatMenuAnchorRef.current;
+    if (anchor && typeof anchor.measureInWindow === "function") {
+      anchor.measureInWindow((x: number, y: number, w: number, h: number) => {
+        setChatMenuAnchor({
+          top: y + h + 6,
+          right: Math.max(8, screenWidth - (x + w)),
+        });
+        setShowChatOptions(true);
+      });
+      return;
+    }
+    setChatMenuAnchor(null);
+    setShowChatOptions(true);
+  }, [screenWidth]);
   const [showAppearanceSheet, setShowAppearanceSheet] = useState(false);
   const [muteUntil, setMuteUntil] = useState<string | null | undefined>(undefined);
   const [showMutePicker, setShowMutePicker] = useState(false);
@@ -3640,6 +3794,16 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const [translatingLang, setTranslatingLang] = useState(false);
   const flatListRef = useRef<FlatListInstance>(null);
   const chatInputRef = useRef<TextInputInstance>(null);
+  // Keep the formatted mirror in step with the field's own scrolling.
+  useEffect(() => {
+    if (!isWeb) return;
+    const node = chatInputRef.current as unknown as HTMLTextAreaElement | null;
+    if (!node || typeof node.addEventListener !== "function") return;
+    const syncScroll = () => setComposerMirrorScroll(node.scrollTop || 0);
+    node.addEventListener("scroll", syncScroll, { passive: true });
+    syncScroll();
+    return () => node.removeEventListener("scroll", syncScroll);
+  }, [isWeb, composerInputLines]);
   // The browser reports the sized textarea's own scrollHeight, which would grow
   // the composer on an empty draft. Measure the draft's real text height instead.
   const measureComposerInputLines = useCallback(() => {
@@ -3685,7 +3849,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
     animateComposerBottom(
       switchingFromWebKeyboard
         ? Math.max(safeBottomRef.current, panelHeight - webKeyboardHeightRef.current)
-        : panelHeight,
+        : panelHeight + EMOJI_CAT_BAR_STACK,
     );
     chatInputRef.current?.blur();
     Keyboard.dismiss();
@@ -3721,20 +3885,22 @@ function ChatScreen({ chatId }: { chatId: string }) {
       return;
     }
     setEmojiPickerVisible(false);
+    webKeyboardHandoffRef.current = false;
     if (keyboardHeight <= 0 && webKeyboardHeightRef.current <= 1) {
       setEmojiPanelMounted(false);
-      animateComposerBottom(safeBottomRef.current);
+      snapComposerBottom(safeBottomRef.current);
     }
     afterClose?.();
-  }, [animateComposerBottom, keyboardHeight, setEmojiPickerVisible]);
+  }, [keyboardHeight, setEmojiPickerVisible, snapComposerBottom]);
   const closeAttachmentPickerPanel = useCallback(() => {
     if (!showAttachPanelRef.current) return;
     setAttachmentPanelVisible(false);
+    webKeyboardHandoffRef.current = false;
     if (keyboardHeight <= 0 && webKeyboardHeightRef.current <= 1) {
       setEmojiPanelMounted(false);
-      animateComposerBottom(safeBottomRef.current);
+      snapComposerBottom(safeBottomRef.current);
     }
-  }, [animateComposerBottom, keyboardHeight, setAttachmentPanelVisible]);
+  }, [keyboardHeight, setAttachmentPanelVisible, snapComposerBottom]);
   const typingTimeout = useRef<any>(null);
   const draftSaveTimer = useRef<any>(null);
   const selectionClearTimer = useRef<any>(null);
@@ -3765,6 +3931,25 @@ function ChatScreen({ chatId }: { chatId: string }) {
   useEffect(() => () => {
     if (selectionClearTimer.current) clearTimeout(selectionClearTimer.current);
     if (selectionCommitTimer.current) clearTimeout(selectionCommitTimer.current);
+  }, []);
+  // React Native Web does not always deliver the field's selection through
+  // onSelectionChange, so the web build reads the DOM selection directly.
+  // Only a non-empty range matters here — collapsing it again is handled by
+  // the toolbar's own actions and by blur.
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const syncComposerSelection = () => {
+      const field: any = chatInputRef.current;
+      if (!field || document.activeElement !== field) return;
+      const start = field.selectionStart;
+      const end = field.selectionEnd;
+      if (typeof start !== "number" || typeof end !== "number" || start >= end) return;
+      lastNonEmptySelectionAtRef.current = Date.now();
+      if (inputSelectionRef.current.start === start && inputSelectionRef.current.end === end) return;
+      setComposerSelection({ start, end });
+    };
+    document.addEventListener("selectionchange", syncComposerSelection);
+    return () => document.removeEventListener("selectionchange", syncComposerSelection);
   }, []);
   const chatLoadGenerationRef = useRef(0);
   const messageGateCheckRef = useRef(0);
@@ -3883,6 +4068,15 @@ function ChatScreen({ chatId }: { chatId: string }) {
       const profileRaw = sourceMember?.profiles;
       const other: any = Array.isArray(profileRaw) ? profileRaw[0] : profileRaw;
       const memberIds = isSelf ? [user.id] : others.map((m: any) => m.profiles?.id).filter(Boolean) as string[];
+      // Header subtitle for groups: total members plus who is active right now
+      // (2-minute presence window, same rule as the chat-info screen).
+      const memberOnline = chat.is_group
+        ? allMembers.filter((m: any) => {
+            const p = Array.isArray(m.profiles) ? m.profiles[0] : m.profiles;
+            if (!p || p.show_online_status === false || !p.last_seen) return false;
+            return Date.now() - new Date(p.last_seen).getTime() < 2 * 60_000;
+          }).length
+        : 0;
       setChatInfo({
         is_group: !!chat.is_group,
         is_channel: !!chat.is_channel,
@@ -3897,6 +4091,8 @@ function ChatScreen({ chatId }: { chatId: string }) {
         channel_is_public: channel?.is_public ?? undefined,
         channel_is_member: channelIsMember,
         group_is_member: chat.is_group ? !!me : undefined,
+        member_count: chat.is_group ? allMembers.length : undefined,
+        member_online_count: chat.is_group ? memberOnline : undefined,
             channel_owner_id: channelAccess?.owner_id || null,
         channel_subscriber_count: channel?.subscriber_count ?? null,
         is_verified: isSelf ? false : !!other?.is_verified,
@@ -3971,11 +4167,16 @@ function ChatScreen({ chatId }: { chatId: string }) {
           const previousById = new Map(previous.map((message) => [message.id, message]));
           const hydrated = newestFirst.map((m) => {
             const previousMessage = previousById.get(m.id);
+            // Cached AI replies keep their raw text; parse them here so a
+            // reopened chat renders the formatted outcome (never the
+            // [ACTION]/[SUGGEST] markup) instead of falling back to plain text.
+            const isBot = m.sender_id === AFUAI_BOT_ID;
+            const aiParsed = isBot ? parseAfuAiTags(m.content ?? "") : null;
             return {
               id: m.id,
               chat_id: m.conversation_id,
               sender_id: m.sender_id,
-              encrypted_content: m.content ?? "",
+              encrypted_content: aiParsed ? aiParsed.text : (m.content ?? ""),
               sent_at: m.sent_at,
               reply_to_message_id: m.reply_to_id,
               attachment_url: m.attachment_url,
@@ -3989,6 +4190,9 @@ function ChatScreen({ chatId }: { chatId: string }) {
               status: m.status as any,
               reactions: [],
               _pending: m.is_pending,
+              _isAi: isBot || undefined,
+              _aiActions: aiParsed && aiParsed.actions.length > 0 ? aiParsed.actions : undefined,
+              _aiInvoices: aiParsed && aiParsed.invoices.length > 0 ? aiParsed.invoices : undefined,
               sender: mergeSenderSnapshot(previousMessage?.sender, localSenderSnapshot(m)),
               ...(previousMessage?.reactions ? { reactions: previousMessage.reactions } : {}),
               ...(previousMessage?.read_at ? { read_at: previousMessage.read_at } : {}),
@@ -4185,7 +4389,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
           id: m.id,
           chat_id: m.chat_id,
           sender_id: m.sender_id,
-          encrypted_content: aiParsed ? (aiParsed.text || m.encrypted_content) : m.encrypted_content,
+          encrypted_content: aiParsed ? aiParsed.text : m.encrypted_content,
           sent_at: resolveMessageTimestamp(m),
           reply_to_message_id: m.reply_to_message_id,
           attachment_url: m.attachment_url,
@@ -4391,7 +4595,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
               id: message.id,
               chat_id: message.conversation_id,
               sender_id: message.sender_id,
-              encrypted_content: aiParsed ? (aiParsed.text || message.content || "") : (message.content || ""),
+              encrypted_content: aiParsed ? aiParsed.text : (message.content || ""),
               sent_at: message.sent_at,
               reply_to_message_id: message.reply_to_id,
               attachment_url: message.attachment_url,
@@ -4549,7 +4753,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
           if (sender) setProfileCache(m.sender_id, { ...sender, id: m.sender_id });
           return {
             id: m.id, chat_id: m.chat_id, sender_id: m.sender_id,
-            encrypted_content: aiParsed ? (aiParsed.text || m.encrypted_content) : m.encrypted_content,
+            encrypted_content: aiParsed ? aiParsed.text : m.encrypted_content,
             sent_at: resolveMessageTimestamp(m), reply_to_message_id: m.reply_to_message_id,
             attachment_url: m.attachment_url,
             attachment_type: m.attachment_type,
@@ -4948,7 +5152,29 @@ function ChatScreen({ chatId }: { chatId: string }) {
           if (!isCurrentSubscription()) return;
           const newMsg = payload.new as any;
           if (newMsg.sender_id === user?.id) return;
-          if (newMsg.sender_id === AFUAI_BOT_ID) return;
+          if (newMsg.sender_id === AFUAI_BOT_ID) {
+            // AfuAI replies are written by the edge function, so one can land
+            // after this screen was reopened. Add it once, keyed by its row id
+            // (the local render of the same reply uses that id too).
+            if (!isAfuAiDirectChat) return;
+            // The edge function stores the reply with its inline tags, so parse
+            // them before rendering — otherwise the raw [ACTION] markup shows.
+            const aiParsed = parseAfuAiTags(newMsg.encrypted_content ?? "");
+            setMessages((prev) => prev.some((m) => m.id === newMsg.id) ? prev : [{
+              id: newMsg.id,
+              chat_id: newMsg.chat_id,
+              sender_id: AFUAI_BOT_ID,
+              encrypted_content: aiParsed.text,
+              sent_at: newMsg.sent_at,
+              sender: { display_name: "AfuAI", avatar_url: null, handle: "afuai" },
+              reactions: [],
+              _isAi: true,
+              _aiActions: aiParsed.actions.length > 0 ? aiParsed.actions : undefined,
+              _aiSuggestions: aiParsed.suggestions.length > 0 ? aiParsed.suggestions : undefined,
+              _aiInvoices: aiParsed.invoices.length > 0 ? aiParsed.invoices : undefined,
+            }, ...prev]);
+            return;
+          }
 
           // ── Content filter — drop messages with blocked keywords ──────────
           const kf = advancedFeaturesRef.current;
@@ -5642,6 +5868,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
 
   async function handleAfuAiLensIntro(ctx: NonNullable<typeof lensContextRef.current>, chatId: string) {
     setIsAfuAiTyping(true);
+    emitLocalChatActivity(chatId, "typing");
 
     const contextLines = [
       `Title: ${ctx.title}`,
@@ -5655,7 +5882,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
     ].filter(Boolean).join("\n");
 
     try {
-      const rawReply = (await requestAfuAiReply([
+      const aiTurn = await requestAfuAiChatReply(chatId, [
         {
           role: "system",
           content: `You are AfuAI. The user scanned something with AI Lens and has brought the result into this conversation. Give a rich, expert, engaging introduction to the subject. Be informative, warm and enthusiastic. Highlight the most interesting aspects. End by inviting the user to ask more. Use up to 3 [SUGGEST:...] tags for great follow-up questions.`,
@@ -5664,14 +5891,16 @@ function ChatScreen({ chatId }: { chatId: string }) {
           role: "user",
           content: `I scanned this with AfuChat AI Lens:\n\n${contextLines}\n\nGive me a detailed, expert breakdown with the most fascinating details.`,
         },
-      ], 600)) || "I've reviewed your scan. What would you like to know?";
+      ], 600);
+      const rawReply = aiTurn.reply || "I've reviewed your scan. What would you like to know?";
       const parsed = parseAfuAiTags(rawReply);
-      setMessages(prev => [{
-        id: `afuai_lens_${Date.now()}`,
+      const lensReplyId = aiTurn.messageId || `afuai_lens_${Date.now()}`;
+      setMessages(prev => prev.some(m => m.id === lensReplyId) ? prev : [{
+        id: lensReplyId,
         chat_id: chatId,
         sender_id: AFUAI_BOT_ID,
-        encrypted_content: parsed.text || rawReply,
-        sent_at: new Date().toISOString(),
+        encrypted_content: parsed.text,
+        sent_at: aiTurn.sentAt || new Date().toISOString(),
         sender: { display_name: "AfuAI", avatar_url: null, handle: "afuai" },
         reactions: [],
         _isAi: true,
@@ -5681,8 +5910,10 @@ function ChatScreen({ chatId }: { chatId: string }) {
           `Any interesting history or origin?`,
         ],
       }, ...prev]);
-      // Do not keep the visible reply waiting on persistence.
-      void supabase.rpc("insert_afuai_message", { p_chat_id: chatId, p_content: rawReply }).then(undefined, () => {});
+      // Only needed when the server could not store the reply itself.
+      if (!aiTurn.messageId) {
+        void supabase.rpc("insert_afuai_message", { p_chat_id: chatId, p_content: rawReply }).then(undefined, () => {});
+      }
     } catch {
       setMessages(prev => [{
         id: `afuai_lens_err_${Date.now()}`,
@@ -5696,6 +5927,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
       }, ...prev]);
     } finally {
       setIsAfuAiTyping(false);
+      emitLocalChatActivity(chatId, null);
     }
   }
 
@@ -5820,7 +6052,11 @@ function ChatScreen({ chatId }: { chatId: string }) {
       return "";
     });
     text = text.replace(/\s\/[\w][\w\-/]*/g, " ");
-    text = text.replace(/\s+/g, " ");
+    // Keep paragraph and list breaks — the renderer needs the line structure to
+    // show bullets and headings. Only stray spaces inside a line collapse.
+    text = text.replace(/[ \t]+/g, " ");
+    text = text.replace(/[ \t]*\n[ \t]*/g, "\n");
+    text = text.replace(/\n{3,}/g, "\n\n");
     return { text: text.trim(), actions, suggestions, invoices, execAction };
   }
 
@@ -6300,6 +6536,9 @@ function ChatScreen({ chatId }: { chatId: string }) {
   async function handleAfuAiResponse(userText: string, currentMessages: Message[], activeChatId?: string) {
     setIsAfuAiTyping(true);
     const chatId = activeChatId || (isDraft ? realChatId : id) || id;
+    // The reply is generated by an edge function that also saves it, so this
+    // indicator must survive the screen closing (see chatTypingStore).
+    emitLocalChatActivity(chatId, "typing");
 
     const imagePrompt = extractAfuAiImagePrompt(userText);
     if (imagePrompt) {
@@ -6338,6 +6577,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
         }, ...prev]);
       } finally {
         setIsAfuAiTyping(false);
+        emitLocalChatActivity(chatId, null);
       }
       return;
     }
@@ -6381,6 +6621,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
       setTimeout(() => router.push(route as any), 750);
 
       setIsAfuAiTyping(false);
+      emitLocalChatActivity(chatId, null);
       return;
     }
     // ── End voice-activated navigation ────────────────────────────────────────
@@ -6512,13 +6753,15 @@ STRICT RULES:
         .map(m => ({ role: m.sender_id === user?.id ? "user" as const : "assistant" as const, content: m.encrypted_content }));
       conversationMessages.push({ role: "user", content: userText.replace(/@afuai/gi, "").trim() || userText });
 
-      const rawReply = (await requestAfuAiReply([
+      const aiTurn = await requestAfuAiChatReply(chatId, [
         { role: "system", content: systemPrompt + lensAddition },
         ...conversationMessages,
-      ], 500)) || "Sorry, I couldn't process that. Please try again.";
+      ], 500);
+      const rawReply = aiTurn.reply || "Sorry, I couldn't process that. Please try again.";
       const parsed = parseAfuAiTags(rawReply);
-      const cleanText = parsed.text || rawReply;
-      const sentAt = new Date().toISOString();
+      const cleanText = parsed.text;
+      const sentAt = aiTurn.sentAt || new Date().toISOString();
+      const replyId = aiTurn.messageId || `afuai_${Date.now()}`;
 
       const execAction: AiExecAction | undefined = parsed.execAction ? (() => {
         const at = parsed.execAction!.actionType;
@@ -6544,8 +6787,8 @@ STRICT RULES:
         return { id: `exec_${Date.now()}`, actionType: at, params: p, label: labelMap[at] || "Confirm action", description: descMap[at] || "", status: "pending" as const };
       })() : undefined;
 
-      setMessages((prev) => [{
-        id: `afuai_${Date.now()}`,
+      setMessages((prev) => prev.some((m) => m.id === replyId) ? prev : [{
+        id: replyId,
         chat_id: chatId,
         sender_id: AFUAI_BOT_ID,
         encrypted_content: cleanText,
@@ -6558,11 +6801,14 @@ STRICT RULES:
         _aiInvoices: parsed.invoices.length > 0 ? parsed.invoices : undefined,
         _aiExecAction: execAction,
       }, ...prev]);
-      // Persistence is intentionally not on the critical path for rendering.
-      void supabase.rpc("insert_afuai_message", {
-        p_chat_id: chatId,
-        p_content: rawReply,
-      }).then(undefined, () => {});
+      // The edge function already stored the reply; only fall back when it
+      // could not (e.g. the write itself failed server-side).
+      if (!aiTurn.messageId) {
+        void supabase.rpc("insert_afuai_message", {
+          p_chat_id: chatId,
+          p_content: rawReply,
+        }).then(undefined, () => {});
+      }
     } catch {
       setMessages((prev) => [{
         id: `afuai_err_${Date.now()}`,
@@ -6576,6 +6822,7 @@ STRICT RULES:
       }, ...prev]);
     } finally {
       setIsAfuAiTyping(false);
+      emitLocalChatActivity(chatId, null);
     }
   }
 
@@ -6594,6 +6841,7 @@ STRICT RULES:
     }
 
     setIsAfuAiTyping(true);
+    emitLocalChatActivity(activeChatId, "typing");
     try {
       const aiTier = getActivePlanTier(subscription) as "free" | "silver" | "gold" | "platinum";
       const aiUsage = await getDailyUsage("afuai_messages", aiTier);
@@ -6646,6 +6894,7 @@ STRICT RULES:
       }, ...prev]);
     } finally {
       setIsAfuAiTyping(false);
+      emitLocalChatActivity(activeChatId, null);
     }
   }
 
@@ -8975,6 +9224,19 @@ STRICT RULES:
     return hits;
   }, [searchActive, searchQuery, listData]);
 
+  // Scroll to an arbitrary message index, even when that row is far outside the
+  // rendered window: land near it first using the list's measured average row
+  // height so the row mounts, then scroll to it exactly. Search arrows must
+  // always finish on the matching message, never near it.
+  const scrollRetryRef = useRef(0);
+  const scrollToMessageIndex = useCallback((index: number) => {
+    if (index < 0) return;
+    scrollRetryRef.current = 0;
+    try {
+      flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    } catch {}
+  }, []);
+
   // Scroll to focused match and drive highlightedMsgId whenever cursor moves.
   useEffect(() => {
     if (!searchActive || searchMatchIndices.length === 0) {
@@ -8985,10 +9247,16 @@ STRICT RULES:
     const msg = listData[idx];
     if (!msg) return;
     setHighlightedMsgId(msg.id);
-    try {
-      flatListRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
-    } catch {}
-  }, [searchActive, searchCursor, searchMatchIndices]);
+    scrollToMessageIndex(idx);
+    // Once the target row has mounted and been measured, settle on its exact
+    // offset — the first pass can only estimate rows that were never rendered.
+    const settle = setTimeout(() => {
+      try {
+        flatListRef.current?.scrollToIndex({ index: idx, animated: false, viewPosition: 0.5 });
+      } catch {}
+    }, 420);
+    return () => clearTimeout(settle);
+  }, [searchActive, searchCursor, searchMatchIndices, listData, scrollToMessageIndex]);
 
   // The FlatList is inverted: index 0 = bottom (most recent). A run of
   // consecutive messages from the same sender ends at its newest message,
@@ -9082,7 +9350,7 @@ STRICT RULES:
           id: row.id,
           chat_id: row.chat_id,
           sender_id: row.sender_id,
-          encrypted_content: aiParsed ? (aiParsed.text || row.encrypted_content) : row.encrypted_content,
+          encrypted_content: aiParsed ? aiParsed.text : row.encrypted_content,
           sent_at: row.sent_at,
           reply_to_message_id: row.reply_to_message_id,
           attachment_url: row.attachment_url,
@@ -9419,6 +9687,10 @@ STRICT RULES:
   // so the input bar never intrudes into the gesture-navigation area on
   // devices where keyboardHeight does not already include that inset.
   const emojiPanelHeight = emojiKeyboardHeight + insets.bottom;
+  // The emoji picker floats as a card 8px above the safe area, so it sheds the
+  // inner safe-area spacer and keeps its top edge where the composer ends.
+  const emojiCardBottom = Math.max(insets.bottom, 8) + 8;
+  const emojiCardHeight = Math.max(120, emojiKeyboardHeight - 16);
   const bottomPickerOpen = showEmojiStickerPicker || showAttachPanel;
   const emojiPanelVisible =
     bottomPickerOpen ||
@@ -9427,8 +9699,13 @@ STRICT RULES:
       : chatInputFocused || keyboardHeight > 0);
   const emojiPanelOccupiesBottom =
     bottomPickerOpen && !(Platform.OS === "web" && webKeyboardVisible);
+  // The category bar sits above the picker card, so the composer (and the
+  // message list padding that follows it) must clear it too.
+  const emojiPanelStackHeight = showEmojiStickerPicker
+    ? emojiPanelHeight + EMOJI_CAT_BAR_STACK
+    : emojiPanelHeight;
   const effectiveBottom = emojiPanelOccupiesBottom && !keyboardHeight
-    ? emojiPanelHeight
+    ? emojiPanelStackHeight
     : keyboardHeight > 0
       ? Math.max(keyboardHeight, insets.bottom)
       : insets.bottom;
@@ -9500,10 +9777,22 @@ STRICT RULES:
               <Text style={[st.headerSub, { color: "#FF9500" }]}>Waiting for network...</Text>
              ) : chatInfo?.is_channel ? (
               <Text style={[st.headerSub, { color: colors.textMuted }]}>
-                {headerSubtitle ?? "Public"}
+                {typeof chatInfo.channel_subscriber_count === "number"
+                  ? `${formatCompactNumber(chatInfo.channel_subscriber_count, preferredLang)} ${t("subscribers")}`
+                  : headerSubtitle ?? "Public"}
               </Text>
             ) : chatInfo?.is_group ? (
-              <Text style={[st.headerSub, { color: colors.textMuted }]}>Group chat</Text>
+              <Text style={[st.headerSub, { color: colors.textMuted }]}>
+                {(() => {
+                  const total = chatInfo.member_count ?? 0;
+                  const online = chatInfo.member_online_count ?? 0;
+                  if (total === 0) return t("Group chat");
+                  const membersLabel = `${formatCompactNumber(total, preferredLang)} ${t("members")}`;
+                  return online > 0
+                    ? `${membersLabel}, ${formatCompactNumber(online, preferredLang)} ${t("online")}`
+                    : membersLabel;
+                })()}
+              </Text>
             ) : (() => {
               const ls = formatLastSeen(chatInfo?.other_last_seen, chatInfo?.other_show_online_status);
               return <Text style={[st.headerSub, { color: ls.isOnline ? "#34C759" : colors.textMuted }]}>{ls.text}</Text>;
@@ -9557,68 +9846,18 @@ STRICT RULES:
             </TouchableOpacity>
           )}
           {chatInfo && (
-            <TouchableOpacity style={st.headerAction} hitSlop={8} onPress={() => setShowChatOptions(true)}>
+            <TouchableOpacity
+              ref={chatMenuAnchorRef as any}
+              style={st.headerAction}
+              hitSlop={8}
+              onPress={openChatOptions}
+            >
               <Ionicons name="ellipsis-vertical" size={22} color={colors.text} />
             </TouchableOpacity>
           )}
         </View>
         </View>
       </View>
-
-      {/* ── In-chat search bar ─────────────────────────────────────────────── */}
-      {searchActive && (
-        <Animated.View style={[st.searchBar, {
-          backgroundColor: colors.surface,
-          borderBottomColor: colors.border,
-          opacity: chatSearchAnim,
-          transform: [
-            { translateX: chatSearchAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
-            { scaleX: chatSearchAnim.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) },
-          ],
-        }]}>
-          <Ionicons name="search" size={16} color={colors.textMuted} />
-          <TextInput
-            ref={searchInputRef}
-            appearance="embedded"
-            style={[st.searchInput, { color: colors.text }]}
-            placeholder="Search messages…"
-            placeholderTextColor={colors.textMuted}
-            value={searchQuery}
-            onChangeText={(t) => { setSearchQuery(t); setSearchCursor(0); }}
-            returnKeyType="search"
-            autoCorrect={false}
-          />
-          {searchQuery.length > 0 && (
-            <Text style={[st.searchCount, { color: colors.textMuted }]}>
-              {searchMatchIndices.length > 0
-                ? `${searchCursor + 1} / ${searchMatchIndices.length}`
-                : "No results"}
-            </Text>
-          )}
-          <TouchableOpacity
-            hitSlop={8}
-            disabled={searchMatchIndices.length === 0}
-            onPress={() => setSearchCursor((c) => (c - 1 + searchMatchIndices.length) % searchMatchIndices.length)}
-          >
-            <Ionicons name="chevron-up" size={20}
-              color={searchMatchIndices.length > 0 ? colors.text : colors.textMuted} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            hitSlop={8}
-            disabled={searchMatchIndices.length === 0}
-            onPress={() => setSearchCursor((c) => (c + 1) % searchMatchIndices.length)}
-          >
-            <Ionicons name="chevron-down" size={20}
-              color={searchMatchIndices.length > 0 ? colors.text : colors.textMuted} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            hitSlop={8}
-            onPress={() => { setSearchActive(false); setSearchQuery(""); setSearchCursor(0); setHighlightedMsgId(null); }}
-          >
-            <Ionicons name="close" size={22} color={colors.text} />
-          </TouchableOpacity>
-        </Animated.View>
-      )}
 
       {/* ── Stranger message-request banner ── */}
       {isStranger && chatInfo?.other_id && !isNotificationsChat && (
@@ -9700,7 +9939,72 @@ STRICT RULES:
       )}
 
       {/* ── Message list — fills remaining space, padded so content clears the floating input ── */}
-      <View style={{ flex: 1, backgroundColor: chatSurfaceBg }}>
+      <View
+        style={{ flex: 1, backgroundColor: chatSurfaceBg }}
+        {...(Platform.OS === "web" ? ({ dataSet: { "afu-scroll": "chat" } } as any) : {})}
+      >
+        {/* ── In-chat search bar — floats over the thread on the same surface as the composer ── */}
+        {searchActive && (
+          <Animated.View
+            pointerEvents="box-none"
+            style={[st.searchOverlay, {
+              opacity: chatSearchAnim,
+              transform: [
+                { translateX: chatSearchAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+                { scaleX: chatSearchAnim.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) },
+              ],
+            }]}
+          >
+            <AfuInputSurface
+              variant="navigation"
+              cornerRadius={999}
+              style={st.searchSurface}
+              contentStyle={st.searchBar}
+            >
+              <Ionicons name="search" size={16} color={colors.textMuted} />
+              <TextInput
+                ref={searchInputRef}
+                appearance="embedded"
+                style={[st.searchInput, { color: colors.text }]}
+                placeholder="Search messages…"
+                placeholderTextColor={colors.textMuted}
+                value={searchQuery}
+                onChangeText={(t) => { setSearchQuery(t); setSearchCursor(0); }}
+                returnKeyType="search"
+                autoCorrect={false}
+              />
+              {searchQuery.length > 0 && (
+                <Text style={[st.searchCount, { color: colors.textMuted }]}>
+                  {searchMatchIndices.length > 0
+                    ? `${searchCursor + 1} / ${searchMatchIndices.length}`
+                    : "No results"}
+                </Text>
+              )}
+              <TouchableOpacity
+                hitSlop={8}
+                disabled={searchMatchIndices.length === 0}
+                onPress={() => setSearchCursor((c) => (c - 1 + searchMatchIndices.length) % searchMatchIndices.length)}
+              >
+                <Ionicons name="chevron-up" size={20}
+                  color={searchMatchIndices.length > 0 ? colors.text : colors.textMuted} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                hitSlop={8}
+                disabled={searchMatchIndices.length === 0}
+                onPress={() => setSearchCursor((c) => (c + 1) % searchMatchIndices.length)}
+              >
+                <Ionicons name="chevron-down" size={20}
+                  color={searchMatchIndices.length > 0 ? colors.text : colors.textMuted} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                hitSlop={8}
+                onPress={() => { setSearchActive(false); setSearchQuery(""); setSearchCursor(0); setHighlightedMsgId(null); }}
+              >
+                <Ionicons name="close" size={22} color={colors.text} />
+              </TouchableOpacity>
+            </AfuInputSurface>
+          </Animated.View>
+        )}
         {loading && messages.length === 0 ? (
           <ChatLoadingSkeleton />
         ) : messages.length === 0 ? (
@@ -9756,7 +10060,11 @@ STRICT RULES:
               extraData={[highlightedMsgId, lensCardMsg?.id, searchActive, searchMatchIndices.length, searchCursor, isAfuAiTyping]}
               renderItem={renderMessage}
               inverted
-              contentContainerStyle={[st.listContent, { paddingTop: floatingInputHeight + effectiveBottom + 16 }]}
+              contentContainerStyle={[st.listContent, {
+                paddingTop: floatingInputHeight + effectiveBottom + 16,
+                // Clears the floating search bar so no message sits clipped under it.
+                paddingBottom: searchActive ? 56 : 0,
+              }]}
               showsVerticalScrollIndicator={false}
               keyboardDismissMode="none"
               keyboardShouldPersistTaps="always"
@@ -9769,9 +10077,17 @@ STRICT RULES:
               maxToRenderPerBatch={8}
               updateCellsBatchingPeriod={50}
               onScrollToIndexFailed={(info) => {
+                // The row is not rendered yet, so its offset is unknown. Jump to
+                // an estimated offset so it mounts, then scroll to it precisely.
+                if (scrollRetryRef.current >= 3) return;
+                scrollRetryRef.current += 1;
+                flatListRef.current?.scrollToOffset({
+                  offset: Math.max(0, info.averageItemLength * info.index),
+                  animated: false,
+                });
                 setTimeout(() => {
                   flatListRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 });
-                }, 300);
+                }, 200);
               }}
               ListHeaderComponent={
                 <>
@@ -10117,7 +10433,15 @@ STRICT RULES:
                   setInput(newText);
                   saveDraft(newText);
                   requestAnimationFrame(() => {
-                    chatInputRef.current?.setSelection(nextSelection.start, nextSelection.end);
+                    // The web field is a DOM node that exposes setSelectionRange;
+                    // only native exposes setSelection.
+                    const field: any = chatInputRef.current;
+                    if (!field) return;
+                    if (typeof field.setSelection === "function") {
+                      field.setSelection(nextSelection.start, nextSelection.end);
+                    } else if (typeof field.setSelectionRange === "function") {
+                      field.setSelectionRange(nextSelection.start, nextSelection.end);
+                    }
                   });
                   if (nextSelection.start < nextSelection.end) {
                     keepComposerSelectionForToolbar();
@@ -10128,6 +10452,19 @@ STRICT RULES:
                 }}
                 onKeepSelection={keepComposerSelectionForToolbar}
               />
+              {/* Live preview of the formatting, rendered exactly like a sent
+                  bubble. Web needs none: the field itself shows the formatted
+                  draft (see ComposerFormattedText). */}
+              {!isWeb && COMPOSER_FORMAT_SPAN_RE.test(input) && (
+                <View style={[st.composerFormatPreview, { backgroundColor: colors.bubble }]}>
+                  <RichText
+                    style={[st.bubbleText, { color: colors.bubbleText }]}
+                    linkColor={colors.bubbleText}
+                  >
+                    {input}
+                  </RichText>
+                </View>
+              )}
               {/* One shared glass bar contains the message field and its primary action. */}
               <View style={st.inputComposerWrap}>
               <AfuInputSurface
@@ -10207,12 +10544,10 @@ STRICT RULES:
                           accessibilityLabel={showEmojiStickerPicker ? "Show keyboard" : "Open emoji picker"}
                           onPress={() => {
                             if (showEmojiStickerPicker) {
-                              if (Platform.OS === "web") {
-                                webKeyboardHandoffRef.current = true;
-                              }
-                              setEmojiPickerVisible(false);
-                              setAttachmentPanelVisible(false);
-                              setEmojiPanelMounted(true);
+                              // Closing the card drops the composer back to its
+                              // resting spot right away; leaving only the panel
+                              // state reset left the input bar stuck up top.
+                              closeEmojiStickerPicker();
                               chatInputRef.current?.focus();
                             } else {
                               openEmojiStickerPicker();
@@ -10225,8 +10560,10 @@ STRICT RULES:
                             color={colors.textSecondary}
                           />
                         </TouchableOpacity>
+                        <View style={st.composerFieldWrap}>
                         <AfuTextInput
                           appearance="embedded"
+                          nativeID="afu-composer-input"
                           embeddedPaddingVertical={composerVerticalPadding}
                           // Android cancels its native selection action mode when
                           // contextMenuHidden is true. Let Android own selection and
@@ -10237,6 +10574,12 @@ STRICT RULES:
                             st.input,
                             {
                               color: colors.text,
+                              // The field sits in the mirror's wrapper now; its
+                              // own flex growth would win over the height the
+                              // line measurement squeezes it to.
+                              flexGrow: 0,
+                              flexShrink: 0,
+                              flexBasis: "auto",
                               height: composerInputHeight,
                               minHeight: composerInputHeight,
                               maxHeight: composerInputHeight,
@@ -10246,19 +10589,26 @@ STRICT RULES:
                           ]}
                           placeholder={composerPlaceholder}
                           placeholderTextColor={colors.textMuted}
-                          value={input}
+                          value={composerFieldValue}
                           onChangeText={(t) => {
-                            if (t !== inputValueRef.current) {
-                              inputValueRef.current = t;
+                            // On web the field holds zero-width stand-ins for
+                            // the markers; map the edit back to the raw draft
+                            // before anything reads it.
+                            const next =
+                              Platform.OS === "web"
+                                ? fromComposerDisplay(t, inputValueRef.current)
+                                : t;
+                            if (next !== inputValueRef.current) {
+                              inputValueRef.current = next;
                               inputRevisionRef.current += 1;
                               clearComposerSelection();
                             }
-                            setInput(t);
-                            if (!t) setComposerInputLines(1);
-                            handleTyping(!!t.trim());
-                            saveDraft(t);
+                            setInput(next);
+                            if (!next) setComposerInputLines(1);
+                            handleTyping(!!next.trim());
+                            saveDraft(next);
                             if (advancedFeatures.user_tagging) {
-                              const atMatch = t.match(/@(\w*)$/);
+                              const atMatch = next.match(/@(\w*)$/);
                               if (atMatch) {
                                 setMentionQuery(atMatch[1]);
                                 fetchMentionSuggestions(atMatch[1]);
@@ -10291,6 +10641,25 @@ STRICT RULES:
                             setEmojiPanelMounted(true);
                             if (Platform.OS === "web" && switchingFromPicker) {
                               webKeyboardHandoffRef.current = true;
+                              // A soft keyboard is meant to replace the picker in
+                              // place. When none appears (desktop browsers never
+                              // show one) the composer would stay parked above the
+                              // dismissed picker, so settle it back to rest.
+                              if (webFocusSettleTimerRef.current) {
+                                clearTimeout(webFocusSettleTimerRef.current);
+                              }
+                              webFocusSettleTimerRef.current = setTimeout(() => {
+                                webFocusSettleTimerRef.current = null;
+                                if (webKeyboardHeightRef.current > 1) return;
+                                if (
+                                  showEmojiStickerPickerRef.current ||
+                                  showAttachPanelRef.current
+                                ) {
+                                  return;
+                                }
+                                setEmojiPanelMounted(false);
+                                animateComposerBottom(safeBottomRef.current);
+                              }, 400);
                             }
                             if (showEmojiStickerPickerRef.current) {
                               setEmojiPickerVisible(false);
@@ -10377,6 +10746,29 @@ STRICT RULES:
                             void sendMessage();
                           }}
                         />
+                        {isWeb && (
+                          // The formatted draft, painted over the field's hidden
+                          // glyphs. It must never take pointer events: typing,
+                          // selection and the caret all belong to the field.
+                          <View
+                            pointerEvents="none"
+                            style={[st.composerMirror, { paddingVertical: composerVerticalPadding }]}
+                          >
+                            <View style={{ transform: [{ translateY: -composerMirrorScroll }] }}>
+                              <ComposerFormattedText
+                                text={input}
+                                barColor={colors.text}
+                                style={{
+                                  color: colors.text,
+                                  fontSize: 15,
+                                  lineHeight: composerLineHeight,
+                                  fontFamily: "Inter_400Regular",
+                                }}
+                              />
+                            </View>
+                          </View>
+                        )}
+                        </View>
                         {!input.trim() && !chatInfo?.is_group && !chatInfo?.is_channel && !isAfuAiDirectChat && !isLocalNotes && (
                           <TouchableOpacity onPress={() => setShowGiftPicker(true)} hitSlop={8} style={st.pillIcon}>
                             <Ionicons name="gift" size={22} color={colors.textMuted} />
@@ -10391,9 +10783,10 @@ STRICT RULES:
                           <TouchableOpacity
                             onPress={() => {
                               if (showAttachPanel) {
-                                if (Platform.OS === "web") webKeyboardHandoffRef.current = true;
-                                setAttachmentPanelVisible(false);
-                                setEmojiPanelMounted(true);
+                                // Closing the panel must also drop the composer back
+                                // down; only the panel state was reset before, which
+                                // left the input bar stuck above the bottom.
+                                closeAttachmentPickerPanel();
                                 chatInputRef.current?.focus();
                               } else {
                                 openAttachmentPickerPanel();
@@ -10484,6 +10877,32 @@ STRICT RULES:
 
       </Animated.View>
 
+      {/* Outer bar — categories or GIF search, separate from the picker card */}
+      {emojiPanelMounted && (
+        <Animated.View
+          pointerEvents={showEmojiStickerPicker ? "auto" : "none"}
+          style={{
+            position: "absolute",
+            left: 12,
+            right: 12,
+            bottom: emojiCardBottom + emojiCardHeight + 8,
+            height: 44,
+            alignItems: "center",
+            opacity: emojiPanelVisible && !showAttachPanel ? 1 : 0,
+            transform: [{ translateY: Platform.OS === "web" ? webKeyboardTranslateY : 0 }],
+            zIndex: 50,
+          }}
+        >
+          {emojiPickerTab === "gifs" ? (
+            <GifSearchBar actionsRef={gifSearchActionsRef} />
+          ) : emojiPickerTab === "stickers" ? (
+            <StickerCategoryBar state={stickerCategoryState} actionsRef={stickerCategoryActionsRef} />
+          ) : (
+            <EmojiCategoryBar state={emojiCategoryState} actionsRef={emojiCategoryActionsRef} />
+          )}
+        </Animated.View>
+      )}
+
       {/* Keep the picker mounted under the system keyboard so switching modes
           reveals it in place instead of animating a second surface into view. */}
       {emojiPanelMounted && (
@@ -10491,18 +10910,40 @@ STRICT RULES:
           pointerEvents={showEmojiStickerPicker ? "auto" : "none"}
           style={{
             position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: emojiPanelHeight,
+            left: 12,
+            right: 12,
+            bottom: emojiCardBottom,
+            height: emojiCardHeight,
             opacity: emojiPanelVisible && !showAttachPanel ? 1 : 0,
             transform: [{ translateY: Platform.OS === "web" ? webKeyboardTranslateY : 0 }],
             backgroundColor: colors.surface,
+            borderRadius: 22,
             zIndex: 50,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: 0.18,
+            shadowRadius: 20,
+            elevation: 12,
           }}
         >
+          <View
+            style={{
+              flex: 1,
+              borderRadius: 22,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              overflow: "hidden",
+            }}
+          >
           <EmojiStickerPicker
-            height={emojiKeyboardHeight}
+            height={emojiCardHeight}
+            onTabChange={setEmojiPickerTab}
+            onStickerCategoryStateChange={handleStickerCategoryStateChange}
+            stickerCategoryActionsRef={stickerCategoryActionsRef}
+            gifSearchActionsRef={gifSearchActionsRef}
+            onEmojiCategoryStateChange={handleEmojiCategoryStateChange}
+            emojiCategoryActionsRef={emojiCategoryActionsRef}
             onEmojiSelected={(emoji) => setInput((prev) => prev + emoji)}
             onSendSticker={sendStickerMessage}
             onSendGif={async (url) => {
@@ -10553,31 +10994,42 @@ STRICT RULES:
             })}
              onClose={closeEmojiStickerPicker}
           />
-          {insets.bottom > 0 && (
-            <View style={{ height: insets.bottom, backgroundColor: colors.surface }} />
-          )}
+          </View>
         </Animated.View>
       )}
 
-      {/* ── Attachment actions share the keyboard replacement surface ──── */}
+      {/* ── Attachment actions float as a raised card above the composer ──── */}
       {emojiPanelMounted && (
         <Animated.View
           pointerEvents={showAttachPanel ? "auto" : "none"}
           style={{
             position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: emojiPanelHeight,
+            left: 12,
+            right: 12,
+            bottom: Math.max(insets.bottom, 8) + 8,
+            height: Math.max(120, emojiKeyboardHeight - 16),
             opacity: showAttachPanel ? 1 : 0,
             transform: [{ translateY: Platform.OS === "web" ? webKeyboardTranslateY : 0 }],
             backgroundColor: colors.surface,
-            borderTopLeftRadius: 22,
-            borderTopRightRadius: 22,
-            overflow: "hidden",
+            borderRadius: 22,
             zIndex: 50,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: 0.18,
+            shadowRadius: 20,
+            elevation: 12,
           }}
         >
+          <View
+            style={{
+              flex: 1,
+              borderRadius: 22,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              overflow: "hidden",
+            }}
+          >
         {showAttachPanel && (
         (() => {
           const isDM = !!chatInfo && !chatInfo.is_group && !chatInfo.is_channel;
@@ -10953,15 +11405,13 @@ STRICT RULES:
           };
 
           return (
-            <View style={{ height: emojiKeyboardHeight, backgroundColor: colors.surface, overflow: "hidden" }}>
+            <View style={{ flex: 1, backgroundColor: colors.surface, overflow: "hidden" }}>
               {renderContent()}
             </View>
           );
         })()
       )}
-          {insets.bottom > 0 && (
-            <View style={{ height: insets.bottom, backgroundColor: colors.surface }} />
-          )}
+          </View>
         </Animated.View>
       )}
 
@@ -11600,7 +12050,7 @@ STRICT RULES:
         <Modal
           visible
           transparent
-          animationType="none"
+          animationType="fade"
           statusBarTranslucent
           onRequestClose={() => { setShowChatOptions(false); setShowMutePicker(false); setShowDisappearingPicker(false); }}
         >
@@ -11609,8 +12059,26 @@ STRICT RULES:
             activeOpacity={1}
             onPress={() => { setShowChatOptions(false); setShowMutePicker(false); setShowDisappearingPicker(false); }}
           />
-          <View style={[st.ddCard, { backgroundColor: colors.cardSurface, top: insets.top + 54 }]}>
-            <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
+          <View
+            style={[
+              st.ddCard,
+              {
+                backgroundColor: colors.cardSurface,
+                top: chatMenuAnchor ? chatMenuAnchor.top : insets.top + 54,
+                right: chatMenuAnchor ? chatMenuAnchor.right : 10,
+              },
+            ]}
+          >
+            <ScrollView
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              style={{
+                maxHeight: Math.max(
+                  220,
+                  screenHeight - (chatMenuAnchor ? chatMenuAnchor.top : insets.top + 54) - 16,
+                ),
+              }}
+            >
               {/* Search */}
               <DdRow colors={colors} icon="search" label="Search"
                 onPress={() => {
@@ -12599,6 +13067,33 @@ const st = StyleSheet.create({
     paddingTop: 4,
     ...Platform.select({ web: { paddingHorizontal: 8 } }),
   },
+  composerFieldWrap: {
+    position: "relative",
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+  },
+  composerMirror: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: "hidden",
+    // The quote bar is painted just left of the text, in this clip box.
+    paddingLeft: 6,
+    marginLeft: -6,
+  },
+  composerFormatPreview: {
+    alignSelf: "flex-end",
+    maxWidth: "85%",
+    marginHorizontal: 8,
+    marginBottom: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 18,
+  },
   inputComposerWrap: { position: "relative", alignSelf: "stretch" },
   inputComposerSurface: { flex: 1, alignSelf: "stretch" },
   inputBarRow: {
@@ -12783,7 +13278,6 @@ const st = StyleSheet.create({
   ddCard: {
     position: "absolute",
     right: 10,
-    width: 252,
     borderRadius: 10,
     overflow: "hidden",
     ...Platform.select({
@@ -12792,22 +13286,33 @@ const st = StyleSheet.create({
     }),
   },
   ddRow: {
-    flexDirection: "row", alignItems: "center", gap: 14,
-    paddingHorizontal: 16, paddingVertical: 13,
+    flexDirection: "row", alignItems: "center", gap: 10,
+    paddingHorizontal: 14, paddingVertical: 10,
   },
-  ddLabel: { fontSize: 14.5, fontFamily: "Inter_400Regular" },
+  ddLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   ddSubText: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
   ddSubGroup: { borderTopWidth: StyleSheet.hairlineWidth },
   ddDivider: { height: StyleSheet.hairlineWidth },
 
   // ── In-chat search bar ────────────────────────────────────────────────────
+  searchOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+  },
+  searchSurface: {
+    marginHorizontal: 10,
+    marginTop: 6,
+    height: 44,
+  },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    height: 44,
     gap: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   searchInput: {
     flex: 1,

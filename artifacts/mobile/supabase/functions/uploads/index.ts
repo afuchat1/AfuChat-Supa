@@ -126,6 +126,20 @@ function publicUrl(cfg: Config, key: string): string {
   return `${cfg.publicBaseUrl}/${key}`;
 }
 
+/**
+ * Chat attachments are stored under "chat-files/". Only "stories/" expires on
+ * the bucket; chat and post media are kept indefinitely. Older builds still
+ * request "chat-media", so map it (and its alias) to the durable prefix.
+ */
+const BUCKET_ALIAS: Record<string, string> = {
+  "chat-media": "chat-files",
+  "chat-attachments": "chat-files",
+};
+
+function canonicalBucket(name: string): string {
+  return BUCKET_ALIAS[name] ?? name;
+}
+
 // Files are served from the CDN on the app's own domain, so an HTML, SVG or
 // script content type would let a user publish a phishing page there.
 const BLOCKED_CONTENT_TYPE = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|application\/(java|ecma)script|text\/javascript|application\/xml|text\/xml)/i;
@@ -318,7 +332,7 @@ Deno.serve(async (req: Request) => {
         if (denied) return denied;
       }
 
-      const key = buildKey(logicalBucket, callerPath);
+      const key = buildKey(canonicalBucket(logicalBucket), callerPath);
       const cdnUrl = publicUrl(cfg, key);
 
       const command = new PutObjectCommand({
@@ -421,7 +435,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Forbidden" }, 403);
       }
 
-      const key = buildKey(logicalBucket, callerPath);
+      const key = buildKey(canonicalBucket(logicalBucket), callerPath);
       const cdnUrl = publicUrl(cfg, key);
 
       const declaredLength = Number(req.headers.get("content-length") ?? 0);
@@ -460,7 +474,7 @@ Deno.serve(async (req: Request) => {
     // Returns per-bucket and total storage usage for the authenticated user.
     if (action === "usage" && req.method === "GET") {
       const logicalBuckets = [
-        "stories", "avatars", "chat-media", "voice-messages",
+        "stories", "avatars", "chat-files", "chat-media", "voice-messages",
         "post-images", "banners", "uploads",
       ];
 
