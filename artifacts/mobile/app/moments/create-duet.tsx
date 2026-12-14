@@ -172,7 +172,14 @@ export default function CreateDuetScreen() {
       );
 
       setUploadProgress("Uploading your video…");
-      const { publicUrl, error: uploadError } = await uploadToStorage("videos", filePath, compressionMeta.uri, resolvedMime);
+      const { publicUrl, error: uploadError } = await uploadToStorage(
+        "videos",
+        filePath,
+        compressionMeta.uri,
+        resolvedMime,
+        undefined,
+        { skipCompression: true },
+      );
       if (uploadError || !publicUrl) throw new Error(uploadError || "Upload failed");
 
       setUploadProgress("Uploading thumbnail…");

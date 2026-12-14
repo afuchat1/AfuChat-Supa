@@ -2045,7 +2045,14 @@ export default function CreateVideoScreen() {
         );
 
         updatePostProgress(0.2);
-        const { publicUrl, error: upErr } = await uploadToStorage("videos", filePath, compressionMeta.uri, resolvedMime);
+        const { publicUrl, error: upErr } = await uploadToStorage(
+          "videos",
+          filePath,
+          compressionMeta.uri,
+          resolvedMime,
+          undefined,
+          { skipCompression: true },
+        );
         if (upErr || !publicUrl) throw new Error(upErr || "Upload failed");
 
         updatePostProgress(0.65);

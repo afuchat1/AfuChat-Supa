@@ -19,6 +19,7 @@ import { Platform } from "react-native";
 import { fetchWithTimeout, supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
 import * as FileSystem from "expo-file-system/legacy";
 import { FileSystemUploadType } from "expo-file-system/legacy";
+import { compressForUpload, withCompressedExtension } from "./mediaCompression";
 
 function getUploadStagingDirectory(): string | null {
   return FileSystem.documentDirectory
@@ -769,6 +770,7 @@ export async function uploadToStorage(
   fileUri: string,
   contentType?: string,
   onProgress?: (progress: number) => void,
+  options?: { skipCompression?: boolean },
 ): Promise<UploadResult> {
   const requiresExactPath = EXACT_PATH_BUCKETS.has(resolveBucket(bucket));
   if (!requiresExactPath && isAlreadyStoredMediaUrl(fileUri)) {
@@ -776,8 +778,27 @@ export async function uploadToStorage(
     return { publicUrl: fileUri, error: null };
   }
 
+  // Every upload passes the compression gate exactly once: images are
+  // re-encoded at full resolution, videos use the native hardware encoder.
+  const uploadPrepared = async (): Promise<{ result: UploadResult; uploadPath: string }> => {
+    // Callers that already compressed (e.g. the moment editor) opt out so the
+    // file is never encoded twice.
+    const prepared = options?.skipCompression
+      ? { uri: fileUri, mime: contentType, ext: null as string | null }
+      : await compressForUpload(fileUri, contentType);
+    const uploadPath = withCompressedExtension(filePath, prepared.ext);
+    const result = await uploadToStorageUncached(
+      bucket,
+      uploadPath,
+      prepared.uri,
+      prepared.mime,
+      onProgress,
+    );
+    return { result, uploadPath };
+  };
+
   if (requiresExactPath) {
-    return uploadToStorageUncached(bucket, filePath, fileUri, contentType, onProgress);
+    return (await uploadPrepared()).result;
   }
 
   let identity: UploadReuseIdentity | null = null;
@@ -788,7 +809,7 @@ export async function uploadToStorage(
   } catch {}
 
   if (!identity) {
-    return uploadToStorageUncached(bucket, filePath, fileUri, contentType, onProgress);
+    return (await uploadPrepared()).result;
   }
 
   const inFlightKey = identity.key;
@@ -806,9 +827,9 @@ export async function uploadToStorage(
       return { publicUrl: cached.publicUrl, error: null };
     }
 
-    const result = await uploadToStorageUncached(bucket, filePath, fileUri, contentType, onProgress);
+    const { result, uploadPath } = await uploadPrepared();
     if (result.publicUrl && !result.error) {
-      await saveReusableUpload(identity!, bucket, filePath, result.publicUrl);
+      await saveReusableUpload(identity!, bucket, uploadPath, result.publicUrl);
     }
     return result;
   })();
