@@ -101,6 +101,7 @@ import { prefetchListImages } from "@/lib/storage/imagePrefetcher";
 import { updateNativeShareShortcuts } from "@/lib/nativeShareShortcuts";
 import { cacheChatListRows } from "@/lib/chatListSnapshot";
 import { chatActivityLabel, normalizeChatActivity, type ChatActivity } from "@/lib/chatActivity";
+import { getLocalChatActivities, subscribeLocalChatActivity } from "@/lib/chatTypingStore";
 
 
 function stripMdPreview(s: string): string {
@@ -649,6 +650,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [quickMenuAnchor, setQuickMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [tabFilter, setTabFilter] = useState<ChatTabKey>("all");
   const [chatActivities, setChatActivities] = useState<Record<string, ChatActivity>>({});
+  // A chat screen reuses a realtime topic this list already subscribed to and
+  // then removes it on exit, which would silently kill the list's typing feed.
+  // Re-subscribing whenever the list regains focus restores it.
+  const [typingEpoch, setTypingEpoch] = useState(0);
   const chatActivitiesBySenderRef = useRef<Map<string, Map<string, ChatActivity>>>(new Map());
   const activityTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const realtimeReconcileTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -710,6 +715,25 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       return next;
     });
   }, []);
+
+  // AfuAI generates its reply in an edge function that keeps running after its
+  // chat screen closes, so its typing state is shared through an in-app store
+  // instead of a realtime broadcast.
+  const [localActivities, setLocalActivities] = useState<Record<string, ChatActivity>>(
+    () => getLocalChatActivities(),
+  );
+  useEffect(() => subscribeLocalChatActivity((chatId, activity) => {
+    setLocalActivities((previous) => {
+      if (!activity) {
+        if (!(chatId in previous)) return previous;
+        const next = { ...previous };
+        delete next[chatId];
+        return next;
+      }
+      if (previous[chatId] === activity) return previous;
+      return { ...previous, [chatId]: activity };
+    });
+  }), []);
 
   // The search card is already open on this route — pressing the header icon
   // again must not push a duplicate screen (which remounts it and re-fetches).
@@ -1172,7 +1196,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   loadChatsRef.current = loadChats;
 
   useEffect(() => { loadChats(); }, [loadChats]);
-  useFocusEffect(useCallback(() => { loadChats(true); }, [loadChats]));
+  useFocusEffect(useCallback(() => {
+    loadChats(true);
+    setTypingEpoch((epoch) => epoch + 1);
+  }, [loadChats]));
 
   // Push the latest total unread into the shared in-memory store so the tab
   // bar badge updates instantly without waiting for a SQLite round-trip.
@@ -1618,6 +1645,9 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
   useEffect(() => {
     if (!user) return;
+    // The open chat screen may already own this topic; reusing it here would let
+    // its cleanup tear down our feed, so leave it alone and pick it up on focus.
+    if (supabase.getChannels().some((channel) => channel.topic === `realtime:user-typing-${user.id}`)) return;
     const ch = supabase.channel(`user-typing-${user.id}`, { config: { broadcast: { self: false } } });
     ch.on("broadcast", { event: "typing" }, (payload) => {
       const data = (payload.payload || {}) as any;
@@ -1633,7 +1663,41 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
       chatActivitiesBySenderRef.current.clear();
       setChatActivities({});
     };
-  }, [user, chatPrefs.typing_indicators, updateChatActivity]);
+  }, [user, chatPrefs.typing_indicators, updateChatActivity, typingEpoch]);
+
+  // Group typing is broadcast on the group's own channel (DMs arrive on the
+  // user channel above), so the list listens to each group it is showing.
+  const groupTypingIdsKey = chats
+    .filter((c) => c.is_group && !c.is_channel)
+    .map((c) => c.id)
+    .sort()
+    .slice(0, 40)
+    .join(",");
+
+  useEffect(() => {
+    if (!user || !groupTypingIdsKey) return;
+    const created: ReturnType<typeof supabase.channel>[] = [];
+    for (const chatId of groupTypingIdsKey.split(",")) {
+      // Skip topics the open chat screen already owns: sharing one would make
+      // either side's cleanup cancel the other's subscription.
+      if (supabase.getChannels().some((channel) => channel.topic === `realtime:typing:${chatId}`)) continue;
+      const channel = supabase.channel(`typing:${chatId}`, { config: { broadcast: { self: false } } });
+      channel
+        .on("broadcast", { event: "typing" }, (payload) => {
+          const data = (payload.payload || {}) as any;
+          const uid = data.user_id;
+          if (!uid || uid === user.id) return;
+          if ((data.chat_id ?? chatId) !== chatId) return;
+          const activity = normalizeChatActivity(data);
+          updateChatActivity(chatId, uid, activity === "typing" && !chatPrefs.typing_indicators ? null : activity);
+        })
+        .subscribe();
+      created.push(channel);
+    }
+    return () => {
+      created.forEach((channel) => supabase.removeChannel(channel));
+    };
+  }, [user, groupTypingIdsKey, chatPrefs.typing_indicators, updateChatActivity, typingEpoch]);
 
   const tabFiltered = chats.filter((c) => {
     if (showArchivedOnly) return c.is_archived;
@@ -2086,7 +2150,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                           <ChatRow
                             item={item}
                             phonebookName={!item.is_group && !item.is_channel ? phonebookNames.get(item.other_id) : undefined}
-                            activity={chatActivities[item.id]}
+                            activity={chatActivities[item.id] || localActivities[item.id]}
                             selectMode={selectMode}
                             isSelected={selectedIds.has(item.id)}
                             onEnterSelectMode={() => enterSelectMode(item.id)}
@@ -2164,7 +2228,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                           <ChatRow
                             item={item}
                             phonebookName={!item.is_group && !item.is_channel ? phonebookNames.get(item.other_id) : undefined}
-                            activity={chatActivities[item.id]}
+                            activity={chatActivities[item.id] || localActivities[item.id]}
                             selectMode={selectMode}
                             isSelected={selectedIds.has(item.id)}
                             onEnterSelectMode={() => enterSelectMode(item.id)}
@@ -2232,7 +2296,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                   <ChatRow
                     item={item}
                     phonebookName={!item.is_group && !item.is_channel ? phonebookNames.get(item.other_id) : undefined}
-                    activity={chatActivities[item.id]}
+                    activity={chatActivities[item.id] || localActivities[item.id]}
                     selectMode={selectMode}
                     isSelected={selectedIds.has(item.id)}
                     onEnterSelectMode={() => enterSelectMode(item.id)}

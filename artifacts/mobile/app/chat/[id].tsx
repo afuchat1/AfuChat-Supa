@@ -150,6 +150,7 @@ import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase,
 import { buildNavigationContext, ACTION_ROUTES_GUIDE, detectVoiceNavCommand, pickNavConfirmation } from "@/lib/platformKnowledge";
 import { isValidInternalRoute } from "@/lib/routeCatalog";
 import { AFUAI_BOT_ID } from "@/lib/afuAiBot";
+import { emitLocalChatActivity } from "@/lib/chatTypingStore";
 import { getAfuAiPublicContext } from "@/lib/afuAiPublicContext";
 import {
   dismissChatNotifications,
@@ -844,21 +845,32 @@ function BubbleSurface({ width, height, radius, isMe, color, highlight }: {
   );
 }
 
-async function requestAfuAiReply(
+/**
+ * AfuAI chat turn: the edge function generates the reply AND saves it to the
+ * conversation, so an answer still arrives when the user leaves this screen
+ * before it is ready. `messageId` is the persisted row when the server managed
+ * to store it (null means the client should fall back to its own insert).
+ */
+async function requestAfuAiChatReply(
+  chatId: string,
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
   maxTokens: number,
-): Promise<string> {
+): Promise<{ reply: string; messageId: string | null; sentAt: string | null }> {
   const response = await fetch(`${getEdgeFnBase()}/afu-ai-reply`, {
     method: "POST",
     headers: await aiRequestHeaders(),
-    body: JSON.stringify({ messages, fast: true, max_tokens: maxTokens }),
+    body: JSON.stringify({ chat_id: chatId, messages, fast: true, max_tokens: maxTokens }),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     throw new Error(`AI request failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}`);
   }
   const data = await response.json();
-  return String(data?.reply ?? data?.message?.content ?? data?.content ?? "").trim();
+  return {
+    reply: String(data?.reply ?? "").trim(),
+    messageId: typeof data?.message_id === "string" ? data.message_id : null,
+    sentAt: typeof data?.sent_at === "string" ? data.sent_at : null,
+  };
 }
 
 function extractAfuAiImagePrompt(text: string): string | null {
@@ -5039,7 +5051,23 @@ function ChatScreen({ chatId }: { chatId: string }) {
           if (!isCurrentSubscription()) return;
           const newMsg = payload.new as any;
           if (newMsg.sender_id === user?.id) return;
-          if (newMsg.sender_id === AFUAI_BOT_ID) return;
+          if (newMsg.sender_id === AFUAI_BOT_ID) {
+            // AfuAI replies are written by the edge function, so one can land
+            // after this screen was reopened. Add it once, keyed by its row id
+            // (the local render of the same reply uses that id too).
+            if (!isAfuAiDirectChat) return;
+            setMessages((prev) => prev.some((m) => m.id === newMsg.id) ? prev : [{
+              id: newMsg.id,
+              chat_id: newMsg.chat_id,
+              sender_id: AFUAI_BOT_ID,
+              encrypted_content: newMsg.encrypted_content ?? "",
+              sent_at: newMsg.sent_at,
+              sender: { display_name: "AfuAI", avatar_url: null, handle: "afuai" },
+              reactions: [],
+              _isAi: true,
+            }, ...prev]);
+            return;
+          }
 
           // ── Content filter — drop messages with blocked keywords ──────────
           const kf = advancedFeaturesRef.current;
@@ -5733,6 +5761,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
 
   async function handleAfuAiLensIntro(ctx: NonNullable<typeof lensContextRef.current>, chatId: string) {
     setIsAfuAiTyping(true);
+    emitLocalChatActivity(chatId, "typing");
 
     const contextLines = [
       `Title: ${ctx.title}`,
@@ -5746,7 +5775,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
     ].filter(Boolean).join("\n");
 
     try {
-      const rawReply = (await requestAfuAiReply([
+      const aiTurn = await requestAfuAiChatReply(chatId, [
         {
           role: "system",
           content: `You are AfuAI. The user scanned something with AI Lens and has brought the result into this conversation. Give a rich, expert, engaging introduction to the subject. Be informative, warm and enthusiastic. Highlight the most interesting aspects. End by inviting the user to ask more. Use up to 3 [SUGGEST:...] tags for great follow-up questions.`,
@@ -5755,14 +5784,16 @@ function ChatScreen({ chatId }: { chatId: string }) {
           role: "user",
           content: `I scanned this with AfuChat AI Lens:\n\n${contextLines}\n\nGive me a detailed, expert breakdown with the most fascinating details.`,
         },
-      ], 600)) || "I've reviewed your scan. What would you like to know?";
+      ], 600);
+      const rawReply = aiTurn.reply || "I've reviewed your scan. What would you like to know?";
       const parsed = parseAfuAiTags(rawReply);
-      setMessages(prev => [{
-        id: `afuai_lens_${Date.now()}`,
+      const lensReplyId = aiTurn.messageId || `afuai_lens_${Date.now()}`;
+      setMessages(prev => prev.some(m => m.id === lensReplyId) ? prev : [{
+        id: lensReplyId,
         chat_id: chatId,
         sender_id: AFUAI_BOT_ID,
         encrypted_content: parsed.text || rawReply,
-        sent_at: new Date().toISOString(),
+        sent_at: aiTurn.sentAt || new Date().toISOString(),
         sender: { display_name: "AfuAI", avatar_url: null, handle: "afuai" },
         reactions: [],
         _isAi: true,
@@ -5772,8 +5803,10 @@ function ChatScreen({ chatId }: { chatId: string }) {
           `Any interesting history or origin?`,
         ],
       }, ...prev]);
-      // Do not keep the visible reply waiting on persistence.
-      void supabase.rpc("insert_afuai_message", { p_chat_id: chatId, p_content: rawReply }).then(undefined, () => {});
+      // Only needed when the server could not store the reply itself.
+      if (!aiTurn.messageId) {
+        void supabase.rpc("insert_afuai_message", { p_chat_id: chatId, p_content: rawReply }).then(undefined, () => {});
+      }
     } catch {
       setMessages(prev => [{
         id: `afuai_lens_err_${Date.now()}`,
@@ -5787,6 +5820,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
       }, ...prev]);
     } finally {
       setIsAfuAiTyping(false);
+      emitLocalChatActivity(chatId, null);
     }
   }
 
@@ -6391,6 +6425,9 @@ function ChatScreen({ chatId }: { chatId: string }) {
   async function handleAfuAiResponse(userText: string, currentMessages: Message[], activeChatId?: string) {
     setIsAfuAiTyping(true);
     const chatId = activeChatId || (isDraft ? realChatId : id) || id;
+    // The reply is generated by an edge function that also saves it, so this
+    // indicator must survive the screen closing (see chatTypingStore).
+    emitLocalChatActivity(chatId, "typing");
 
     const imagePrompt = extractAfuAiImagePrompt(userText);
     if (imagePrompt) {
@@ -6429,6 +6466,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
         }, ...prev]);
       } finally {
         setIsAfuAiTyping(false);
+        emitLocalChatActivity(chatId, null);
       }
       return;
     }
@@ -6472,6 +6510,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
       setTimeout(() => router.push(route as any), 750);
 
       setIsAfuAiTyping(false);
+      emitLocalChatActivity(chatId, null);
       return;
     }
     // ── End voice-activated navigation ────────────────────────────────────────
@@ -6603,13 +6642,15 @@ STRICT RULES:
         .map(m => ({ role: m.sender_id === user?.id ? "user" as const : "assistant" as const, content: m.encrypted_content }));
       conversationMessages.push({ role: "user", content: userText.replace(/@afuai/gi, "").trim() || userText });
 
-      const rawReply = (await requestAfuAiReply([
+      const aiTurn = await requestAfuAiChatReply(chatId, [
         { role: "system", content: systemPrompt + lensAddition },
         ...conversationMessages,
-      ], 500)) || "Sorry, I couldn't process that. Please try again.";
+      ], 500);
+      const rawReply = aiTurn.reply || "Sorry, I couldn't process that. Please try again.";
       const parsed = parseAfuAiTags(rawReply);
       const cleanText = parsed.text || rawReply;
-      const sentAt = new Date().toISOString();
+      const sentAt = aiTurn.sentAt || new Date().toISOString();
+      const replyId = aiTurn.messageId || `afuai_${Date.now()}`;
 
       const execAction: AiExecAction | undefined = parsed.execAction ? (() => {
         const at = parsed.execAction!.actionType;
@@ -6635,8 +6676,8 @@ STRICT RULES:
         return { id: `exec_${Date.now()}`, actionType: at, params: p, label: labelMap[at] || "Confirm action", description: descMap[at] || "", status: "pending" as const };
       })() : undefined;
 
-      setMessages((prev) => [{
-        id: `afuai_${Date.now()}`,
+      setMessages((prev) => prev.some((m) => m.id === replyId) ? prev : [{
+        id: replyId,
         chat_id: chatId,
         sender_id: AFUAI_BOT_ID,
         encrypted_content: cleanText,
@@ -6649,11 +6690,14 @@ STRICT RULES:
         _aiInvoices: parsed.invoices.length > 0 ? parsed.invoices : undefined,
         _aiExecAction: execAction,
       }, ...prev]);
-      // Persistence is intentionally not on the critical path for rendering.
-      void supabase.rpc("insert_afuai_message", {
-        p_chat_id: chatId,
-        p_content: rawReply,
-      }).then(undefined, () => {});
+      // The edge function already stored the reply; only fall back when it
+      // could not (e.g. the write itself failed server-side).
+      if (!aiTurn.messageId) {
+        void supabase.rpc("insert_afuai_message", {
+          p_chat_id: chatId,
+          p_content: rawReply,
+        }).then(undefined, () => {});
+      }
     } catch {
       setMessages((prev) => [{
         id: `afuai_err_${Date.now()}`,
@@ -6667,6 +6711,7 @@ STRICT RULES:
       }, ...prev]);
     } finally {
       setIsAfuAiTyping(false);
+      emitLocalChatActivity(chatId, null);
     }
   }
 
@@ -6685,6 +6730,7 @@ STRICT RULES:
     }
 
     setIsAfuAiTyping(true);
+    emitLocalChatActivity(activeChatId, "typing");
     try {
       const aiTier = getActivePlanTier(subscription) as "free" | "silver" | "gold" | "platinum";
       const aiUsage = await getDailyUsage("afuai_messages", aiTier);
@@ -6737,6 +6783,7 @@ STRICT RULES:
       }, ...prev]);
     } finally {
       setIsAfuAiTyping(false);
+      emitLocalChatActivity(activeChatId, null);
     }
   }
 

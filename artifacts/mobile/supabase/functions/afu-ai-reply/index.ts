@@ -29,6 +29,9 @@ const LEGACY_MAX_TOKENS = 300;
 const LEGACY_LIMIT_REPLY =
   "AfuAI has reached today's free limit for this network. Please update AfuChat or try again tomorrow.";
 
+/** AfuChat's built-in assistant account. */
+const AFUAI_BOT_ID = "c7ec234e-1ae8-499c-8318-6a592c5f81bb";
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -130,7 +133,7 @@ Deno.serve(async (request) => {
     return json({ error: "Invalid JSON body" }, 400);
   }
 
-  const { messages, max_tokens: requestedTokens, fast } = body ?? {};
+  const { messages, max_tokens: requestedTokens, fast, chat_id: requestedChatId } = body ?? {};
   if (!Array.isArray(messages) || messages.length === 0) {
     return json({ error: "messages array is required" }, 400);
   }
@@ -165,9 +168,70 @@ Deno.serve(async (request) => {
   const maxTokens = Math.min(Math.floor(requestedMax), tokenCeiling);
 
   try {
-    return json({ reply: await chatWithEngagera(messages, maxTokens, apiKey) });
+    const reply = await chatWithEngagera(messages, maxTokens, apiKey);
+
+    // AfuAI conversation turn: save the answer here instead of on the client,
+    // so it still lands when the user leaves the chat screen (or the app is
+    // suspended) before the model answers.
+    const chatId = typeof requestedChatId === "string" ? requestedChatId : "";
+    if (!chatId || isLegacy) return json({ reply });
+
+    const saved = await persistAfuAiReply(supabaseUrl, chatId, authData?.user?.id, reply);
+    return json(saved ? { reply, ...saved } : { reply, message_id: null, sent_at: null });
   } catch (error) {
     console.error("[afu-ai-reply] Engagera chat failed", error);
     return json({ reply: "I'm having trouble connecting to AfuAI right now. Please try again in a moment." });
   }
 });
+
+/**
+ * Stores an AfuAI answer in the caller's direct chat with the assistant.
+ * Returns the persisted row, or null when this is not an eligible AfuAI chat.
+ */
+async function persistAfuAiReply(
+  supabaseUrl: string,
+  chatId: string,
+  userId: string | undefined,
+  reply: string,
+): Promise<{ message_id: string; sent_at: string } | null> {
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!serviceKey || !userId) {
+    console.error("[afu-ai-reply] cannot persist reply without the service role key");
+    return null;
+  }
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const { data: chat } = await admin
+    .from("chats")
+    .select("id, is_group, is_channel")
+    .eq("id", chatId)
+    .maybeSingle();
+  if (!chat || chat.is_group || chat.is_channel) return null;
+
+  const { data: members } = await admin
+    .from("chat_members")
+    .select("user_id")
+    .eq("chat_id", chatId)
+    .in("user_id", [userId, AFUAI_BOT_ID]);
+  const memberIds = new Set((members ?? []).map((row: any) => row.user_id));
+  if (!memberIds.has(userId) || !memberIds.has(AFUAI_BOT_ID)) return null;
+
+  const sentAt = new Date().toISOString();
+  const { data: inserted, error } = await admin
+    .from("messages")
+    .insert({
+      chat_id: chatId,
+      sender_id: AFUAI_BOT_ID,
+      encrypted_content: reply,
+      sent_at: sentAt,
+    })
+    .select("id, sent_at")
+    .single();
+  if (error || !inserted) {
+    console.error("[afu-ai-reply] could not persist reply", error?.message);
+    return null;
+  }
+  return { message_id: inserted.id, sent_at: inserted.sent_at ?? sentAt };
+}
