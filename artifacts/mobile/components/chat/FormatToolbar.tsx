@@ -26,6 +26,11 @@ import { useTheme } from "@/hooks/useTheme";
 
 type TextRange = { start: number; end: number };
 
+// Browsers can refuse a clipboard read (permission prompt, sandboxed frame), so
+// remember what this toolbar last cut or copied and paste that instead of
+// silently doing nothing.
+let lastCopiedText = "";
+
 type Props = {
   visible: boolean;
   showClipboardActions?: boolean;
@@ -98,6 +103,7 @@ export default function FormatToolbar({
         testID: "chat-format-cut",
         icon: "cut",
         onPress: async () => {
+          lastCopiedText = selected;
           try {
             await Clipboard.setStringAsync(selected);
           } catch {
@@ -112,6 +118,7 @@ export default function FormatToolbar({
         testID: "chat-format-copy",
         icon: "copy",
         onPress: async () => {
+          lastCopiedText = selected;
           try {
             await Clipboard.setStringAsync(selected);
           } catch {
@@ -129,8 +136,9 @@ export default function FormatToolbar({
           try {
             pasted = await Clipboard.getStringAsync();
           } catch {
-            // Clipboard read permission denied — leave the message untouched.
-            return;
+            // Clipboard read permission denied — fall back to what this toolbar
+            // last cut or copied, so the button still does something.
+            pasted = lastCopiedText;
           }
           if (!pasted) return;
           onFormat(before + pasted + after, {
