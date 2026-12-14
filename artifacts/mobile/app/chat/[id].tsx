@@ -2881,7 +2881,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const insets = useSafeAreaInsets();
   // On the desktop shell the conversation has no card of its own: messages and
   // the input bar float straight on the canvas the menu and chat list sit on.
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const desktopPane = isDesktopChatPane(screenWidth);
   const chatSurfaceBg = desktopPane ? "transparent" : colors.background;
   const [messages, setMessages] = useState<Message[]>(() => {
@@ -3399,6 +3399,25 @@ function ChatScreen({ chatId }: { chatId: string }) {
     }).start();
   }, [chatSearchAnim, searchActive]);
   const [showChatOptions, setShowChatOptions] = useState(false);
+  // The ⋮ menu is anchored to its header button so it drops down from the dots,
+  // exactly like the chat list's header menu.
+  const chatMenuAnchorRef = useRef<any>(null);
+  const [chatMenuAnchor, setChatMenuAnchor] = useState<{ top: number; right: number } | null>(null);
+  const openChatOptions = useCallback(() => {
+    const anchor = chatMenuAnchorRef.current;
+    if (anchor && typeof anchor.measureInWindow === "function") {
+      anchor.measureInWindow((x: number, y: number, w: number, h: number) => {
+        setChatMenuAnchor({
+          top: y + h + 6,
+          right: Math.max(8, screenWidth - (x + w)),
+        });
+        setShowChatOptions(true);
+      });
+      return;
+    }
+    setChatMenuAnchor(null);
+    setShowChatOptions(true);
+  }, [screenWidth]);
   const [showAppearanceSheet, setShowAppearanceSheet] = useState(false);
   const [muteUntil, setMuteUntil] = useState<string | null | undefined>(undefined);
   const [showMutePicker, setShowMutePicker] = useState(false);
@@ -9557,7 +9576,12 @@ STRICT RULES:
             </TouchableOpacity>
           )}
           {chatInfo && (
-            <TouchableOpacity style={st.headerAction} hitSlop={8} onPress={() => setShowChatOptions(true)}>
+            <TouchableOpacity
+              ref={chatMenuAnchorRef as any}
+              style={st.headerAction}
+              hitSlop={8}
+              onPress={openChatOptions}
+            >
               <Ionicons name="ellipsis-vertical" size={22} color={colors.text} />
             </TouchableOpacity>
           )}
@@ -11600,7 +11624,7 @@ STRICT RULES:
         <Modal
           visible
           transparent
-          animationType="none"
+          animationType="fade"
           statusBarTranslucent
           onRequestClose={() => { setShowChatOptions(false); setShowMutePicker(false); setShowDisappearingPicker(false); }}
         >
@@ -11609,8 +11633,26 @@ STRICT RULES:
             activeOpacity={1}
             onPress={() => { setShowChatOptions(false); setShowMutePicker(false); setShowDisappearingPicker(false); }}
           />
-          <View style={[st.ddCard, { backgroundColor: colors.cardSurface, top: insets.top + 54 }]}>
-            <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
+          <View
+            style={[
+              st.ddCard,
+              {
+                backgroundColor: colors.cardSurface,
+                top: chatMenuAnchor ? chatMenuAnchor.top : insets.top + 54,
+                right: chatMenuAnchor ? chatMenuAnchor.right : 10,
+              },
+            ]}
+          >
+            <ScrollView
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              style={{
+                maxHeight: Math.max(
+                  220,
+                  screenHeight - (chatMenuAnchor ? chatMenuAnchor.top : insets.top + 54) - 16,
+                ),
+              }}
+            >
               {/* Search */}
               <DdRow colors={colors} icon="search" label="Search"
                 onPress={() => {
