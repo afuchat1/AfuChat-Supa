@@ -9608,61 +9608,6 @@ STRICT RULES:
         </View>
       </View>
 
-      {/* ── In-chat search bar ─────────────────────────────────────────────── */}
-      {searchActive && (
-        <Animated.View style={[st.searchBar, {
-          backgroundColor: "transparent",
-          borderColor: colors.border,
-          opacity: chatSearchAnim,
-          transform: [
-            { translateX: chatSearchAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
-            { scaleX: chatSearchAnim.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) },
-          ],
-        }]}>
-          <Ionicons name="search" size={16} color={colors.textMuted} />
-          <TextInput
-            ref={searchInputRef}
-            appearance="embedded"
-            style={[st.searchInput, { color: colors.text }]}
-            placeholder="Search messages…"
-            placeholderTextColor={colors.textMuted}
-            value={searchQuery}
-            onChangeText={(t) => { setSearchQuery(t); setSearchCursor(0); }}
-            returnKeyType="search"
-            autoCorrect={false}
-          />
-          {searchQuery.length > 0 && (
-            <Text style={[st.searchCount, { color: colors.textMuted }]}>
-              {searchMatchIndices.length > 0
-                ? `${searchCursor + 1} / ${searchMatchIndices.length}`
-                : "No results"}
-            </Text>
-          )}
-          <TouchableOpacity
-            hitSlop={8}
-            disabled={searchMatchIndices.length === 0}
-            onPress={() => setSearchCursor((c) => (c - 1 + searchMatchIndices.length) % searchMatchIndices.length)}
-          >
-            <Ionicons name="chevron-up" size={20}
-              color={searchMatchIndices.length > 0 ? colors.text : colors.textMuted} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            hitSlop={8}
-            disabled={searchMatchIndices.length === 0}
-            onPress={() => setSearchCursor((c) => (c + 1) % searchMatchIndices.length)}
-          >
-            <Ionicons name="chevron-down" size={20}
-              color={searchMatchIndices.length > 0 ? colors.text : colors.textMuted} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            hitSlop={8}
-            onPress={() => { setSearchActive(false); setSearchQuery(""); setSearchCursor(0); setHighlightedMsgId(null); }}
-          >
-            <Ionicons name="close" size={22} color={colors.text} />
-          </TouchableOpacity>
-        </Animated.View>
-      )}
-
       {/* ── Stranger message-request banner ── */}
       {isStranger && chatInfo?.other_id && !isNotificationsChat && (
         <View style={[st.strangerBanner, { backgroundColor: chatSurfaceBg, borderBottomColor: colors.border }]}>
@@ -9744,6 +9689,68 @@ STRICT RULES:
 
       {/* ── Message list — fills remaining space, padded so content clears the floating input ── */}
       <View style={{ flex: 1, backgroundColor: chatSurfaceBg }}>
+        {/* ── In-chat search bar — floats over the thread on the same surface as the composer ── */}
+        {searchActive && (
+          <Animated.View
+            pointerEvents="box-none"
+            style={[st.searchOverlay, {
+              opacity: chatSearchAnim,
+              transform: [
+                { translateX: chatSearchAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
+                { scaleX: chatSearchAnim.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) },
+              ],
+            }]}
+          >
+            <AfuInputSurface
+              variant="navigation"
+              cornerRadius={999}
+              style={st.searchSurface}
+              contentStyle={st.searchBar}
+            >
+              <Ionicons name="search" size={16} color={colors.textMuted} />
+              <TextInput
+                ref={searchInputRef}
+                appearance="embedded"
+                style={[st.searchInput, { color: colors.text }]}
+                placeholder="Search messages…"
+                placeholderTextColor={colors.textMuted}
+                value={searchQuery}
+                onChangeText={(t) => { setSearchQuery(t); setSearchCursor(0); }}
+                returnKeyType="search"
+                autoCorrect={false}
+              />
+              {searchQuery.length > 0 && (
+                <Text style={[st.searchCount, { color: colors.textMuted }]}>
+                  {searchMatchIndices.length > 0
+                    ? `${searchCursor + 1} / ${searchMatchIndices.length}`
+                    : "No results"}
+                </Text>
+              )}
+              <TouchableOpacity
+                hitSlop={8}
+                disabled={searchMatchIndices.length === 0}
+                onPress={() => setSearchCursor((c) => (c - 1 + searchMatchIndices.length) % searchMatchIndices.length)}
+              >
+                <Ionicons name="chevron-up" size={20}
+                  color={searchMatchIndices.length > 0 ? colors.text : colors.textMuted} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                hitSlop={8}
+                disabled={searchMatchIndices.length === 0}
+                onPress={() => setSearchCursor((c) => (c + 1) % searchMatchIndices.length)}
+              >
+                <Ionicons name="chevron-down" size={20}
+                  color={searchMatchIndices.length > 0 ? colors.text : colors.textMuted} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                hitSlop={8}
+                onPress={() => { setSearchActive(false); setSearchQuery(""); setSearchCursor(0); setHighlightedMsgId(null); }}
+              >
+                <Ionicons name="close" size={22} color={colors.text} />
+              </TouchableOpacity>
+            </AfuInputSurface>
+          </Animated.View>
+        )}
         {loading && messages.length === 0 ? (
           <ChatLoadingSkeleton />
         ) : messages.length === 0 ? (
@@ -9799,7 +9806,11 @@ STRICT RULES:
               extraData={[highlightedMsgId, lensCardMsg?.id, searchActive, searchMatchIndices.length, searchCursor, isAfuAiTyping]}
               renderItem={renderMessage}
               inverted
-              contentContainerStyle={[st.listContent, { paddingTop: floatingInputHeight + effectiveBottom + 16 }]}
+              contentContainerStyle={[st.listContent, {
+                paddingTop: floatingInputHeight + effectiveBottom + 16,
+                // Clears the floating search bar so no message sits clipped under it.
+                paddingBottom: searchActive ? 56 : 0,
+              }]}
               showsVerticalScrollIndicator={false}
               keyboardDismissMode="none"
               keyboardShouldPersistTaps="always"
@@ -12869,18 +12880,24 @@ const st = StyleSheet.create({
   ddDivider: { height: StyleSheet.hairlineWidth },
 
   // ── In-chat search bar ────────────────────────────────────────────────────
+  searchOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+  },
+  searchSurface: {
+    marginHorizontal: 10,
+    marginTop: 6,
+    height: 44,
+  },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    marginHorizontal: 10,
-    marginVertical: 6,
     paddingHorizontal: 12,
     height: 44,
     gap: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderStyle: "solid",
-    overflow: "hidden",
   },
   searchInput: {
     flex: 1,
