@@ -22,6 +22,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { showAlert } from "@/lib/alert";
 import { uploadToStorage } from "@/lib/mediaUpload";
+import { withCompressedExtension } from "@/lib/mediaCompression";
 import { compressVideoBeforeUpload, getCompressionEstimate, getVideoPickerQuality } from "@/lib/videoCompression";
 import { CompressionCard } from "@/components/ui/CompressionPreview";
 import { ListRowSkeleton } from "@/components/ui/Skeleton";
@@ -172,11 +173,18 @@ export default function CreateDuetScreen() {
       );
 
       setUploadProgress("Uploading your video…");
+      // Compression can change the container (WebM/MOV → MP4), so the key and
+      // Content-Type must follow the file that is actually uploaded.
+      const uploadMime = compressionMeta.mime || resolvedMime;
+      const uploadPath = withCompressedExtension(
+        filePath,
+        uploadMime === "video/mp4" ? "mp4" : null,
+      );
       const { publicUrl, error: uploadError } = await uploadToStorage(
         "videos",
-        filePath,
+        uploadPath,
         compressionMeta.uri,
-        resolvedMime,
+        uploadMime,
         undefined,
         { skipCompression: true },
       );

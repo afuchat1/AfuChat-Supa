@@ -18,9 +18,10 @@
  * Result: a 10 MB video typically compresses to 2-4 MB.
  */
 
-import { NativeModules } from "react-native";
+import { NativeModules, Platform } from "react-native";
 import * as FileSystem from "expo-file-system";
 import { getNetworkType } from "./networkQuality";
+import { compressVideoInBrowser } from "./webVideoCompression";
 
 // ─── Native module availability ───────────────────────────────────────────────
 
@@ -210,6 +211,12 @@ export async function compressVideoBeforeUpload(
 ): Promise<CompressionMeta> {
   const isVideo = isVideoMime(mime) || isVideoUri(uri);
   const resolvedMime = mime ?? "video/mp4";
+
+  // Browsers have no AVFoundation/MediaCodec: record the decoded stream at a
+  // lower bitrate instead. Native keeps the hardware encoder below.
+  if (isVideo && Platform.OS === "web") {
+    return compressVideoInBrowser(uri, resolvedMime, onProgress);
+  }
 
   // Not a video — skip entirely.
   if (!isVideo) {

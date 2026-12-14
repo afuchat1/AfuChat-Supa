@@ -10,9 +10,10 @@
  *     preserved, ~70-90% smaller); native keeps PNG as PNG and everything else
  *     as JPEG (~60-80% smaller).
  *
- *   Videos (native) — react-native-compressor's hardware encoder
- *     (AVFoundation / MediaCodec) via videoCompression.ts. Web browsers cannot
- *     re-encode to MP4 in-page, so web video uploads pass through unchanged.
+ *   Videos — native uses react-native-compressor's hardware encoder
+ *     (AVFoundation / MediaCodec); web records the decoded stream through
+ *     MediaRecorder at a lower bitrate (webVideoCompression.ts). Both keep the
+ *     source resolution and only reduce the encoder bitrate.
  *
  *   Audio / documents / archives — already compressed or already compressed by
  *     their own format (mp3, aac, zip, pdf); passed through untouched.
