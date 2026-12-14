@@ -59,7 +59,7 @@ type Span = {
  *   _italic_         — only at word boundaries (prevents snake_case false matches)
  *   URL / www / email / @mention / #hashtag
  */
-const INLINE_RE =
+export const INLINE_RE =
   /((?:^|\n)>[ \t]?[^\n]*|\*\*[^*\n]+?\*\*|(?<![A-Za-z0-9_])__[^_\n]+?__(?![A-Za-z0-9_])|~~[^~\n]+?~~|\|\|[^|\n]+?\|\||`[^`\n]+?`|(?<![A-Za-z0-9_])_[^_\n]+?_(?![A-Za-z0-9_])|https?:\/\/[^\s<)"'\]]+|www\.[^\s<)"'\]]+\.[^\s<)"'\]]{2,}|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|@[A-Za-z0-9_]{1,30}|#[A-Za-z0-9_]{2,30})/g;
 
 function parseRichText(text: string): Span[] {

@@ -183,6 +183,7 @@ import GiftPickerSheet, { DbGift } from "@/components/gifts/GiftPickerSheet";
 import { formatCompactAmount } from "@/lib/formatCompactAmount";
 import AiEditorSheet from "@/components/ui/AiEditorSheet";
 import FormatToolbar from "@/components/chat/FormatToolbar";
+import ComposerFormattedText from "@/components/chat/ComposerFormattedText";
 import MiniProfilePopup from "@/components/chat/MiniProfilePopup";
 import { VoiceWaveform } from "@/components/chat/VoiceWaveform";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -2868,6 +2869,22 @@ function ChatScreen({ chatId }: { chatId: string }) {
     document.head.appendChild(tag);
     return () => tag.remove();
   }, [colors.textMuted]);
+  // The composer shows the draft already formatted (see ComposerFormattedText):
+  // only the field's glyph fill is hidden, so its caret, placeholder and
+  // selection keep their normal colours.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const styleId = "afu-composer-formatting";
+    document.getElementById(styleId)?.remove();
+    const tag = document.createElement("style");
+    tag.id = styleId;
+    tag.textContent = `
+      #afu-composer-input { -webkit-text-fill-color: transparent; }
+      #afu-composer-input::placeholder { -webkit-text-fill-color: ${colors.textMuted}; }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
   const { preferredLang, textToSpeech: ttsEnabled, t } = useLanguage();
   const { prefs: chatPrefs, themeColors: chatThemeColors, bubbleRadius: chatBubbleRadius } = useChatPreferences();
   // Bubbles always use the app's chat text size. A missing or malformed stored
@@ -2942,6 +2959,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
   // the input bar float straight on the canvas the menu and chat list sit on.
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const desktopPane = isDesktopChatPane(screenWidth);
+  const isWeb = Platform.OS === "web";
   const chatSurfaceBg = desktopPane ? "transparent" : colors.background;
   const [messages, setMessages] = useState<Message[]>(() => {
     const warm = getWarmLocalMessages(id);
@@ -2979,6 +2997,10 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const composerLineHeight = 20;
   const composerVerticalPadding = 4;
   const composerInputHeight = 44 + (composerInputLines - 1) * composerLineHeight;
+  // Web shows the draft already formatted inside the field: the field's own
+  // glyphs are hidden and a formatted mirror is painted over them. The mirror
+  // follows the field when the three-line box scrolls.
+  const [composerMirrorScroll, setComposerMirrorScroll] = useState(0);
   // Show skeleton immediately on open; setLoading(false) is called once messages are ready.
   const [loading, setLoading] = useState(true);
   const [messageLoadError, setMessageLoadError] = useState(false);
@@ -3761,6 +3783,16 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const [translatingLang, setTranslatingLang] = useState(false);
   const flatListRef = useRef<FlatListInstance>(null);
   const chatInputRef = useRef<TextInputInstance>(null);
+  // Keep the formatted mirror in step with the field's own scrolling.
+  useEffect(() => {
+    if (!isWeb) return;
+    const node = chatInputRef.current as unknown as HTMLTextAreaElement | null;
+    if (!node || typeof node.addEventListener !== "function") return;
+    const syncScroll = () => setComposerMirrorScroll(node.scrollTop || 0);
+    node.addEventListener("scroll", syncScroll, { passive: true });
+    syncScroll();
+    return () => node.removeEventListener("scroll", syncScroll);
+  }, [isWeb, composerInputLines]);
   // The browser reports the sized textarea's own scrollHeight, which would grow
   // the composer on an empty draft. Measure the draft's real text height instead.
   const measureComposerInputLines = useCallback(() => {
@@ -10409,8 +10441,10 @@ STRICT RULES:
                 }}
                 onKeepSelection={keepComposerSelectionForToolbar}
               />
-              {/* Live preview of the formatting, rendered exactly like a sent bubble. */}
-              {COMPOSER_FORMAT_SPAN_RE.test(input) && (
+              {/* Live preview of the formatting, rendered exactly like a sent
+                  bubble. Web needs none: the field itself shows the formatted
+                  draft (see ComposerFormattedText). */}
+              {!isWeb && COMPOSER_FORMAT_SPAN_RE.test(input) && (
                 <View style={[st.composerFormatPreview, { backgroundColor: colors.bubble }]}>
                   <RichText
                     style={[st.bubbleText, { color: colors.bubbleText }]}
@@ -10515,8 +10549,10 @@ STRICT RULES:
                             color={colors.textSecondary}
                           />
                         </TouchableOpacity>
+                        <View style={st.composerFieldWrap}>
                         <AfuTextInput
                           appearance="embedded"
+                          nativeID="afu-composer-input"
                           embeddedPaddingVertical={composerVerticalPadding}
                           // Android cancels its native selection action mode when
                           // contextMenuHidden is true. Let Android own selection and
@@ -10527,6 +10563,12 @@ STRICT RULES:
                             st.input,
                             {
                               color: colors.text,
+                              // The field sits in the mirror's wrapper now; its
+                              // own flex growth would win over the height the
+                              // line measurement squeezes it to.
+                              flexGrow: 0,
+                              flexShrink: 0,
+                              flexBasis: "auto",
                               height: composerInputHeight,
                               minHeight: composerInputHeight,
                               maxHeight: composerInputHeight,
@@ -10686,6 +10728,28 @@ STRICT RULES:
                             void sendMessage();
                           }}
                         />
+                        {isWeb && (
+                          // The formatted draft, painted over the field's hidden
+                          // glyphs. It must never take pointer events: typing,
+                          // selection and the caret all belong to the field.
+                          <View
+                            pointerEvents="none"
+                            style={[st.composerMirror, { paddingVertical: composerVerticalPadding }]}
+                          >
+                            <View style={{ transform: [{ translateY: -composerMirrorScroll }] }}>
+                              <ComposerFormattedText
+                                text={input}
+                                style={{
+                                  color: colors.text,
+                                  fontSize: 15,
+                                  lineHeight: composerLineHeight,
+                                  fontFamily: "Inter_400Regular",
+                                }}
+                              />
+                            </View>
+                          </View>
+                        )}
+                        </View>
                         {!input.trim() && !chatInfo?.is_group && !chatInfo?.is_channel && !isAfuAiDirectChat && !isLocalNotes && (
                           <TouchableOpacity onPress={() => setShowGiftPicker(true)} hitSlop={8} style={st.pillIcon}>
                             <Ionicons name="gift" size={22} color={colors.textMuted} />
@@ -12983,6 +13047,21 @@ const st = StyleSheet.create({
   inputFloatOuter: {
     paddingTop: 4,
     ...Platform.select({ web: { paddingHorizontal: 8 } }),
+  },
+  composerFieldWrap: {
+    position: "relative",
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+  },
+  composerMirror: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: "hidden",
   },
   composerFormatPreview: {
     alignSelf: "flex-end",
