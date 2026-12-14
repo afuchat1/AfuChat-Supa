@@ -1135,6 +1135,11 @@ function stripMd(s: string) {
     .replace(/^#{1,3}\s*/gm, "")
     .replace(/`/g, "");
 }
+// True once the composer holds a completed formatting span, so the preview
+// above the input can show exactly how the bubble will render it.
+const COMPOSER_FORMAT_SPAN_RE =
+  /(\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\|\|[^|\n]+\|\||`[^`\n]+`)/;
+
 function stripMdForPreview(s: string): string {
   return s
     .replace(/\[ACTION:[^\]]+\]/g, "")
@@ -10352,6 +10357,17 @@ STRICT RULES:
                 }}
                 onKeepSelection={keepComposerSelectionForToolbar}
               />
+              {/* Live preview of the formatting, rendered exactly like a sent bubble. */}
+              {COMPOSER_FORMAT_SPAN_RE.test(input) && (
+                <View style={[st.composerFormatPreview, { backgroundColor: colors.bubble }]}>
+                  <RichText
+                    style={[st.bubbleText, { color: colors.bubbleText }]}
+                    linkColor={colors.bubbleText}
+                  >
+                    {input}
+                  </RichText>
+                </View>
+              )}
               {/* One shared glass bar contains the message field and its primary action. */}
               <View style={st.inputComposerWrap}>
               <AfuInputSurface
@@ -12915,6 +12931,15 @@ const st = StyleSheet.create({
   inputFloatOuter: {
     paddingTop: 4,
     ...Platform.select({ web: { paddingHorizontal: 8 } }),
+  },
+  composerFormatPreview: {
+    alignSelf: "flex-end",
+    maxWidth: "85%",
+    marginHorizontal: 8,
+    marginBottom: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 18,
   },
   inputComposerWrap: { position: "relative", alignSelf: "stretch" },
   inputComposerSurface: { flex: 1, alignSelf: "stretch" },

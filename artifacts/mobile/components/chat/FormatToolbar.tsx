@@ -6,26 +6,23 @@
  *   clipboard actions — cut · copy · paste · quote
  *   formatting        — bold · italic · strike · underline · mono · spoiler
  *
- * The parent must pass:
- *   visible   — whether to show (true when selection.start < selection.end)
- *   selection — current {start, end} from onSelectionChange
- *   value     — full text input value
- *   onFormat  — called with the new string after applying a format
- *   onClose   — called when the toolbar should hide (selection cleared)
+ * Web shows icons and reveals the action name on hover; touch platforms show
+ * the action names themselves so nothing depends on a hover.
  */
-import React from "react";
+import React, { useState } from "react";
 import {
   Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TextStyle,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
-import { useAppAccent } from "@/context/AppAccentContext";
 
 type TextRange = { start: number; end: number };
 
@@ -38,6 +35,16 @@ type Props = {
   onKeepSelection: () => void;
 };
 
+type Item = {
+  key: string;
+  label: string;
+  testID: string;
+  onPress: () => void;
+  icon?: React.ComponentProps<typeof Ionicons>["name"];
+  glyph?: string;
+  glyphStyle?: TextStyle;
+};
+
 export default function FormatToolbar({
   visible,
   showClipboardActions = true,
@@ -47,7 +54,12 @@ export default function FormatToolbar({
   onKeepSelection,
 }: Props) {
   const { colors } = useTheme();
-  const { accent } = useAppAccent();
+  const [hovered, setHovered] = useState<string | null>(null);
+  const { width } = useWindowDimensions();
+  const isWeb = Platform.OS === "web";
+  // Wide web screens get icons with a hover name; touch and narrow screens get
+  // the action names themselves so nothing depends on hovering.
+  const showIcons = isWeb && width >= 600;
 
   if (!visible || selection.start >= selection.end) return null;
 
@@ -64,6 +76,111 @@ export default function FormatToolbar({
     });
   }
 
+  const items: Item[] = [];
+
+  if (showClipboardActions) {
+    items.push(
+      {
+        key: "cut",
+        label: "Cut",
+        testID: "chat-format-cut",
+        icon: "cut",
+        onPress: async () => {
+          await Clipboard.setStringAsync(selected);
+          onFormat(before + after, { start, end: start });
+        },
+      },
+      {
+        key: "copy",
+        label: "Copy",
+        testID: "chat-format-copy",
+        icon: "copy",
+        onPress: async () => {
+          await Clipboard.setStringAsync(selected);
+        },
+      },
+      {
+        key: "paste",
+        label: "Paste",
+        testID: "chat-format-paste",
+        icon: "clipboard",
+        onPress: async () => {
+          const pasted = await Clipboard.getStringAsync();
+          if (!pasted) return;
+          onFormat(before + pasted + after, {
+            start,
+            end: start + pasted.length,
+          });
+        },
+      },
+      {
+        key: "quote",
+        label: "Quote",
+        testID: "chat-format-quote",
+        icon: "chatbox-ellipses",
+        onPress: () => {
+          const lines = selected
+            .split("\n")
+            .map((line) => `> ${line}`)
+            .join("\n");
+          onFormat(before + lines + after, {
+            start,
+            end: start + lines.length,
+          });
+        },
+      },
+    );
+  }
+
+  items.push(
+    {
+      key: "bold",
+      label: "Bold",
+      testID: "chat-format-bold",
+      glyph: "B",
+      glyphStyle: { fontFamily: "Inter_700Bold" },
+      onPress: () => wrap("**", "**"),
+    },
+    {
+      key: "italic",
+      label: "Italic",
+      testID: "chat-format-italic",
+      glyph: "I",
+      glyphStyle: { fontFamily: "Inter_700Bold", fontStyle: "italic" },
+      onPress: () => wrap("_", "_"),
+    },
+    {
+      key: "strike",
+      label: "Strike",
+      testID: "chat-format-strike",
+      glyph: "S",
+      glyphStyle: { fontFamily: "Inter_700Bold", textDecorationLine: "line-through" },
+      onPress: () => wrap("~~", "~~"),
+    },
+    {
+      key: "underline",
+      label: "Underline",
+      testID: "chat-format-underline",
+      glyph: "U",
+      glyphStyle: { fontFamily: "Inter_700Bold", textDecorationLine: "underline" },
+      onPress: () => wrap("__", "__"),
+    },
+    {
+      key: "mono",
+      label: "Mono",
+      testID: "chat-format-monospace",
+      icon: "code-slash",
+      onPress: () => wrap("`", "`"),
+    },
+    {
+      key: "spoiler",
+      label: "Spoiler",
+      testID: "chat-format-spoiler",
+      icon: "eye-off",
+      onPress: () => wrap("||", "||"),
+    },
+  );
+
   return (
     <View
       onTouchStart={onKeepSelection}
@@ -71,184 +188,63 @@ export default function FormatToolbar({
         s.container,
         {
           backgroundColor: colors.backgroundTertiary as string,
-          borderColor: `${accent}55`,
+          borderColor: `${colors.textMuted}33`,
         },
       ]}
     >
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.row}
-        keyboardShouldPersistTaps="always"
-        directionalLockEnabled
-        nestedScrollEnabled
-      >
-        {showClipboardActions && (
-          <>
-            <TouchableOpacity
-              style={s.btn}
-              accessibilityRole="button"
-              accessibilityLabel="Cut selected text"
-              testID="chat-format-cut"
-              onPressIn={onKeepSelection}
-              onPress={async () => {
-                await Clipboard.setStringAsync(selected);
-                onFormat(before + after, { start, end: start });
-              }}
-              activeOpacity={0.6}
-            >
-              <Ionicons name="cut" size={17} color={accent} />
-            </TouchableOpacity>
+      {showIcons && hovered && (
+        <View pointerEvents="none" style={s.tooltipWrap}>
+          <View style={[s.tooltip, { backgroundColor: colors.text as string }]}>
+            <Text style={[s.tooltipText, { color: colors.background as string }]}>{hovered}</Text>
+          </View>
+        </View>
+      )}
 
-            <TouchableOpacity
-              style={s.btn}
-              accessibilityRole="button"
-              accessibilityLabel="Copy selected text"
-              testID="chat-format-copy"
-              onPressIn={onKeepSelection}
-              onPress={async () => {
-                await Clipboard.setStringAsync(selected);
-              }}
-              activeOpacity={0.6}
-            >
-              <Ionicons name="copy" size={17} color={accent} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={s.btn}
-              accessibilityRole="button"
-              accessibilityLabel="Paste text"
-              testID="chat-format-paste"
-              onPressIn={onKeepSelection}
-              onPress={async () => {
-                const pasted = await Clipboard.getStringAsync();
-                if (!pasted) return;
-                onFormat(before + pasted + after, {
-                  start,
-                  end: start + pasted.length,
-                });
-              }}
-              activeOpacity={0.6}
-            >
-              <Ionicons name="clipboard" size={17} color={accent} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={s.btn}
-              accessibilityRole="button"
-              accessibilityLabel="Quote selected text"
-              testID="chat-format-quote"
-              onPressIn={onKeepSelection}
-              onPress={() => {
-                const lines = selected
-                  .split("\n")
-                  .map((line) => `> ${line}`)
-                  .join("\n");
-                onFormat(before + lines + after, {
-                  start,
-                  end: start + lines.length,
-                });
-              }}
-              activeOpacity={0.6}
-            >
-              <Ionicons name="chatbox-ellipses" size={17} color={accent} />
-            </TouchableOpacity>
-
-            <View
-              accessibilityElementsHidden
-              style={[s.divider, { backgroundColor: `${accent}40` }]}
-            />
-          </>
-        )}
-
-        <TouchableOpacity
-          style={s.btn}
-          accessibilityRole="button"
-          accessibilityLabel="Bold"
-          testID="chat-format-bold"
-          onPressIn={onKeepSelection}
-          onPress={() => wrap("**", "**")}
-          activeOpacity={0.6}
+      <View style={s.clip}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.row}
+          keyboardShouldPersistTaps="always"
+          directionalLockEnabled
+          nestedScrollEnabled
         >
-          <Text style={[s.glyph, { color: accent, fontFamily: "Inter_700Bold" }]}>B</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={s.btn}
-          accessibilityRole="button"
-          accessibilityLabel="Italic"
-          testID="chat-format-italic"
-          onPressIn={onKeepSelection}
-          onPress={() => wrap("_", "_")}
-          activeOpacity={0.6}
-        >
-          <Text style={[s.glyph, { color: accent, fontStyle: "italic", fontFamily: "Inter_700Bold" }]}>
-            I
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={s.btn}
-          accessibilityRole="button"
-          accessibilityLabel="Strikethrough"
-          testID="chat-format-strike"
-          onPressIn={onKeepSelection}
-          onPress={() => wrap("~~", "~~")}
-          activeOpacity={0.6}
-        >
-          <Text
-            style={[
-              s.glyph,
-              { color: accent, fontFamily: "Inter_700Bold", textDecorationLine: "line-through" },
-            ]}
-          >
-            S
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={s.btn}
-          accessibilityRole="button"
-          accessibilityLabel="Underline"
-          testID="chat-format-underline"
-          onPressIn={onKeepSelection}
-          onPress={() => wrap("__", "__")}
-          activeOpacity={0.6}
-        >
-          <Text
-            style={[
-              s.glyph,
-              { color: accent, fontFamily: "Inter_700Bold", textDecorationLine: "underline" },
-            ]}
-          >
-            U
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={s.btn}
-          accessibilityRole="button"
-          accessibilityLabel="Monospace"
-          testID="chat-format-monospace"
-          onPressIn={onKeepSelection}
-          onPress={() => wrap("`", "`")}
-          activeOpacity={0.6}
-        >
-          <Ionicons name="code-slash" size={17} color={accent} />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={s.btn}
-          accessibilityRole="button"
-          accessibilityLabel="Spoiler"
-          testID="chat-format-spoiler"
-          onPressIn={onKeepSelection}
-          onPress={() => wrap("||", "||")}
-          activeOpacity={0.6}
-        >
-          <Ionicons name="eye-off" size={17} color={accent} />
-        </TouchableOpacity>
-      </ScrollView>
+          {items.map((item, index) => (
+            <React.Fragment key={item.key}>
+              {showClipboardActions && index === 4 && (
+                <View
+                  accessibilityElementsHidden
+                  style={[s.divider, { backgroundColor: `${colors.textMuted}33` }]}
+                />
+              )}
+              <View
+                onMouseEnter={showIcons ? () => setHovered(item.label) : undefined}
+                onMouseLeave={showIcons ? () => setHovered(null) : undefined}
+              >
+                <TouchableOpacity
+                  style={s.btn}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  testID={item.testID}
+                  onPressIn={onKeepSelection}
+                  onPress={item.onPress}
+                  activeOpacity={0.6}
+                >
+                  {showIcons && item.icon ? (
+                    <Ionicons name={item.icon} size={19} color={colors.text as string} />
+                  ) : showIcons && item.glyph ? (
+                    <Text style={[s.glyph, { color: colors.text as string }, item.glyphStyle]}>
+                      {item.glyph}
+                    </Text>
+                  ) : (
+                    <Text style={[s.label, { color: colors.text as string }]}>{item.label}</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </React.Fragment>
+          ))}
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -262,7 +258,6 @@ const s = StyleSheet.create({
     padding: 4,
     marginHorizontal: 8,
     marginBottom: 8,
-    overflow: "hidden",
     ...Platform.select({
       web: { boxShadow: "0 8px 24px rgba(0,0,0,0.22)" } as any,
       default: {
@@ -274,26 +269,52 @@ const s = StyleSheet.create({
       },
     }),
   },
+  clip: {
+    borderRadius: 999,
+    overflow: "hidden",
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 1,
   },
   btn: {
-    width: 32,
-    height: 32,
+    minWidth: 38,
+    height: 38,
+    paddingHorizontal: 8,
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
   },
   divider: {
     width: 1,
-    height: 18,
+    height: 20,
     marginHorizontal: 4,
     borderRadius: 1,
   },
   glyph: {
-    fontSize: 16,
-    lineHeight: 20,
+    fontSize: 18,
+    lineHeight: 22,
+  },
+  label: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  tooltipWrap: {
+    position: "absolute",
+    top: -30,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 20,
+  },
+  tooltip: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  tooltipText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
   },
 });
