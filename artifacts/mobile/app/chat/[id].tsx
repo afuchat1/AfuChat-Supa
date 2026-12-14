@@ -10757,6 +10757,7 @@ STRICT RULES:
                             <View style={{ transform: [{ translateY: -composerMirrorScroll }] }}>
                               <ComposerFormattedText
                                 text={input}
+                                barColor={colors.text}
                                 style={{
                                   color: colors.text,
                                   fontSize: 15,
@@ -13080,6 +13081,9 @@ const st = StyleSheet.create({
     right: 0,
     bottom: 0,
     overflow: "hidden",
+    // The quote bar is painted just left of the text, in this clip box.
+    paddingLeft: 6,
+    marginLeft: -6,
   },
   composerFormatPreview: {
     alignSelf: "flex-end",

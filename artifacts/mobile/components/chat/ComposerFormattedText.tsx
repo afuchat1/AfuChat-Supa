@@ -14,8 +14,8 @@
  * whose pair is not complete yet stays visible, so typing "**bold" still
  * shows what is being typed.
  */
-import React, { useMemo } from "react";
-import { StyleSheet, Text } from "react-native";
+import React, { useEffect, useMemo } from "react";
+import { Platform, StyleSheet, Text } from "react-native";
 import { INLINE_RE } from "@/components/ui/RichText";
 
 type Kind =
@@ -92,6 +92,27 @@ function tokenize(raw: string): Token[] {
 const ZERO = "\u2060"; // word joiner — zero width, never a line-break point
 
 /**
+ * The quote bar. RN Web drops borders on Text, so it is drawn by this
+ * web-only rule: the border is cancelled by an equal negative margin, which
+ * leaves the bar with no advance of its own — the quoted text stays exactly
+ * where the field underneath put it. The colour comes from the element's own
+ * `color`, so it follows the theme.
+ */
+const QUOTE_BAR_STYLE_ID = "afu-composer-quote-bar";
+const QUOTE_BAR_CSS = `
+  [data-afu-quote-bar] {
+    display: inline-block;
+    width: 0;
+    height: 1.15em;
+    margin-left: -6px;
+    border-left: 4px solid currentColor;
+    border-radius: 2px;
+    padding-left: 2px;
+    vertical-align: -0.22em;
+  }
+`;
+
+/**
  * The field's value: every marker character replaced by a zero-width joiner.
  * The draft keeps its real markers; the field only needs their positions so
  * selection indices stay one-to-one with the raw draft.
@@ -131,10 +152,21 @@ export function fromComposerDisplay(display: string, previousRaw: string): strin
 type Props = {
   text: string;
   style?: any;
+  /** Colour of the quote bar. The bar takes no advance width (see QUOTE_BAR_CSS). */
+  barColor?: string;
 };
 
-export default function ComposerFormattedText({ text, style }: Props) {
+export default function ComposerFormattedText({ text, style, barColor }: Props) {
   const tokens = useMemo(() => tokenize(text), [text]);
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    if (document.getElementById(QUOTE_BAR_STYLE_ID)) return;
+    const tag = document.createElement("style");
+    tag.id = QUOTE_BAR_STYLE_ID;
+    tag.textContent = QUOTE_BAR_CSS;
+    document.head.appendChild(tag);
+  }, []);
 
   return (
     <Text style={style}>
@@ -181,8 +213,14 @@ export default function ComposerFormattedText({ text, style }: Props) {
             );
           case "quote":
             return (
-              <Text key={index} style={s.quote}>
-                {token.text}
+              <Text key={index}>
+                <Text
+                  {...(Platform.OS === "web" ? ({ dataSet: { "afuQuoteBar": "1" } } as any) : {})}
+                  style={{ color: barColor }}
+                >
+                  {ZERO}
+                </Text>
+                <Text style={s.quote}>{token.text}</Text>
               </Text>
             );
           default:
