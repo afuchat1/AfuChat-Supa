@@ -1138,7 +1138,7 @@ function stripMd(s: string) {
 // True once the composer holds a completed formatting span, so the preview
 // above the input can show exactly how the bubble will render it.
 const COMPOSER_FORMAT_SPAN_RE =
-  /(\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\|\|[^|\n]+\|\||`[^`\n]+`)/;
+  /(\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\|\|[^|\n]+\|\||`[^`\n]+`|(?:^|\n)>[ \t]?[^\n]+|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_]))/;
 
 function stripMdForPreview(s: string): string {
   return s
@@ -3881,6 +3881,25 @@ function ChatScreen({ chatId }: { chatId: string }) {
   useEffect(() => () => {
     if (selectionClearTimer.current) clearTimeout(selectionClearTimer.current);
     if (selectionCommitTimer.current) clearTimeout(selectionCommitTimer.current);
+  }, []);
+  // React Native Web does not always deliver the field's selection through
+  // onSelectionChange, so the web build reads the DOM selection directly.
+  // Only a non-empty range matters here — collapsing it again is handled by
+  // the toolbar's own actions and by blur.
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const syncComposerSelection = () => {
+      const field: any = chatInputRef.current;
+      if (!field || document.activeElement !== field) return;
+      const start = field.selectionStart;
+      const end = field.selectionEnd;
+      if (typeof start !== "number" || typeof end !== "number" || start >= end) return;
+      lastNonEmptySelectionAtRef.current = Date.now();
+      if (inputSelectionRef.current.start === start && inputSelectionRef.current.end === end) return;
+      setComposerSelection({ start, end });
+    };
+    document.addEventListener("selectionchange", syncComposerSelection);
+    return () => document.removeEventListener("selectionchange", syncComposerSelection);
   }, []);
   const chatLoadGenerationRef = useRef(0);
   const messageGateCheckRef = useRef(0);
@@ -10346,7 +10365,15 @@ STRICT RULES:
                   setInput(newText);
                   saveDraft(newText);
                   requestAnimationFrame(() => {
-                    chatInputRef.current?.setSelection(nextSelection.start, nextSelection.end);
+                    // The web field is a DOM node that exposes setSelectionRange;
+                    // only native exposes setSelection.
+                    const field: any = chatInputRef.current;
+                    if (!field) return;
+                    if (typeof field.setSelection === "function") {
+                      field.setSelection(nextSelection.start, nextSelection.end);
+                    } else if (typeof field.setSelectionRange === "function") {
+                      field.setSelectionRange(nextSelection.start, nextSelection.end);
+                    }
                   });
                   if (nextSelection.start < nextSelection.end) {
                     keepComposerSelectionForToolbar();

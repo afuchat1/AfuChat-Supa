@@ -86,7 +86,11 @@ export default function FormatToolbar({
         testID: "chat-format-cut",
         icon: "cut",
         onPress: async () => {
-          await Clipboard.setStringAsync(selected);
+          try {
+            await Clipboard.setStringAsync(selected);
+          } catch {
+            // Clipboard permission denied — still remove the selection.
+          }
           onFormat(before + after, { start, end: start });
         },
       },
@@ -96,7 +100,11 @@ export default function FormatToolbar({
         testID: "chat-format-copy",
         icon: "copy",
         onPress: async () => {
-          await Clipboard.setStringAsync(selected);
+          try {
+            await Clipboard.setStringAsync(selected);
+          } catch {
+            // Clipboard permission denied — nothing to do.
+          }
         },
       },
       {
@@ -105,7 +113,13 @@ export default function FormatToolbar({
         testID: "chat-format-paste",
         icon: "clipboard",
         onPress: async () => {
-          const pasted = await Clipboard.getStringAsync();
+          let pasted = "";
+          try {
+            pasted = await Clipboard.getStringAsync();
+          } catch {
+            // Clipboard read permission denied — leave the message untouched.
+            return;
+          }
           if (!pasted) return;
           onFormat(before + pasted + after, {
             start,
@@ -119,13 +133,19 @@ export default function FormatToolbar({
         testID: "chat-format-quote",
         icon: "chatbox-ellipses",
         onPress: () => {
-          const lines = selected
+          // Quote the whole line(s) the selection touches — a marker dropped
+          // mid-sentence would not read as a quote.
+          const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+          const nextBreak = value.indexOf("\n", end);
+          const lineEnd = nextBreak === -1 ? value.length : nextBreak;
+          const quoted = value
+            .slice(lineStart, lineEnd)
             .split("\n")
-            .map((line) => `> ${line}`)
+            .map((line) => (line.startsWith("> ") ? line : `> ${line}`))
             .join("\n");
-          onFormat(before + lines + after, {
-            start,
-            end: start + lines.length,
+          onFormat(value.slice(0, lineStart) + quoted + value.slice(lineEnd), {
+            start: lineStart,
+            end: lineStart + quoted.length,
           });
         },
       },
