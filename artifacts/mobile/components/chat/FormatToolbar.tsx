@@ -2,8 +2,9 @@
  * FormatToolbar
  * Appears above the chat input whenever the user has text selected.
  *
- * Level 1 — app-owned actions: Cut · Copy · Paste · Quote · ⋮
- * Level 2 — formatting: Bold · Italic · Mono · Spoiler · Strike · Underline
+ * A single compact pill that hugs its content:
+ *   clipboard actions — cut · copy · paste · quote
+ *   formatting        — bold · italic · strike · underline · mono · spoiler
  *
  * The parent must pass:
  *   visible   — whether to show (true when selection.start < selection.end)
@@ -14,6 +15,7 @@
  */
 import React from "react";
 import {
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,6 +23,7 @@ import {
   View,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
+import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { useAppAccent } from "@/context/AppAccentContext";
 
@@ -61,22 +64,14 @@ export default function FormatToolbar({
     });
   }
 
-  const btnStyle = [
-    s.btn,
-    {
-      backgroundColor: colors.backgroundTertiary as string,
-      borderColor: colors.backgroundTertiary as string,
-    },
-  ];
-
   return (
     <View
       onTouchStart={onKeepSelection}
       style={[
         s.container,
         {
-          backgroundColor: colors.surface as string,
-          borderColor: colors.backgroundTertiary as string,
+          backgroundColor: colors.backgroundTertiary as string,
+          borderColor: `${accent}55`,
         },
       ]}
     >
@@ -90,155 +85,169 @@ export default function FormatToolbar({
       >
         {showClipboardActions && (
           <>
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Cut selected text"
-            testID="chat-format-cut"
-            onPressIn={onKeepSelection}
-            onPress={async () => {
-              await Clipboard.setStringAsync(selected);
-              onFormat(before + after, { start, end: start });
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.label, { color: colors.text as string }]}>Cut</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={s.btn}
+              accessibilityRole="button"
+              accessibilityLabel="Cut selected text"
+              testID="chat-format-cut"
+              onPressIn={onKeepSelection}
+              onPress={async () => {
+                await Clipboard.setStringAsync(selected);
+                onFormat(before + after, { start, end: start });
+              }}
+              activeOpacity={0.6}
+            >
+              <Ionicons name="cut" size={17} color={accent} />
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Copy selected text"
-            testID="chat-format-copy"
-            onPressIn={onKeepSelection}
-            onPress={async () => {
-              await Clipboard.setStringAsync(selected);
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.label, { color: colors.text as string }]}>Copy</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={s.btn}
+              accessibilityRole="button"
+              accessibilityLabel="Copy selected text"
+              testID="chat-format-copy"
+              onPressIn={onKeepSelection}
+              onPress={async () => {
+                await Clipboard.setStringAsync(selected);
+              }}
+              activeOpacity={0.6}
+            >
+              <Ionicons name="copy" size={17} color={accent} />
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Paste text"
-            testID="chat-format-paste"
-            onPressIn={onKeepSelection}
-            onPress={async () => {
-              const pasted = await Clipboard.getStringAsync();
-              if (!pasted) return;
-              onFormat(before + pasted + after, {
-                start,
-                end: start + pasted.length,
-              });
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.label, { color: colors.text as string }]}>Paste</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={s.btn}
+              accessibilityRole="button"
+              accessibilityLabel="Paste text"
+              testID="chat-format-paste"
+              onPressIn={onKeepSelection}
+              onPress={async () => {
+                const pasted = await Clipboard.getStringAsync();
+                if (!pasted) return;
+                onFormat(before + pasted + after, {
+                  start,
+                  end: start + pasted.length,
+                });
+              }}
+              activeOpacity={0.6}
+            >
+              <Ionicons name="clipboard" size={17} color={accent} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={s.btn}
+              accessibilityRole="button"
+              accessibilityLabel="Quote selected text"
+              testID="chat-format-quote"
+              onPressIn={onKeepSelection}
+              onPress={() => {
+                const lines = selected
+                  .split("\n")
+                  .map((line) => `> ${line}`)
+                  .join("\n");
+                onFormat(before + lines + after, {
+                  start,
+                  end: start + lines.length,
+                });
+              }}
+              activeOpacity={0.6}
+            >
+              <Ionicons name="chatbox-ellipses" size={17} color={accent} />
+            </TouchableOpacity>
+
+            <View
+              accessibilityElementsHidden
+              style={[s.divider, { backgroundColor: `${accent}40` }]}
+            />
           </>
         )}
 
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Quote selected text"
-            testID="chat-format-quote"
-            onPressIn={onKeepSelection}
-            onPress={() => {
-              const lines = selected
-                .split("\n")
-                .map((line) => `> ${line}`)
-                .join("\n");
-              onFormat(before + lines + after, {
-                start,
-                end: start + lines.length,
-              });
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.label, { color: colors.text as string }]}>Quote</Text>
-          </TouchableOpacity>
+        <TouchableOpacity
+          style={s.btn}
+          accessibilityRole="button"
+          accessibilityLabel="Bold"
+          testID="chat-format-bold"
+          onPressIn={onKeepSelection}
+          onPress={() => wrap("**", "**")}
+          activeOpacity={0.6}
+        >
+          <Text style={[s.glyph, { color: accent, fontFamily: "Inter_700Bold" }]}>B</Text>
+        </TouchableOpacity>
 
-          <View
-            accessibilityElementsHidden
-            style={[s.divider, { backgroundColor: colors.border as string }]}
-          />
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Bold"
-            testID="chat-format-bold"
-            onPressIn={onKeepSelection}
-            onPress={() => wrap("**", "**")}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.label, { color: colors.text as string, fontFamily: "Inter_700Bold" }]}>Bold</Text>
-          </TouchableOpacity>
+        <TouchableOpacity
+          style={s.btn}
+          accessibilityRole="button"
+          accessibilityLabel="Italic"
+          testID="chat-format-italic"
+          onPressIn={onKeepSelection}
+          onPress={() => wrap("_", "_")}
+          activeOpacity={0.6}
+        >
+          <Text style={[s.glyph, { color: accent, fontStyle: "italic", fontFamily: "Inter_700Bold" }]}>
+            I
+          </Text>
+        </TouchableOpacity>
 
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Italic"
-            testID="chat-format-italic"
-            onPressIn={onKeepSelection}
-            onPress={() => wrap("_", "_")}
-            activeOpacity={0.7}
+        <TouchableOpacity
+          style={s.btn}
+          accessibilityRole="button"
+          accessibilityLabel="Strikethrough"
+          testID="chat-format-strike"
+          onPressIn={onKeepSelection}
+          onPress={() => wrap("~~", "~~")}
+          activeOpacity={0.6}
+        >
+          <Text
+            style={[
+              s.glyph,
+              { color: accent, fontFamily: "Inter_700Bold", textDecorationLine: "line-through" },
+            ]}
           >
-            <Text style={[s.label, { color: colors.text as string, fontStyle: "italic" }]}>Italic</Text>
-          </TouchableOpacity>
+            S
+          </Text>
+        </TouchableOpacity>
 
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Monospace"
-            testID="chat-format-monospace"
-            onPressIn={onKeepSelection}
-            onPress={() => wrap("`", "`")}
-            activeOpacity={0.7}
+        <TouchableOpacity
+          style={s.btn}
+          accessibilityRole="button"
+          accessibilityLabel="Underline"
+          testID="chat-format-underline"
+          onPressIn={onKeepSelection}
+          onPress={() => wrap("__", "__")}
+          activeOpacity={0.6}
+        >
+          <Text
+            style={[
+              s.glyph,
+              { color: accent, fontFamily: "Inter_700Bold", textDecorationLine: "underline" },
+            ]}
           >
-            <Text style={[s.label, { color: accent, fontFamily: "Inter_600SemiBold" }]}>Mono</Text>
-          </TouchableOpacity>
+            U
+          </Text>
+        </TouchableOpacity>
 
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Strikethrough"
-            testID="chat-format-strike"
-            onPressIn={onKeepSelection}
-            onPress={() => wrap("~~", "~~")}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.label, { color: colors.text as string, textDecorationLine: "line-through" }]}>Strike</Text>
-          </TouchableOpacity>
+        <TouchableOpacity
+          style={s.btn}
+          accessibilityRole="button"
+          accessibilityLabel="Monospace"
+          testID="chat-format-monospace"
+          onPressIn={onKeepSelection}
+          onPress={() => wrap("`", "`")}
+          activeOpacity={0.6}
+        >
+          <Ionicons name="code-slash" size={17} color={accent} />
+        </TouchableOpacity>
 
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Spoiler"
-            testID="chat-format-spoiler"
-            onPressIn={onKeepSelection}
-            onPress={() => wrap("||", "||")}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.label, { color: colors.text as string }]}>Spoiler</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={btnStyle}
-            accessibilityRole="button"
-            accessibilityLabel="Underline"
-            testID="chat-format-underline"
-            onPressIn={onKeepSelection}
-            onPress={() => wrap("__", "__")}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.label, { color: colors.text as string, textDecorationLine: "underline" }]}>
-              Underline
-            </Text>
-          </TouchableOpacity>
-
+        <TouchableOpacity
+          style={s.btn}
+          accessibilityRole="button"
+          accessibilityLabel="Spoiler"
+          testID="chat-format-spoiler"
+          onPressIn={onKeepSelection}
+          onPress={() => wrap("||", "||")}
+          activeOpacity={0.6}
+        >
+          <Ionicons name="eye-off" size={17} color={accent} />
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -246,38 +255,45 @@ export default function FormatToolbar({
 
 const s = StyleSheet.create({
   container: {
-    alignSelf: "stretch",
+    alignSelf: "flex-start",
     maxWidth: "100%",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
-    paddingVertical: 5,
+    borderWidth: 1,
+    borderRadius: 999,
+    padding: 4,
     marginHorizontal: 8,
-    marginBottom: 6,
+    marginBottom: 8,
     overflow: "hidden",
+    ...Platform.select({
+      web: { boxShadow: "0 8px 24px rgba(0,0,0,0.22)" } as any,
+      default: {
+        shadowColor: "#000000",
+        shadowOpacity: 0.24,
+        shadowRadius: 24,
+        shadowOffset: { width: 0, height: 8 },
+        elevation: 10,
+      },
+    }),
   },
   row: {
     flexDirection: "row",
-    paddingHorizontal: 6,
-    gap: 7,
     alignItems: "center",
+    gap: 1,
   },
   btn: {
-    minHeight: 46,
-    minWidth: 54,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    width: 32,
+    height: 32,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
   },
   divider: {
-    width: StyleSheet.hairlineWidth,
-    height: 26,
-    marginHorizontal: 2,
+    width: 1,
+    height: 18,
+    marginHorizontal: 4,
+    borderRadius: 1,
   },
-  label: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
+  glyph: {
+    fontSize: 16,
+    lineHeight: 20,
   },
 });
