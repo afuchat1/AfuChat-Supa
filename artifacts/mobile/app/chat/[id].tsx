@@ -1900,6 +1900,12 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   const hasStoryReply = msg.attachment_url && msg.attachment_type === "story_reply";
   const hasTextContent = msg.encrypted_content && !["📷 Photo", "🎥 Video", "GIF"].includes(msg.encrypted_content);
 
+  // An AI reply made only of action/suggestion tags has no text of its own —
+  // render just its chips, never an empty bubble where the markup used to be.
+  const aiChipsOnly = !!msg._isAi && !hasTextContent && !msg.attachment_url &&
+    !msg._aiInvoices?.length && !msg._aiExecAction &&
+    ((msg._aiActions?.length ?? 0) > 0 || (msg._aiSuggestions?.length ?? 0) > 0);
+
   // Attachments own the bubble. The photo/video cancels the bubble's inner
   // padding so it bleeds to the bubble's own edges, while the caption and the
   // timestamp stay inset — the card reads as one solid shape instead of an
@@ -2039,7 +2045,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             anchored to the bubble's own bottom edge while the reaction row
             below it grows independently. */}
         <View style={[st.bubbleShape, flatSurface && { maxWidth: "100%" }]}>
-        {showTail && !flatSurface && bubbleBox && (
+        {showTail && !flatSurface && bubbleBox && !aiChipsOnly && (
           <BubbleSurface
             width={bubbleBox.w}
             height={bubbleBox.h}
@@ -2066,6 +2072,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             replyPreview ? st.bubbleWithReply : null,
             isPending && { opacity: 0.6 },
             !flatSurface && chatPrefsLocal.compact_mode && { paddingVertical: 5 },
+            aiChipsOnly && { backgroundColor: "transparent", paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
           ]}>
           {!isMe && showName && !mediaBleeds && (senderName || msg.sender?.avatar_url) && (
             onSenderPress ? (
@@ -2504,7 +2511,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               Plain text messages render their timestamp inline in the text flow above.
               hideTimestamp suppresses the time text but keeps the read-receipt icon
               so the user still gets delivery confirmation in regular chats. */}
-           {!useInlineTimestamp && !captionOwnsMeta && (
+           {!useInlineTimestamp && !captionOwnsMeta && !aiChipsOnly && (
              <View
                style={[
                  st.metaRow,
@@ -2946,7 +2953,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
         id: message.id,
         chat_id: message.conversation_id,
         sender_id: message.sender_id,
-        encrypted_content: aiParsed ? (aiParsed.text || message.content || "") : (message.content || ""),
+        encrypted_content: aiParsed ? aiParsed.text : (message.content || ""),
         sent_at: message.sent_at,
         reply_to_message_id: message.reply_to_id,
         attachment_url: message.attachment_url,
@@ -4117,11 +4124,16 @@ function ChatScreen({ chatId }: { chatId: string }) {
           const previousById = new Map(previous.map((message) => [message.id, message]));
           const hydrated = newestFirst.map((m) => {
             const previousMessage = previousById.get(m.id);
+            // Cached AI replies keep their raw text; parse them here so a
+            // reopened chat renders the formatted outcome (never the
+            // [ACTION]/[SUGGEST] markup) instead of falling back to plain text.
+            const isBot = m.sender_id === AFUAI_BOT_ID;
+            const aiParsed = isBot ? parseAfuAiTags(m.content ?? "") : null;
             return {
               id: m.id,
               chat_id: m.conversation_id,
               sender_id: m.sender_id,
-              encrypted_content: m.content ?? "",
+              encrypted_content: aiParsed ? aiParsed.text : (m.content ?? ""),
               sent_at: m.sent_at,
               reply_to_message_id: m.reply_to_id,
               attachment_url: m.attachment_url,
@@ -4135,6 +4147,9 @@ function ChatScreen({ chatId }: { chatId: string }) {
               status: m.status as any,
               reactions: [],
               _pending: m.is_pending,
+              _isAi: isBot || undefined,
+              _aiActions: aiParsed && aiParsed.actions.length > 0 ? aiParsed.actions : undefined,
+              _aiInvoices: aiParsed && aiParsed.invoices.length > 0 ? aiParsed.invoices : undefined,
               sender: mergeSenderSnapshot(previousMessage?.sender, localSenderSnapshot(m)),
               ...(previousMessage?.reactions ? { reactions: previousMessage.reactions } : {}),
               ...(previousMessage?.read_at ? { read_at: previousMessage.read_at } : {}),
@@ -4331,7 +4346,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
           id: m.id,
           chat_id: m.chat_id,
           sender_id: m.sender_id,
-          encrypted_content: aiParsed ? (aiParsed.text || m.encrypted_content) : m.encrypted_content,
+          encrypted_content: aiParsed ? aiParsed.text : m.encrypted_content,
           sent_at: resolveMessageTimestamp(m),
           reply_to_message_id: m.reply_to_message_id,
           attachment_url: m.attachment_url,
@@ -4537,7 +4552,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
               id: message.id,
               chat_id: message.conversation_id,
               sender_id: message.sender_id,
-              encrypted_content: aiParsed ? (aiParsed.text || message.content || "") : (message.content || ""),
+              encrypted_content: aiParsed ? aiParsed.text : (message.content || ""),
               sent_at: message.sent_at,
               reply_to_message_id: message.reply_to_id,
               attachment_url: message.attachment_url,
@@ -4695,7 +4710,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
           if (sender) setProfileCache(m.sender_id, { ...sender, id: m.sender_id });
           return {
             id: m.id, chat_id: m.chat_id, sender_id: m.sender_id,
-            encrypted_content: aiParsed ? (aiParsed.text || m.encrypted_content) : m.encrypted_content,
+            encrypted_content: aiParsed ? aiParsed.text : m.encrypted_content,
             sent_at: resolveMessageTimestamp(m), reply_to_message_id: m.reply_to_message_id,
             attachment_url: m.attachment_url,
             attachment_type: m.attachment_type,
@@ -5099,15 +5114,21 @@ function ChatScreen({ chatId }: { chatId: string }) {
             // after this screen was reopened. Add it once, keyed by its row id
             // (the local render of the same reply uses that id too).
             if (!isAfuAiDirectChat) return;
+            // The edge function stores the reply with its inline tags, so parse
+            // them before rendering — otherwise the raw [ACTION] markup shows.
+            const aiParsed = parseAfuAiTags(newMsg.encrypted_content ?? "");
             setMessages((prev) => prev.some((m) => m.id === newMsg.id) ? prev : [{
               id: newMsg.id,
               chat_id: newMsg.chat_id,
               sender_id: AFUAI_BOT_ID,
-              encrypted_content: newMsg.encrypted_content ?? "",
+              encrypted_content: aiParsed.text,
               sent_at: newMsg.sent_at,
               sender: { display_name: "AfuAI", avatar_url: null, handle: "afuai" },
               reactions: [],
               _isAi: true,
+              _aiActions: aiParsed.actions.length > 0 ? aiParsed.actions : undefined,
+              _aiSuggestions: aiParsed.suggestions.length > 0 ? aiParsed.suggestions : undefined,
+              _aiInvoices: aiParsed.invoices.length > 0 ? aiParsed.invoices : undefined,
             }, ...prev]);
             return;
           }
@@ -5835,7 +5856,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
         id: lensReplyId,
         chat_id: chatId,
         sender_id: AFUAI_BOT_ID,
-        encrypted_content: parsed.text || rawReply,
+        encrypted_content: parsed.text,
         sent_at: aiTurn.sentAt || new Date().toISOString(),
         sender: { display_name: "AfuAI", avatar_url: null, handle: "afuai" },
         reactions: [],
@@ -5988,7 +6009,11 @@ function ChatScreen({ chatId }: { chatId: string }) {
       return "";
     });
     text = text.replace(/\s\/[\w][\w\-/]*/g, " ");
-    text = text.replace(/\s+/g, " ");
+    // Keep paragraph and list breaks — the renderer needs the line structure to
+    // show bullets and headings. Only stray spaces inside a line collapse.
+    text = text.replace(/[ \t]+/g, " ");
+    text = text.replace(/[ \t]*\n[ \t]*/g, "\n");
+    text = text.replace(/\n{3,}/g, "\n\n");
     return { text: text.trim(), actions, suggestions, invoices, execAction };
   }
 
@@ -6691,7 +6716,7 @@ STRICT RULES:
       ], 500);
       const rawReply = aiTurn.reply || "Sorry, I couldn't process that. Please try again.";
       const parsed = parseAfuAiTags(rawReply);
-      const cleanText = parsed.text || rawReply;
+      const cleanText = parsed.text;
       const sentAt = aiTurn.sentAt || new Date().toISOString();
       const replyId = aiTurn.messageId || `afuai_${Date.now()}`;
 
@@ -9282,7 +9307,7 @@ STRICT RULES:
           id: row.id,
           chat_id: row.chat_id,
           sender_id: row.sender_id,
-          encrypted_content: aiParsed ? (aiParsed.text || row.encrypted_content) : row.encrypted_content,
+          encrypted_content: aiParsed ? aiParsed.text : row.encrypted_content,
           sent_at: row.sent_at,
           reply_to_message_id: row.reply_to_message_id,
           attachment_url: row.attachment_url,

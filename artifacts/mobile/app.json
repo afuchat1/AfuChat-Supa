@@ -222,7 +222,7 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/favicon.png"
     },
     "ios": {
       "bundleIdentifier": "com.afuchat.mobile",
