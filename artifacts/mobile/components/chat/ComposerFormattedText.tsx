@@ -1,16 +1,18 @@
 /**
  * ComposerFormattedText
  *
- * The formatted mirror painted inside the chat composer on web. The field
- * itself keeps the raw draft — markers and all — so selection, mentions,
- * drafts and sending behave exactly as before; on web its own glyphs are made
- * transparent and this mirror draws the same characters already formatted.
+ * The formatted mirror painted inside the chat composer on web. The draft,
+ * selection, mentions and sending all keep working on the raw text; the field
+ * only lays out a zero-width stand-in for each marker, its own glyphs are made
+ * transparent, and this mirror draws the same characters already formatted.
  *
- * Marker characters are drawn at zero opacity instead of being removed, so
- * every character keeps the width the field gave it and the caret (which the
- * browser still lays out from the raw text) stays under the character the
- * user sees. A marker whose pair is not complete yet stays visible, so typing
- * "**bold" still shows what is being typed.
+ * The field itself is fed the draft with its markers swapped for zero-width
+ * joiners (see `toComposerDisplay`), so the field's own layout is already
+ * tight: no gap opens around a bold word, and the browser's caret and
+ * selection stay exactly on the text the mirror paints. Length is preserved,
+ * so every selection index still indexes the raw draft one-to-one. A marker
+ * whose pair is not complete yet stays visible, so typing "**bold" still
+ * shows what is being typed.
  */
 import React, { useMemo } from "react";
 import { StyleSheet, Text } from "react-native";
@@ -87,6 +89,45 @@ function tokenize(raw: string): Token[] {
   return tokens;
 }
 
+const ZERO = "\u2060"; // word joiner — zero width, never a line-break point
+
+/**
+ * The field's value: every marker character replaced by a zero-width joiner.
+ * The draft keeps its real markers; the field only needs their positions so
+ * selection indices stay one-to-one with the raw draft.
+ */
+export function toComposerDisplay(raw: string): string {
+  if (!raw) return raw;
+  return tokenize(raw)
+    .map((token) => (token.kind === "marker" ? ZERO.repeat(token.text.length) : token.text))
+    .join("");
+}
+
+/**
+ * Recover the raw draft from the field's edited value. The display is
+ * length-preserving, so the typed characters sit at their raw positions: a
+ * prefix/suffix diff splices them back in and leaves every other marker alone.
+ */
+export function fromComposerDisplay(display: string, previousRaw: string): string {
+  const previousDisplay = toComposerDisplay(previousRaw);
+  if (display === previousDisplay) return previousRaw;
+
+  const max = Math.min(display.length, previousDisplay.length);
+  let prefix = 0;
+  while (prefix < max && display[prefix] === previousDisplay[prefix]) prefix++;
+  let suffix = 0;
+  while (
+    suffix < max - prefix &&
+    display[display.length - 1 - suffix] === previousDisplay[previousDisplay.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+
+  // A paste that carries our own stand-ins must not land in the draft.
+  const typed = display.slice(prefix, display.length - suffix).replace(/\u2060/g, "");
+  return previousRaw.slice(0, prefix) + typed + previousRaw.slice(previousRaw.length - suffix);
+}
+
 type Props = {
   text: string;
   style?: any;
@@ -100,11 +141,8 @@ export default function ComposerFormattedText({ text, style }: Props) {
       {tokens.map((token, index) => {
         switch (token.kind) {
           case "marker":
-            return (
-              <Text key={index} style={s.marker}>
-                {token.text}
-              </Text>
-            );
+            // The field already carries a zero-width stand-in for it.
+            return null;
           case "bold":
             return (
               <Text key={index} style={s.bold}>
@@ -156,7 +194,6 @@ export default function ComposerFormattedText({ text, style }: Props) {
 }
 
 const s = StyleSheet.create({
-  marker: { opacity: 0 },
   bold: { fontFamily: "Inter_700Bold" },
   italic: { fontStyle: "italic" },
   underline: { textDecorationLine: "underline" },

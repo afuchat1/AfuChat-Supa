@@ -183,7 +183,10 @@ import GiftPickerSheet, { DbGift } from "@/components/gifts/GiftPickerSheet";
 import { formatCompactAmount } from "@/lib/formatCompactAmount";
 import AiEditorSheet from "@/components/ui/AiEditorSheet";
 import FormatToolbar from "@/components/chat/FormatToolbar";
-import ComposerFormattedText from "@/components/chat/ComposerFormattedText";
+import ComposerFormattedText, {
+  fromComposerDisplay,
+  toComposerDisplay,
+} from "@/components/chat/ComposerFormattedText";
 import MiniProfilePopup from "@/components/chat/MiniProfilePopup";
 import { VoiceWaveform } from "@/components/chat/VoiceWaveform";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -2993,6 +2996,14 @@ function ChatScreen({ chatId }: { chatId: string }) {
     });
   });
   const [input, setInput] = useState("");
+  // What the web field holds: the draft with its markers swapped for
+  // zero-width joiners, so the field lays out the formatted text tightly and
+  // its caret/selection sit exactly on it. Indices stay one-to-one with
+  // `input`, which remains the raw draft everything else reads.
+  const composerFieldValue = useMemo(
+    () => (Platform.OS === "web" ? toComposerDisplay(input) : input),
+    [input],
+  );
   const [composerInputLines, setComposerInputLines] = useState(1);
   const composerLineHeight = 20;
   const composerVerticalPadding = 4;
@@ -10578,19 +10589,26 @@ STRICT RULES:
                           ]}
                           placeholder={composerPlaceholder}
                           placeholderTextColor={colors.textMuted}
-                          value={input}
+                          value={composerFieldValue}
                           onChangeText={(t) => {
-                            if (t !== inputValueRef.current) {
-                              inputValueRef.current = t;
+                            // On web the field holds zero-width stand-ins for
+                            // the markers; map the edit back to the raw draft
+                            // before anything reads it.
+                            const next =
+                              Platform.OS === "web"
+                                ? fromComposerDisplay(t, inputValueRef.current)
+                                : t;
+                            if (next !== inputValueRef.current) {
+                              inputValueRef.current = next;
                               inputRevisionRef.current += 1;
                               clearComposerSelection();
                             }
-                            setInput(t);
-                            if (!t) setComposerInputLines(1);
-                            handleTyping(!!t.trim());
-                            saveDraft(t);
+                            setInput(next);
+                            if (!next) setComposerInputLines(1);
+                            handleTyping(!!next.trim());
+                            saveDraft(next);
                             if (advancedFeatures.user_tagging) {
-                              const atMatch = t.match(/@(\w*)$/);
+                              const atMatch = next.match(/@(\w*)$/);
                               if (atMatch) {
                                 setMentionQuery(atMatch[1]);
                                 fetchMentionSuggestions(atMatch[1]);
