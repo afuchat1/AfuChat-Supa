@@ -284,6 +284,19 @@ function ReactionChip({
 
   const chipColor = isDark ? "#22222A" : "#FFFFFF";
 
+  // Web: on touch screens a long press fires `contextmenu`, which the message
+  // row listens to for its options menu. A reaction press belongs to the
+  // reaction, so keep that event from reaching the row.
+  const webMenuProps =
+    Platform.OS === "web"
+      ? ({
+          onContextMenu: (event: any) => {
+            event?.preventDefault?.();
+            event?.stopPropagation?.();
+          },
+        } as any)
+      : {};
+
   // A long press starts as a press-in, so warm the reactor lookup a beat early.
   // Quick taps cancel it and never hit the network.
   const prefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -313,6 +326,7 @@ function ReactionChip({
         onPressIn={startPrefetch}
         onPressOut={cancelPrefetch}
         delayLongPress={350}
+        {...webMenuProps}
         style={[
           st.chip,
           {
