@@ -69,10 +69,22 @@ export default function FormatToolbar({
   const after = value.slice(end);
 
   function wrap(open: string, close: string) {
-    const selectedStart = start + open.length;
-    onFormat(before + open + selected + close + after, {
-      start: selectedStart,
-      end: selectedStart + selected.length,
+    // Markers must never span a line break — a wrapped multi-line selection
+    // would keep its ** visible instead of rendering as bold. Wrap each line
+    // on its own and keep surrounding whitespace outside the markers.
+    const wrapped = selected
+      .split("\n")
+      .map((line) => {
+        if (!line.trim()) return line;
+        const lead = line.match(/^\s*/)?.[0] ?? "";
+        const trail = line.match(/\s*$/)?.[0] ?? "";
+        const core = line.slice(lead.length, line.length - trail.length);
+        return `${lead}${open}${core}${close}${trail}`;
+      })
+      .join("\n");
+    onFormat(before + wrapped + after, {
+      start,
+      end: start + wrapped.length,
     });
   }
 
