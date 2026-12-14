@@ -19,6 +19,7 @@ const id: LocaleBundle = {
     "language": "bahasa",
     "log": "log",
     "members": "anggota",
+    "subscribers": "pelanggan",
     "name": "nama",
     "notifications": "notifikasi",
     "open": "buka",
@@ -84,6 +85,10 @@ const id: LocaleBundle = {
     "video": "video"
   },
   phrases: {
+    "Group chat": "Obrolan grup",
+    "members": "anggota",
+    "online": "daring",
+    "subscribers": "pelanggan",
     "Language": "Bahasa",
     "Settings": "Pengaturan",
     "Original (no translation)": "Asli (tanpa terjemahan)",

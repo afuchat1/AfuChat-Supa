@@ -19,6 +19,7 @@ const ja: LocaleBundle = {
     "language": "言語",
     "log": "ログ",
     "members": "メンバー",
+    "subscribers": "登録者",
     "name": "名前",
     "notifications": "通知",
     "open": "開く",
@@ -84,6 +85,10 @@ const ja: LocaleBundle = {
     "video": "動画",
   },
   phrases: {
+    "Group chat": "グループチャット",
+    "members": "メンバー",
+    "online": "オンライン",
+    "subscribers": "登録者",
     "Language": "言語",
     "Settings": "設定",
     "Original (no translation)": "オリジナル（翻訳なし）",

@@ -19,6 +19,7 @@ const de: LocaleBundle = {
     "language": "Sprache",
     "log": "Protokoll",
     "members": "Mitglieder",
+    "subscribers": "Abonnenten",
     "name": "Name",
     "notifications": "Benachrichtigungen",
     "open": "Öffnen",
@@ -84,6 +85,10 @@ const de: LocaleBundle = {
     "video": "Video"
   },
   phrases: {
+    "Group chat": "Gruppenchat",
+    "members": "Mitglieder",
+    "online": "Online",
+    "subscribers": "Abonnenten",
     "Language": "Sprache",
     "Settings": "Einstellungen",
     "Original (no translation)": "Original (ohne Übersetzung)",

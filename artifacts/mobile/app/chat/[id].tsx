@@ -132,7 +132,7 @@ import {
 } from "@/lib/chatAttachmentMetadata";
 import { syncPendingMessages } from "@/lib/offlineSync";
 import { translateUserContent, detectMessageLanguage } from "@/lib/translate";
-import { LANG_LABELS } from "@/lib/i18n";
+import { LANG_LABELS, formatCompactNumber } from "@/lib/i18n";
 import { ALPHABETICAL_UI_LANGUAGES } from "@/lib/languageOptions";
 import { useLanguage } from "@/context/LanguageContext";
 import { useChatPreferences, CHAT_THEME_COLORS, BUBBLE_RADIUS } from "@/context/ChatPreferencesContext";
@@ -647,6 +647,9 @@ type ChatInfo = {
   channel_role?: "owner" | "member";
   /** Groups only: undefined while unknown (offline cache), false when previewing. */
   group_is_member?: boolean;
+  /** Groups only: total members and how many are active right now. */
+  member_count?: number;
+  member_online_count?: number;
 };
 
 type MessageGateStatus = "unknown" | "limited" | "unlocked";
@@ -3902,6 +3905,15 @@ function ChatScreen({ chatId }: { chatId: string }) {
       const profileRaw = sourceMember?.profiles;
       const other: any = Array.isArray(profileRaw) ? profileRaw[0] : profileRaw;
       const memberIds = isSelf ? [user.id] : others.map((m: any) => m.profiles?.id).filter(Boolean) as string[];
+      // Header subtitle for groups: total members plus who is active right now
+      // (2-minute presence window, same rule as the chat-info screen).
+      const memberOnline = chat.is_group
+        ? allMembers.filter((m: any) => {
+            const p = Array.isArray(m.profiles) ? m.profiles[0] : m.profiles;
+            if (!p || p.show_online_status === false || !p.last_seen) return false;
+            return Date.now() - new Date(p.last_seen).getTime() < 2 * 60_000;
+          }).length
+        : 0;
       setChatInfo({
         is_group: !!chat.is_group,
         is_channel: !!chat.is_channel,
@@ -3916,6 +3928,8 @@ function ChatScreen({ chatId }: { chatId: string }) {
         channel_is_public: channel?.is_public ?? undefined,
         channel_is_member: channelIsMember,
         group_is_member: chat.is_group ? !!me : undefined,
+        member_count: chat.is_group ? allMembers.length : undefined,
+        member_online_count: chat.is_group ? memberOnline : undefined,
             channel_owner_id: channelAccess?.owner_id || null,
         channel_subscriber_count: channel?.subscriber_count ?? null,
         is_verified: isSelf ? false : !!other?.is_verified,
@@ -9538,10 +9552,22 @@ STRICT RULES:
               <Text style={[st.headerSub, { color: "#FF9500" }]}>Waiting for network...</Text>
              ) : chatInfo?.is_channel ? (
               <Text style={[st.headerSub, { color: colors.textMuted }]}>
-                {headerSubtitle ?? "Public"}
+                {typeof chatInfo.channel_subscriber_count === "number"
+                  ? `${formatCompactNumber(chatInfo.channel_subscriber_count, preferredLang)} ${t("subscribers")}`
+                  : headerSubtitle ?? "Public"}
               </Text>
             ) : chatInfo?.is_group ? (
-              <Text style={[st.headerSub, { color: colors.textMuted }]}>Group chat</Text>
+              <Text style={[st.headerSub, { color: colors.textMuted }]}>
+                {(() => {
+                  const total = chatInfo.member_count ?? 0;
+                  const online = chatInfo.member_online_count ?? 0;
+                  if (total === 0) return t("Group chat");
+                  const membersLabel = `${formatCompactNumber(total, preferredLang)} ${t("members")}`;
+                  return online > 0
+                    ? `${membersLabel}, ${formatCompactNumber(online, preferredLang)} ${t("online")}`
+                    : membersLabel;
+                })()}
+              </Text>
             ) : (() => {
               const ls = formatLastSeen(chatInfo?.other_last_seen, chatInfo?.other_show_online_status);
               return <Text style={[st.headerSub, { color: ls.isOnline ? "#34C759" : colors.textMuted }]}>{ls.text}</Text>;

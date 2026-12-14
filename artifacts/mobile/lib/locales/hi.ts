@@ -19,6 +19,7 @@ const hi: LocaleBundle = {
     "language": "भाषा",
     "log": "लॉग",
     "members": "सदस्य",
+    "subscribers": "सब्सक्राइबर",
     "name": "नाम",
     "notifications": "सूचनाएँ",
     "open": "खोलें",
@@ -84,6 +85,10 @@ const hi: LocaleBundle = {
     "video": "वीडियो"
   },
   phrases: {
+    "Group chat": "समूह चैट",
+    "members": "सदस्य",
+    "online": "ऑनलाइन",
+    "subscribers": "सब्सक्राइबर",
     "Language": "भाषा",
     "Settings": "सेटिंग्स",
     "Original (no translation)": "मूल (बिना अनुवाद)",

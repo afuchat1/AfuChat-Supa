@@ -19,6 +19,7 @@ const ur: LocaleBundle = {
     "language": "زبان",
     "log": "لاگ",
     "members": "ممبرز",
+    "subscribers": "سبسکرائبرز",
     "name": "نام",
     "notifications": "اطلاعات",
     "open": "کھولیں",
@@ -84,6 +85,10 @@ const ur: LocaleBundle = {
     "video": "ویڈیو"
   },
   phrases: {
+    "Group chat": "گروپ چیٹ",
+    "members": "ممبرز",
+    "online": "آن لائن",
+    "subscribers": "سبسکرائبرز",
     "Language": "زبان",
     "Settings": "سیٹنگز",
     "Original (no translation)": "اصل (بغیر ترجمہ)",
