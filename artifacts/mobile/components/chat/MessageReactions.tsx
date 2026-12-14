@@ -335,6 +335,9 @@ function ReactionChip({
   // Web: a right click (or a long press on a touch screen, which fires
   // `contextmenu`) opens the reaction's own menu at the pointer. Stopping the
   // event keeps the message row from opening its options instead.
+  // This lives on the wrapping view, not the touchable: the touchable's own
+  // press handlers replace any `onContextMenu` passed to it, so a guard there
+  // never ran and the row opened its message options anyway.
   const webMenuProps =
     Platform.OS === "web"
       ? ({
@@ -372,6 +375,7 @@ function ReactionChip({
 
   return (
     <Animated.View
+      {...webMenuProps}
       style={{
         opacity,
         transform: [{ translateY: lift }, { scale }],
@@ -386,7 +390,6 @@ function ReactionChip({
         onPressIn={startPrefetch}
         onPressOut={cancelPrefetch}
         delayLongPress={350}
-        {...webMenuProps}
         style={[
           st.chip,
           {
