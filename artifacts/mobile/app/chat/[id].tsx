@@ -8994,6 +8994,19 @@ STRICT RULES:
     return hits;
   }, [searchActive, searchQuery, listData]);
 
+  // Scroll to an arbitrary message index, even when that row is far outside the
+  // rendered window: land near it first using the list's measured average row
+  // height so the row mounts, then scroll to it exactly. Search arrows must
+  // always finish on the matching message, never near it.
+  const scrollRetryRef = useRef(0);
+  const scrollToMessageIndex = useCallback((index: number) => {
+    if (index < 0) return;
+    scrollRetryRef.current = 0;
+    try {
+      flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    } catch {}
+  }, []);
+
   // Scroll to focused match and drive highlightedMsgId whenever cursor moves.
   useEffect(() => {
     if (!searchActive || searchMatchIndices.length === 0) {
@@ -9004,10 +9017,16 @@ STRICT RULES:
     const msg = listData[idx];
     if (!msg) return;
     setHighlightedMsgId(msg.id);
-    try {
-      flatListRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
-    } catch {}
-  }, [searchActive, searchCursor, searchMatchIndices]);
+    scrollToMessageIndex(idx);
+    // Once the target row has mounted and been measured, settle on its exact
+    // offset — the first pass can only estimate rows that were never rendered.
+    const settle = setTimeout(() => {
+      try {
+        flatListRef.current?.scrollToIndex({ index: idx, animated: false, viewPosition: 0.5 });
+      } catch {}
+    }, 420);
+    return () => clearTimeout(settle);
+  }, [searchActive, searchCursor, searchMatchIndices, listData, scrollToMessageIndex]);
 
   // The FlatList is inverted: index 0 = bottom (most recent). A run of
   // consecutive messages from the same sender ends at its newest message,
@@ -9592,8 +9611,8 @@ STRICT RULES:
       {/* ── In-chat search bar ─────────────────────────────────────────────── */}
       {searchActive && (
         <Animated.View style={[st.searchBar, {
-          backgroundColor: colors.surface,
-          borderBottomColor: colors.border,
+          backgroundColor: "transparent",
+          borderColor: colors.border,
           opacity: chatSearchAnim,
           transform: [
             { translateX: chatSearchAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
@@ -9793,9 +9812,17 @@ STRICT RULES:
               maxToRenderPerBatch={8}
               updateCellsBatchingPeriod={50}
               onScrollToIndexFailed={(info) => {
+                // The row is not rendered yet, so its offset is unknown. Jump to
+                // an estimated offset so it mounts, then scroll to it precisely.
+                if (scrollRetryRef.current >= 3) return;
+                scrollRetryRef.current += 1;
+                flatListRef.current?.scrollToOffset({
+                  offset: Math.max(0, info.averageItemLength * info.index),
+                  animated: false,
+                });
                 setTimeout(() => {
                   flatListRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 });
-                }, 300);
+                }, 200);
               }}
               ListHeaderComponent={
                 <>
@@ -12845,10 +12872,15 @@ const st = StyleSheet.create({
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
+    marginHorizontal: 10,
+    marginVertical: 6,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    height: 44,
     gap: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: "solid",
+    overflow: "hidden",
   },
   searchInput: {
     flex: 1,
