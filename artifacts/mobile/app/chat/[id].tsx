@@ -12825,7 +12825,6 @@ const st = StyleSheet.create({
   ddCard: {
     position: "absolute",
     right: 10,
-    width: 252,
     borderRadius: 10,
     overflow: "hidden",
     ...Platform.select({
@@ -12834,10 +12833,10 @@ const st = StyleSheet.create({
     }),
   },
   ddRow: {
-    flexDirection: "row", alignItems: "center", gap: 14,
-    paddingHorizontal: 16, paddingVertical: 13,
+    flexDirection: "row", alignItems: "center", gap: 10,
+    paddingHorizontal: 14, paddingVertical: 10,
   },
-  ddLabel: { fontSize: 14.5, fontFamily: "Inter_400Regular" },
+  ddLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   ddSubText: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
   ddSubGroup: { borderTopWidth: StyleSheet.hairlineWidth },
   ddDivider: { height: StyleSheet.hairlineWidth },
