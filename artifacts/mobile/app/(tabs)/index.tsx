@@ -738,6 +738,10 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectionMenuVisible, setSelectionMenuVisible] = useState(false);
+  // Selection actions open as a card anchored to the header's ellipsis, the
+  // same way the chat list's own menu does.
+  const selectionMenuAnchorRef = useRef<View | null>(null);
+  const [selectionMenuAnchor, setSelectionMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [rowMenu, setRowMenu] = useState<{ chat: ChatItem; x: number; y: number } | null>(null);
 
   // ── FAB hide-on-scroll ──────────────────────────────────────────────────────
@@ -1699,6 +1703,22 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
     setQuickMenuVisible(true);
   }
 
+  function openSelectionMenu() {
+    const anchor = selectionMenuAnchorRef.current as any;
+    if (anchor && typeof anchor.measureInWindow === "function") {
+      anchor.measureInWindow((x, y, w, h) => {
+        setSelectionMenuAnchor({
+          top: y + h + 6,
+          right: Math.max(8, windowWidth - (x + w)),
+        });
+        setSelectionMenuVisible(true);
+      });
+      return;
+    }
+    setSelectionMenuAnchor(null);
+    setSelectionMenuVisible(true);
+  }
+
   const quickMenuActions: QuickMenuAction[] = [
     {
       key: "theme",
@@ -1879,9 +1899,18 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
 
          {selectMode && (
            <View
-             style={{ position: "absolute", left: 0, right: 0, bottom: 12, alignItems: "center", pointerEvents: "none" }}
+             style={{
+               position: "absolute",
+               left: 0,
+               right: 0,
+               top: insets.top + 8,
+               bottom: 12,
+               alignItems: "center",
+               justifyContent: "center",
+               pointerEvents: "none",
+             }}
            >
-            <Text style={[styles.headerTitle, { color: colors.text }]}>
+            <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
               {selectedIds.size > 0 ? `${selectedIds.size} selected` : "Select chats"}
             </Text>
            </View>
@@ -1901,7 +1930,8 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setSelectionMenuVisible(true)}
+                ref={selectionMenuAnchorRef as any}
+                onPress={openSelectionMenu}
                 hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                 accessibilityRole="button"
                 accessibilityLabel="More actions for selected chats"
@@ -2348,51 +2378,57 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
         animationType="fade"
         onRequestClose={() => setSelectionMenuVisible(false)}
       >
-        <Pressable
-          style={selStyles.menuBackdrop}
-          onPress={() => setSelectionMenuVisible(false)}
-        >
+        <View style={styles.quickMenuRoot}>
           <Pressable
-            style={[selStyles.menuCard, { backgroundColor: colors.cardSurface }]}
-            onPress={(event) => event.stopPropagation()}
+            style={[styles.quickMenuScrim, StyleSheet.absoluteFill]}
+            onPress={() => setSelectionMenuVisible(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close selection menu"
+          />
+          <View
+            style={[
+              styles.quickMenuCard,
+              {
+                top: selectionMenuAnchor ? selectionMenuAnchor.top : insets.top + 52,
+                right: selectionMenuAnchor ? selectionMenuAnchor.right : 12,
+                // Hug the single row instead of stretching to the menu width.
+                width: "auto",
+                minWidth: 0,
+                paddingVertical: 4,
+                backgroundColor: colors.cardSurface,
+                borderColor: colors.border,
+              },
+            ]}
           >
-            <View style={selStyles.menuHandle} />
-            <Text style={[selStyles.menuTitle, { color: colors.text }]}>
-              {selectedIds.size > 0 ? `${selectedIds.size} selected` : "Chat actions"}
-            </Text>
-            {selectedIds.size > 0 ? (
-              <TouchableOpacity
-                style={selStyles.menuAction}
-                onPress={handleDeleteFromSelectionMenu}
-                activeOpacity={0.75}
-                accessibilityRole="button"
-                accessibilityLabel="Delete selected chats"
-              >
-                <View style={[selStyles.menuIcon, { backgroundColor: "rgba(255,59,48,0.14)" }]}>
-                  <Ionicons name="trash-outline" size={20} color="#FF3B30" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[selStyles.menuActionTitle, { color: "#FF3B30" }]}>Delete chats</Text>
-                  <Text style={[selStyles.menuActionSub, { color: colors.textMuted }]}>
-                    Remove the selected conversations
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-              </TouchableOpacity>
-            ) : (
-              <Text style={[selStyles.menuHint, { color: colors.textMuted }]}>
-                Select one or more chats first.
-              </Text>
-            )}
             <TouchableOpacity
-              style={[selStyles.menuCancel, { backgroundColor: colors.backgroundSecondary }]}
-              onPress={() => setSelectionMenuVisible(false)}
-              activeOpacity={0.75}
+              style={[styles.quickMenuRow, { minHeight: 40, paddingRight: 14 }]}
+              onPress={handleDeleteFromSelectionMenu}
+              disabled={selectedIds.size === 0}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: selectedIds.size === 0 }}
+              accessibilityLabel="Delete selected chats"
             >
-              <Text style={[selStyles.menuCancelText, { color: colors.text }]}>Cancel</Text>
+              <View style={styles.quickMenuIcon}>
+                <Ionicons
+                  name="trash-outline"
+                  size={20}
+                  color={selectedIds.size === 0 ? colors.textMuted : "#FF3B30"}
+                />
+              </View>
+              <Text
+                style={{
+                  fontFamily: "Inter_600SemiBold",
+                  fontSize: 15,
+                  color: selectedIds.size === 0 ? colors.textMuted : "#FF3B30",
+                }}
+                numberOfLines={1}
+              >
+                Delete chats
+              </Text>
             </TouchableOpacity>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
 
       <ChatRowContextMenu
@@ -2463,72 +2499,6 @@ const selStyles = StyleSheet.create({
     fontSize: 15,
     fontFamily: "Inter_600SemiBold",
     paddingHorizontal: 4,
-  },
-  menuBackdrop: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: "rgba(0,0,0,0.52)",
-    justifyContent: "flex-end",
-  },
-  menuCard: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 28,
-  },
-  menuHandle: {
-    alignSelf: "center",
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "rgba(128,128,128,0.45)",
-    marginBottom: 18,
-  },
-  menuTitle: {
-    fontSize: 18,
-    fontFamily: "Inter_700Bold",
-    marginBottom: 14,
-  },
-  menuAction: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-  },
-  menuIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  menuActionTitle: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-  },
-  menuActionSub: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    marginTop: 3,
-  },
-  menuHint: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    paddingVertical: 12,
-  },
-  menuCancel: {
-    marginTop: 14,
-    borderRadius: 14,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
-  menuCancelText: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
   },
 });
 
