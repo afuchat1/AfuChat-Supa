@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import SwipeableBottomSheet from "@/components/SwipeableBottomSheet";
+import ReactionContextMenu, { type ReactionMenuAnchor } from "@/components/chat/ReactionContextMenu";
 
 const NATIVE_DRIVER = Platform.OS !== "web";
 
@@ -53,6 +54,9 @@ export default function MessageReactions({ reactions, isMe, messageId, currentUs
   if (seenEmojis.current === null) seenEmojis.current = new Set();
 
   const [reactorEmoji, setReactorEmoji] = useState<string | null>(null);
+  // Desktop/web: the reactor list opens as a menu beside the pointer instead
+  // of a bottom sheet.
+  const [menuAnchor, setMenuAnchor] = useState<ReactionMenuAnchor | null>(null);
   const [reactors, setReactors] = useState<Reactor[]>([]);
   const [loadingReactors, setLoadingReactors] = useState(false);
   const requestIdRef = useRef(0);
@@ -108,10 +112,11 @@ export default function MessageReactions({ reactions, isMe, messageId, currentUs
   );
 
   const openReactors = useCallback(
-    async (emoji: string) => {
+    async (emoji: string, point?: ReactionMenuAnchor | null) => {
       if (!messageId) return;
       const requestId = ++requestIdRef.current;
       setReactorEmoji(emoji);
+      setMenuAnchor(Platform.OS === "web" ? point ?? { x: 24, y: 120 } : null);
       // Non-admins only ever see their own reaction: when it isn't theirs there
       // is nothing to wait for, and when it is we can reuse the cached lookup.
       const isMine = !!reactions?.find((r) => r.emoji === emoji)?.myReaction;
@@ -173,53 +178,96 @@ export default function MessageReactions({ reactions, isMe, messageId, currentUs
         })}
       </View>
       {reactorEmoji && (
-        <SwipeableBottomSheet
-          visible
+        <ReactorPanel
+          emoji={reactorEmoji}
+          loading={loadingReactors}
+          reactors={reactors}
+          isChatAdmin={isChatAdmin}
+          surfaceColor={colors.surface}
           onClose={() => setReactorEmoji(null)}
-          maxHeight="60%"
-          backgroundColor={colors.surface}
-        >
-          <View style={st.sheet}>
-            <View style={st.sheetHeader}>
-              <Text style={st.sheetEmoji}>{reactorEmoji}</Text>
-              <Text style={[st.sheetTitle, { color: colors.text }]}>
-                {loadingReactors
-                  ? "Reactions"
-                  : `${reactors.length} ${reactors.length === 1 ? "reaction" : "reactions"}`}
-              </Text>
-            </View>
-            {loadingReactors ? (
-              <View style={st.list}>
-                {[0, 1, 2].map((i) => (
-                  <View key={i} style={st.reactorRow}>
-                    <View style={[st.skeletonAvatar, { backgroundColor: colors.border }]} />
-                    <View style={[st.skeletonBar, { backgroundColor: colors.border, width: 96 + i * 26 }]} />
-                  </View>
-                ))}
-              </View>
-            ) : reactors.length === 0 ? (
-              <Text style={[st.sheetEmpty, { color: colors.textMuted }]}>
-                {isChatAdmin ? "No one has reacted with this yet." : "Only admins can see who reacted."}
-              </Text>
-            ) : (
-              <View style={st.list}>
-                {reactors.map((reactor) => (
-                  <View key={reactor.id} style={st.reactorRow}>
-                    <Avatar uri={reactor.avatar} name={reactor.name} size={28} userId={reactor.id} />
-                    <UserName
-                      userId={reactor.id}
-                      name={reactor.name}
-                      numberOfLines={1}
-                      style={[st.reactorName, { color: colors.text }]}
-                    />
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-        </SwipeableBottomSheet>
+          anchor={menuAnchor}
+        />
       )}
     </>
+  );
+}
+
+/**
+ * Who reacted with one emoji. On desktop/web it is a menu beside the pointer;
+ * on mobile it stays a bottom sheet. Both show reaction content only.
+ */
+function ReactorPanel({
+  emoji,
+  loading,
+  reactors,
+  isChatAdmin,
+  surfaceColor,
+  onClose,
+  anchor,
+}: {
+  emoji: string;
+  loading: boolean;
+  reactors: Reactor[];
+  isChatAdmin?: boolean;
+  surfaceColor: string;
+  onClose: () => void;
+  anchor: ReactionMenuAnchor | null;
+}) {
+  const { colors } = useTheme();
+
+  const content = (
+    <View style={st.sheet}>
+      <View style={st.sheetHeader}>
+        <Text style={st.sheetEmoji}>{emoji}</Text>
+        <Text style={[st.sheetTitle, { color: colors.text }]}>
+          {loading
+            ? "Reactions"
+            : `${reactors.length} ${reactors.length === 1 ? "reaction" : "reactions"}`}
+        </Text>
+      </View>
+      {loading ? (
+        <View style={st.list}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={st.reactorRow}>
+              <View style={[st.skeletonAvatar, { backgroundColor: colors.border }]} />
+              <View style={[st.skeletonBar, { backgroundColor: colors.border, width: 96 + i * 26 }]} />
+            </View>
+          ))}
+        </View>
+      ) : reactors.length === 0 ? (
+        <Text style={[st.sheetEmpty, { color: colors.textMuted }]}>
+          {isChatAdmin ? "No one has reacted with this yet." : "Only admins can see who reacted."}
+        </Text>
+      ) : (
+        <View style={st.list}>
+          {reactors.map((reactor) => (
+            <View key={reactor.id} style={st.reactorRow}>
+              <Avatar uri={reactor.avatar} name={reactor.name} size={28} userId={reactor.id} />
+              <UserName
+                userId={reactor.id}
+                name={reactor.name}
+                numberOfLines={1}
+                style={[st.reactorName, { color: colors.text }]}
+              />
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+
+  if (Platform.OS === "web") {
+    return (
+      <ReactionContextMenu anchor={anchor} onClose={onClose}>
+        {content}
+      </ReactionContextMenu>
+    );
+  }
+
+  return (
+    <SwipeableBottomSheet visible onClose={onClose} maxHeight="60%" backgroundColor={surfaceColor}>
+      {content}
+    </SwipeableBottomSheet>
   );
 }
 
@@ -241,7 +289,7 @@ function ReactionChip({
   textColor: string;
   borderColor: string;
   onPress?: (emoji: string) => void;
-  onLongPress?: (emoji: string) => void;
+  onLongPress?: (emoji: string, point?: ReactionMenuAnchor | null) => void;
   onPrefetch?: (emoji: string) => void;
 }) {
   const scale = useRef(new Animated.Value(animateIn ? 0.2 : 1)).current;
@@ -284,18 +332,30 @@ function ReactionChip({
 
   const chipColor = isDark ? "#22222A" : "#FFFFFF";
 
-  // Web: on touch screens a long press fires `contextmenu`, which the message
-  // row listens to for its options menu. A reaction press belongs to the
-  // reaction, so keep that event from reaching the row.
+  // Web: a right click (or a long press on a touch screen, which fires
+  // `contextmenu`) opens the reaction's own menu at the pointer. Stopping the
+  // event keeps the message row from opening its options instead.
   const webMenuProps =
     Platform.OS === "web"
       ? ({
           onContextMenu: (event: any) => {
             event?.preventDefault?.();
             event?.stopPropagation?.();
+            onLongPress?.(reaction.emoji, {
+              x: event?.clientX ?? 0,
+              y: event?.clientY ?? 0,
+            });
           },
         } as any)
       : {};
+
+  // A long press reports the pointer, so the desktop menu can open beside it.
+  const pressPoint = (event: any): ReactionMenuAnchor | null => {
+    const native = event?.nativeEvent ?? event;
+    const x = typeof native?.clientX === "number" ? native.clientX : native?.pageX;
+    const y = typeof native?.clientY === "number" ? native.clientY : native?.pageY;
+    return typeof x === "number" && typeof y === "number" ? { x, y } : null;
+  };
 
   // A long press starts as a press-in, so warm the reactor lookup a beat early.
   // Quick taps cancel it and never hit the network.
@@ -322,7 +382,7 @@ function ReactionChip({
         accessibilityRole="button"
         accessibilityLabel={`${reaction.emoji} reaction${reaction.count > 1 ? `, ${reaction.count}` : ""}`}
         onPress={() => onPress?.(reaction.emoji)}
-        onLongPress={() => onLongPress?.(reaction.emoji)}
+        onLongPress={(event: any) => onLongPress?.(reaction.emoji, pressPoint(event))}
         onPressIn={startPrefetch}
         onPressOut={cancelPrefetch}
         delayLongPress={350}
