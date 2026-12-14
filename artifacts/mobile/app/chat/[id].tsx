@@ -2837,6 +2837,25 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const { colors, isDark } = useTheme();
   const { appearance: chatAppearance, updateAppearance: updateChatAppearance } = useChatAppearance(id as string | undefined);
   const BRAND = colors.accent;
+  // Web: the thread gets a visible, themed scrollbar so a long conversation
+  // reads as scrollable instead of hiding its position.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "afu-chat-scrollbar";
+    document.getElementById(id)?.remove();
+    const tag = document.createElement("style");
+    tag.id = id;
+    tag.textContent = `
+      @media (min-width: 768px) {
+        [data-afu-scroll="chat"] * { scrollbar-width: thin !important; scrollbar-color: ${colors.textMuted} transparent !important; }
+        [data-afu-scroll="chat"] *::-webkit-scrollbar { width: 8px; height: 8px; }
+        [data-afu-scroll="chat"] *::-webkit-scrollbar-track { background: transparent; }
+        [data-afu-scroll="chat"] *::-webkit-scrollbar-thumb { background: ${colors.textMuted}80; border-radius: 999px; }
+      }
+    `;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [colors.textMuted]);
   const { preferredLang, textToSpeech: ttsEnabled, t } = useLanguage();
   const { prefs: chatPrefs, themeColors: chatThemeColors, bubbleRadius: chatBubbleRadius } = useChatPreferences();
   // Bubbles always use the app's chat text size. A missing or malformed stored
@@ -9828,7 +9847,10 @@ STRICT RULES:
       )}
 
       {/* ── Message list — fills remaining space, padded so content clears the floating input ── */}
-      <View style={{ flex: 1, backgroundColor: chatSurfaceBg }}>
+      <View
+        style={{ flex: 1, backgroundColor: chatSurfaceBg }}
+        {...(Platform.OS === "web" ? ({ dataSet: { "afu-scroll": "chat" } } as any) : {})}
+      >
         {/* ── In-chat search bar — floats over the thread on the same surface as the composer ── */}
         {searchActive && (
           <Animated.View
