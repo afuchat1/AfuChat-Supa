@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
@@ -13,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "@/lib/supabase";
+import { isDesktopChatPane } from "@/lib/desktopCanvas";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { GlassHeader } from "@/components/ui/GlassHeader";
@@ -166,6 +168,10 @@ export default function ChatAppearanceScreen() {
   const { colors, accent, isDark } = useTheme();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  // On the web desktop shell this page takes the conversation's slot, so it
+  // floats on the chats canvas as its own raised card, like Chat Info.
+  const { width: windowWidth } = useWindowDimensions();
+  const desktopPane = isDesktopChatPane(windowWidth);
 
   const [routeAllowed, setRouteAllowed] = useState<boolean | null>(null);
   const [appearance, setAppearance] = useState<ChatAppearance>({});
@@ -264,7 +270,13 @@ export default function ChatAppearanceScreen() {
   }
 
   return (
-    <View style={[s.root, { backgroundColor: colors.backgroundSecondary }]}>
+    <View
+      style={[
+        s.root,
+        { backgroundColor: colors.backgroundSecondary },
+        desktopPane && s.rootDesktopPane,
+      ]}
+    >
       <GlassHeader title={`Appearance: ${displayName ?? "Chat"}`} />
 
       <ScrollView
@@ -378,6 +390,15 @@ function SectionTitle({ label, colors }: { label: string; colors: any }) {
 
 const s = StyleSheet.create({
   root: { flex: 1 },
+  // Desktop shell: the card takes the conversation's place beside the chat rail.
+  rootDesktopPane: {
+    marginVertical: 12,
+    marginLeft: 12,
+    marginRight: 12,
+    borderRadius: 18,
+    overflow: "hidden",
+    ...Platform.select({ web: { boxShadow: "0 8px 24px rgba(56,45,29,0.10)" } as any }),
+  },
 
   savingBanner: {
     flexDirection: "row",
