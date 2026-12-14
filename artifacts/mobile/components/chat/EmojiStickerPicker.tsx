@@ -279,6 +279,9 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect,
 const CAT_BAR_H      = 44;
 const CAT_BAR_RADIUS = 22;
 const CAT_BTN_W      = 44;
+// Hug the categories that actually exist instead of stretching the floating
+// bar across the whole card and leaving empty space beside the icons.
+const CAT_BAR_W      = (SECTION_TITLES.length + 1) * CAT_BTN_W + 12;
 
 export type EmojiCategoryMode = "browse" | "history";
 export type EmojiCategoryBarState = { mode: EmojiCategoryMode; activeCat: number };
@@ -337,6 +340,9 @@ export function EmojiCategoryBar({ state, actionsRef }: {
 const ecb = StyleSheet.create({
   shadow: {
     flex: 1,
+    width: CAT_BAR_W,
+    maxWidth: "100%",
+    alignSelf: "center",
     borderRadius: CAT_BAR_RADIUS,
     borderWidth: StyleSheet.hairlineWidth,
     shadowColor: "#000",

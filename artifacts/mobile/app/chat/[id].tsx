@@ -35,6 +35,9 @@ const ATTACH_W = Math.round(_SW * 0.58);
 const ATTACH_H = Math.round(ATTACH_W * 0.82);
 const STORY_REPLY_W = Math.round(_SW * 0.50);
 const STORY_REPLY_H = Math.round(STORY_REPLY_W * 0.65);
+// The emoji category bar floats between the picker card and the composer, so
+// the input bar has to clear the bar (44) plus its 8px gap to stay visible.
+const EMOJI_CAT_BAR_STACK = 52;
 
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useIsFocused } from "expo-router";
@@ -3267,7 +3270,8 @@ function ChatScreen({ chatId }: { chatId: string }) {
     const onHide = Keyboard.addListener(hideEvent, (e) => {
       const hasBottomPanelOpen = showEmojiStickerPickerRef.current || showAttachPanelRef.current;
       const nextBottom = hasBottomPanelOpen
-        ? emojiKeyboardHeightRef.current + safeBottomRef.current
+        ? emojiKeyboardHeightRef.current + safeBottomRef.current +
+          (showEmojiStickerPickerRef.current ? EMOJI_CAT_BAR_STACK : 0)
         : safeBottomRef.current;
       if (Platform.OS !== "ios") setKeyboardHeight(0);
       if (Platform.OS !== "ios" && !hasBottomPanelOpen) {
@@ -3364,9 +3368,12 @@ function ChatScreen({ chatId }: { chatId: string }) {
           }
           if (webKeyboardHandoffRef.current) {
             webKeyboardHandoffRef.current = false;
-            const targetBottom = showEmojiStickerPickerRef.current || showAttachPanelRef.current
-              ? emojiKeyboardHeightRef.current + safeBottomRef.current
-              : safeBottomRef.current;
+            const panelBottom = emojiKeyboardHeightRef.current + safeBottomRef.current;
+            const targetBottom = showEmojiStickerPickerRef.current
+              ? panelBottom + EMOJI_CAT_BAR_STACK
+              : showAttachPanelRef.current
+                ? panelBottom
+                : safeBottomRef.current;
             composerBottomTargetRef.current = targetBottom;
             keyboardOffsetAnim.stopAnimation();
             keyboardOffsetAnim.setValue(targetBottom);
@@ -3728,7 +3735,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
     animateComposerBottom(
       switchingFromWebKeyboard
         ? Math.max(safeBottomRef.current, panelHeight - webKeyboardHeightRef.current)
-        : panelHeight,
+        : panelHeight + EMOJI_CAT_BAR_STACK,
     );
     chatInputRef.current?.blur();
     Keyboard.dismiss();
@@ -9506,8 +9513,13 @@ STRICT RULES:
       : chatInputFocused || keyboardHeight > 0);
   const emojiPanelOccupiesBottom =
     bottomPickerOpen && !(Platform.OS === "web" && webKeyboardVisible);
+  // The category bar sits above the picker card, so the composer (and the
+  // message list padding that follows it) must clear it too.
+  const emojiPanelStackHeight = showEmojiStickerPicker
+    ? emojiPanelHeight + EMOJI_CAT_BAR_STACK
+    : emojiPanelHeight;
   const effectiveBottom = emojiPanelOccupiesBottom && !keyboardHeight
-    ? emojiPanelHeight
+    ? emojiPanelStackHeight
     : keyboardHeight > 0
       ? Math.max(keyboardHeight, insets.bottom)
       : insets.bottom;
@@ -10608,6 +10620,7 @@ STRICT RULES:
             right: 12,
             bottom: emojiCardBottom + emojiCardHeight + 8,
             height: 44,
+            alignItems: "center",
             opacity: emojiPanelVisible && !showAttachPanel ? 1 : 0,
             transform: [{ translateY: Platform.OS === "web" ? webKeyboardTranslateY : 0 }],
             zIndex: 50,
