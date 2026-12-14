@@ -3171,6 +3171,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const webKeyboardHeightRef = useRef(0);
   const webViewportHeightRef = useRef(0);
   const webKeyboardHandoffRef = useRef(false);
+  const webFocusSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const webKeyboardTranslateY = useRef(new Animated.Value(0)).current;
   const safeBottomRef = useRef(insets.bottom);
   safeBottomRef.current = insets.bottom;
@@ -3370,6 +3371,12 @@ function ChatScreen({ chatId }: { chatId: string }) {
       }
 
       if (isKeyboardVisible) {
+        // A real keyboard took over from the picker; the composer handoff
+        // handles the position, so the fallback settle must not fire.
+        if (webFocusSettleTimerRef.current) {
+          clearTimeout(webFocusSettleTimerRef.current);
+          webFocusSettleTimerRef.current = null;
+        }
         setEmojiPanelMounted(true);
         if (settleTimer) clearTimeout(settleTimer);
         settleTimer = setTimeout(() => {
@@ -3432,6 +3439,10 @@ function ChatScreen({ chatId }: { chatId: string }) {
 
     return () => {
       if (settleTimer) clearTimeout(settleTimer);
+      if (webFocusSettleTimerRef.current) {
+        clearTimeout(webFocusSettleTimerRef.current);
+        webFocusSettleTimerRef.current = null;
+      }
       viewport?.removeEventListener("resize", onViewportChange);
       viewport?.removeEventListener("scroll", onViewportChange);
       window.removeEventListener("resize", onViewportChange);
@@ -10433,6 +10444,25 @@ STRICT RULES:
                             setEmojiPanelMounted(true);
                             if (Platform.OS === "web" && switchingFromPicker) {
                               webKeyboardHandoffRef.current = true;
+                              // A soft keyboard is meant to replace the picker in
+                              // place. When none appears (desktop browsers never
+                              // show one) the composer would stay parked above the
+                              // dismissed picker, so settle it back to rest.
+                              if (webFocusSettleTimerRef.current) {
+                                clearTimeout(webFocusSettleTimerRef.current);
+                              }
+                              webFocusSettleTimerRef.current = setTimeout(() => {
+                                webFocusSettleTimerRef.current = null;
+                                if (webKeyboardHeightRef.current > 1) return;
+                                if (
+                                  showEmojiStickerPickerRef.current ||
+                                  showAttachPanelRef.current
+                                ) {
+                                  return;
+                                }
+                                setEmojiPanelMounted(false);
+                                animateComposerBottom(safeBottomRef.current);
+                              }, 400);
                             }
                             if (showEmojiStickerPickerRef.current) {
                               setEmojiPickerVisible(false);
