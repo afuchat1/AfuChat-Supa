@@ -205,7 +205,9 @@ const MIME_TO_EXT: Record<string, string> = {
   "font/woff2": "woff2",
 };
 
-const UPLOAD_REUSE_CACHE_PREFIX = "@afuchat:uploaded_media:v1:";
+// Bumped when the storage prefix for chat media changes, so a cached upload
+// reference can never hand back a URL that points at the old purged prefix.
+const UPLOAD_REUSE_CACHE_PREFIX = "@afuchat:uploaded_media:v2:";
 type UploadReuseIdentity = {
   key: string;
   scope: string;
@@ -423,10 +425,16 @@ export async function prepareMediaForUpload(
 
 /**
  * Map legacy/logical bucket names to the canonical R2 key prefix.
+ *
+ * Chat media is written under "chat-files/" on purpose. The old "chat-media/"
+ * prefix is covered by a storage retention rule on the bucket that removes
+ * objects after about a month, which made sent photos and files disappear from
+ * old conversations. "chat-files/" is outside that rule, so chat attachments
+ * stay available indefinitely.
  */
 const BUCKET_ALIAS: Record<string, string> = {
-  "chat-media": "chat-media",
-  "chat-attachments": "chat-media",
+  "chat-media": "chat-files",
+  "chat-attachments": "chat-files",
   banners: "banners",
   "profile-banners": "banners",
 };
