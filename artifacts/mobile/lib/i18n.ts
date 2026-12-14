@@ -53,12 +53,30 @@ export function formatNumber(value: number, language?: string | null): string {
   return new Intl.NumberFormat(formatLocale(language)).format(value);
 }
 
-/** Format large counts compactly while respecting the active UI locale. */
+/**
+ * Format large counts compactly with short suffixes (1k, 10M, 1B), keeping the
+ * active UI locale's digits and decimal separator. A fixed suffix list is used
+ * instead of Intl's compact notation because some locales leave thousands
+ * unabbreviated (de: "1000") or produce long words (ru: "тыс.").
+ */
+const COMPACT_UNITS = [
+  { divisor: 1_000_000_000, suffix: "B" },
+  { divisor: 1_000_000, suffix: "M" },
+  { divisor: 1_000, suffix: "k" },
+] as const;
+
 export function formatCompactNumber(value: number, language?: string | null): string {
-  return new Intl.NumberFormat(formatLocale(language), {
-    notation: "compact",
+  const n = Number.isFinite(value) ? value : 0;
+  const abs = Math.abs(n);
+  if (abs < COMPACT_UNITS[2].divisor) return formatNumber(n, language);
+
+  // The 0.9995 guard promotes 999,999 to "1M" rather than "1,000k".
+  const unit =
+    COMPACT_UNITS.find((u) => abs >= u.divisor * 0.9995) ?? COMPACT_UNITS[2];
+  const scaled = new Intl.NumberFormat(formatLocale(language), {
     maximumFractionDigits: 1,
-  }).format(value);
+  }).format(n / unit.divisor);
+  return `${scaled}${unit.suffix}`;
 }
 
 /** Format a date/time using the active UI locale. */

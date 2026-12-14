@@ -19,6 +19,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 
 import { supabase } from "@/lib/supabase";
+import { formatCompactNumber as fmtNum } from "@/lib/i18n";
 import { isDesktopChatPane } from "@/lib/desktopCanvas";
 import { useAuth } from "@/context/AuthContext";
 import { useCall } from "@/context/CallContext";
@@ -110,11 +111,7 @@ function isOnline(ts: string | null) {
   return Date.now() - new Date(ts).getTime() < 2 * 60_000;
 }
 
-function fmtNum(n: number) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
+
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
