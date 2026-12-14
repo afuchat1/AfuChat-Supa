@@ -109,11 +109,13 @@ for (const row of FLAT_ROWS) {
 
 type EmojiMode = "browse" | "history";
 
-function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect }: {
+function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect, onCategoryStateChange, actionsRef }: {
   onEmojiSelected: (e: string) => void;
   onScrollDown?: () => void;
   onScrollUp?: () => void;
   onSelect?: () => void;
+  onCategoryStateChange?: (state: EmojiCategoryBarState) => void;
+  actionsRef?: React.MutableRefObject<EmojiCategoryBarActions | null>;
 }) {
   const { colors, isDark } = useTheme();
   const glass = glassTokens(isDark);
@@ -124,12 +126,17 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect 
   const [activeCat,      setActiveCat]      = useState(0);
 
   const listRef       = useRef<FlatListInstance>(null);
-  const catBarRef     = useRef<ScrollViewInstance>(null);
   const activeCatRef  = useRef(0);
   const isScrollingTo = useRef(false);
   const lastScrollY   = useRef(0);
 
   useEffect(() => { loadHistory(EMOJI_HISTORY_KEY, setHistoryItems); }, []);
+
+  // The floating bar lives outside the card, so mirror this panel's state out
+  // and expose the category actions it drives.
+  useEffect(() => {
+    onCategoryStateChange?.({ mode, activeCat });
+  }, [mode, activeCat, onCategoryStateChange]);
 
   const handleSelect = useCallback((emoji: string) => {
     onEmojiSelected(emoji);
@@ -160,7 +167,6 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect 
       if (idx >= 0 && idx !== activeCatRef.current) {
         activeCatRef.current = idx;
         setActiveCat(idx);
-        catBarRef.current?.scrollTo({ x: Math.max(0, idx * 44 - 44), animated: true });
       }
       break;
     }
@@ -172,9 +178,16 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect 
     setActiveCat(idx);
     setMode("browse");
     listRef.current?.scrollToIndex({ index: SECTION_INDICES[idx], animated: true, viewOffset: 0 });
-    catBarRef.current?.scrollTo({ x: Math.max(0, idx * 44 - 44), animated: true });
     setTimeout(() => { isScrollingTo.current = false; }, 700);
   }, []);
+
+  useEffect(() => {
+    if (!actionsRef) return;
+    actionsRef.current = {
+      selectCategory: (i: number) => scrollToCategory(i),
+      selectHistory: () => setMode("history"),
+    };
+  }, [actionsRef, scrollToCategory]);
 
   const getItemLayout = useCallback((_: any, index: number) => ({
     length: FLAT_ROWS[index]?.kind === "header" ? HEADER_H : ROW_H,
@@ -211,7 +224,7 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect 
       {mode === "history" && (
         historyItems.length === 0 ? (
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingTop: CAT_BAR_CONTENT_TOP, paddingBottom: 56 }}
+            contentContainerStyle={{ paddingBottom: 56 }}
             onScroll={handleScroll} scrollEventThrottle={16}>
             <View style={{ alignItems: "center", justifyContent: "center", gap: 8, paddingTop: 40 }}>
               <Ionicons name="time-outline" size={36} color={colors.textMuted as string} />
@@ -222,7 +235,7 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect 
           </ScrollView>
         ) : (
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingTop: CAT_BAR_CONTENT_TOP, paddingBottom: 56 }}
+            contentContainerStyle={{ paddingBottom: 56 }}
             onScroll={handleScroll} scrollEventThrottle={16}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", padding: 4 }}>
               {historyItems.map((emoji) => (
@@ -252,63 +265,77 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect 
           maxToRenderPerBatch={10}
           windowSize={10}
           removeClippedSubviews={false}
-          contentContainerStyle={{ paddingTop: CAT_BAR_CONTENT_TOP, paddingBottom: 56 }}
+          contentContainerStyle={{ paddingBottom: 56 }}
           style={{ flex: 1 }}
           onScroll={handleScroll}
           scrollEventThrottle={16}
         />
       )}
 
-      {/* Category bar floats above the emoji grid, detached from the card edge */}
-      <View style={ep.catBarWrap}>
-        <View style={[ep.catBarShadow, { borderColor: glass.border }]}>
-          <BlurView intensity={GLASS.blur.medium} tint={isDark ? "dark" : "light"} style={ep.catBarBlur}>
-            <View style={[StyleSheet.absoluteFill, {
-              backgroundColor: isDark ? "rgba(30,30,35,0.85)" : "rgba(255,255,255,0.92)",
-              borderRadius: CAT_BAR_RADIUS,
-            }]} />
-            <ScrollView ref={catBarRef} horizontal showsHorizontalScrollIndicator={false}
-              style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 6, alignItems: "center", height: CAT_BAR_H }}>
-              <TouchableOpacity onPress={() => setMode("history")}
-                style={[ep.catBtn, mode === "history" && { backgroundColor: accent + "25", borderRadius: 14 }]}
-                activeOpacity={0.7}>
-                <Ionicons name="time-outline" size={20} color={mode === "history" ? accent : (colors.textMuted as string)} />
-              </TouchableOpacity>
-              {SECTION_TITLES.map((title, i) => {
-                const isActive = mode === "browse" && i === activeCat;
-                return (
-                  <TouchableOpacity key={title} onPress={() => scrollToCategory(i)}
-                    style={[ep.catBtn, isActive && { backgroundColor: accent + "25", borderRadius: 14 }]}
-                    activeOpacity={0.7}>
-                    <Image source={CAT_ICON_SOURCES[title]} style={{ width: 20, height: 20 }}
-                      tintColor={isActive ? accent : (colors.textMuted as string)} />
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </BlurView>
-        </View>
-      </View>
     </View>
   );
 }
 
-const CAT_BAR_H = 44;
+const CAT_BAR_H      = 44;
 const CAT_BAR_RADIUS = 22;
-const CAT_BAR_INSET = 8;
-const CAT_BAR_CONTENT_TOP = CAT_BAR_INSET + CAT_BAR_H + 8;
+const CAT_BTN_W      = 44;
 
-const ep = StyleSheet.create({
-  catBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  catBarWrap: {
-    position: "absolute",
-    top: CAT_BAR_INSET,
-    left: CAT_BAR_INSET,
-    right: CAT_BAR_INSET,
-    height: CAT_BAR_H,
-    zIndex: 2,
-  },
-  catBarShadow: {
+export type EmojiCategoryMode = "browse" | "history";
+export type EmojiCategoryBarState = { mode: EmojiCategoryMode; activeCat: number };
+export type EmojiCategoryBarActions = {
+  selectCategory: (index: number) => void;
+  selectHistory: () => void;
+};
+
+/**
+ * Floating category bar — lives outside the picker card so it reads as a
+ * separate surface. Only the active icon is tinted, no chip behind it.
+ */
+export function EmojiCategoryBar({ state, actionsRef }: {
+  state: EmojiCategoryBarState;
+  actionsRef: React.MutableRefObject<EmojiCategoryBarActions | null>;
+}) {
+  const { colors, isDark } = useTheme();
+  const glass = glassTokens(isDark);
+  const { accent } = useAppAccent();
+  const barRef = useRef<ScrollViewInstance>(null);
+
+  useEffect(() => {
+    const idx = state.mode === "history" ? 0 : state.activeCat + 1;
+    barRef.current?.scrollTo({ x: Math.max(0, idx * CAT_BTN_W - 88), animated: true });
+  }, [state.mode, state.activeCat]);
+
+  return (
+    <View style={[ecb.shadow, { borderColor: glass.border }]}>
+      <BlurView intensity={GLASS.blur.medium} tint={isDark ? "dark" : "light"} style={ecb.blur}>
+        <View style={[StyleSheet.absoluteFill, {
+          backgroundColor: isDark ? "rgba(30,30,35,0.85)" : "rgba(255,255,255,0.92)",
+          borderRadius: CAT_BAR_RADIUS,
+        }]} />
+        <ScrollView ref={barRef} horizontal showsHorizontalScrollIndicator={false}
+          style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 6, alignItems: "center", height: "100%" }}>
+          <TouchableOpacity onPress={() => actionsRef.current?.selectHistory()} style={ecb.btn} activeOpacity={0.7}>
+            <Ionicons name="time-outline" size={20}
+              color={state.mode === "history" ? accent : (colors.textMuted as string)} />
+          </TouchableOpacity>
+          {SECTION_TITLES.map((title, i) => {
+            const isActive = state.mode === "browse" && i === state.activeCat;
+            return (
+              <TouchableOpacity key={title} onPress={() => actionsRef.current?.selectCategory(i)}
+                style={ecb.btn} activeOpacity={0.7}>
+                <Image source={CAT_ICON_SOURCES[title]} style={{ width: 20, height: 20 }}
+                  tintColor={isActive ? accent : (colors.textMuted as string)} />
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </BlurView>
+    </View>
+  );
+}
+
+const ecb = StyleSheet.create({
+  shadow: {
     flex: 1,
     borderRadius: CAT_BAR_RADIUS,
     borderWidth: StyleSheet.hairlineWidth,
@@ -318,7 +345,12 @@ const ep = StyleSheet.create({
     shadowRadius: 10,
     elevation: 6,
   },
-  catBarBlur: { flex: 1, borderRadius: CAT_BAR_RADIUS, overflow: "hidden" },
+  blur: { flex: 1, borderRadius: CAT_BAR_RADIUS, overflow: "hidden" },
+  btn: { width: CAT_BTN_W, height: CAT_BAR_H, alignItems: "center", justifyContent: "center" },
+});
+
+const ep = StyleSheet.create({
+  catBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });
 
 // ─── Sticker data ─────────────────────────────────────────────────────────────
@@ -696,6 +728,12 @@ interface Props {
   onSendGif?: (url: string) => void;
   onDelete?: () => void;
   onClose?: () => void;
+  /** Reports the active tab so the host can show the emoji category bar only for emoji. */
+  onTabChange?: (tab: Tab) => void;
+  /** Mirrors the emoji panel's category state out to the floating bar. */
+  onEmojiCategoryStateChange?: (state: EmojiCategoryBarState) => void;
+  /** Receives the category actions the floating bar drives. */
+  emojiCategoryActionsRef?: React.MutableRefObject<EmojiCategoryBarActions | null>;
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
@@ -706,6 +744,9 @@ export default function EmojiStickerPicker({
   onSendSticker,
   onSendGif,
   onDelete,
+  onTabChange,
+  onEmojiCategoryStateChange,
+  emojiCategoryActionsRef,
 }: Props) {
   const { colors, isDark } = useTheme();
   const { accent } = useAppAccent();
@@ -740,8 +781,9 @@ export default function EmojiStickerPicker({
 
   const handleTabPress = useCallback((t: Tab) => {
     setTab(t);
+    onTabChange?.(t);
     showBar();
-  }, [showBar]);
+  }, [showBar, onTabChange]);
 
   const pillTranslateY = barAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 70] });
   const pillOpacity    = barAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
@@ -757,6 +799,8 @@ export default function EmojiStickerPicker({
             onScrollDown={hideBar}
             onScrollUp={showBar}
             onSelect={showBar}
+            onCategoryStateChange={onEmojiCategoryStateChange}
+            actionsRef={emojiCategoryActionsRef}
           />
         )}
         {tab === "gifs"     && (

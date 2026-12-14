@@ -164,7 +164,11 @@ import WallpaperOverlay from "@/components/chat/WallpaperOverlay";
 import { getDailyUsage, recordDailyUsage } from "@/lib/featureUsage";
 import { acknowledgeMessagesDelivered } from "@/lib/messageReceipts";
 import { getActivePlanTier, getSubscriptionPrice } from "@/lib/creatorEntitlements";
-import EmojiStickerPicker from "@/components/chat/EmojiStickerPicker";
+import EmojiStickerPicker, {
+  EmojiCategoryBar,
+  type EmojiCategoryBarState,
+  type EmojiCategoryBarActions,
+} from "@/components/chat/EmojiStickerPicker";
 import GiftPickerSheet, { DbGift } from "@/components/gifts/GiftPickerSheet";
 import { formatCompactAmount } from "@/lib/formatCompactAmount";
 import AiEditorSheet from "@/components/ui/AiEditorSheet";
@@ -3126,6 +3130,15 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const [envelopeCount, setEnvelopeCount] = useState("1");
   const [showEmojiStickerPicker, setShowEmojiStickerPicker] = useState(false);
   const showEmojiStickerPickerRef = useRef(false);
+  // Floating emoji category bar lives outside the picker card.
+  const [emojiPickerTab, setEmojiPickerTab] = useState<"emoji" | "gifs" | "stickers">("emoji");
+  const [emojiCategoryState, setEmojiCategoryState] = useState<EmojiCategoryBarState>({ mode: "browse", activeCat: 0 });
+  const emojiCategoryActionsRef = useRef<EmojiCategoryBarActions | null>(null);
+  const handleEmojiCategoryStateChange = useCallback((next: EmojiCategoryBarState) => {
+    setEmojiCategoryState((prev) =>
+      prev.mode === next.mode && prev.activeCat === next.activeCat ? prev : next
+    );
+  }, []);
   const showAttachPanelRef = useRef(false);
   const [emojiPanelMounted, setEmojiPanelMounted] = useState(false);
   const [chatInputFocused, setChatInputFocused] = useState(false);
@@ -10585,6 +10598,25 @@ STRICT RULES:
 
       </Animated.View>
 
+      {/* Emoji category bar — its own floating bar, separate from the picker card */}
+      {emojiPanelMounted && emojiPickerTab === "emoji" && (
+        <Animated.View
+          pointerEvents={showEmojiStickerPicker ? "auto" : "none"}
+          style={{
+            position: "absolute",
+            left: 12,
+            right: 12,
+            bottom: emojiCardBottom + emojiCardHeight + 8,
+            height: 44,
+            opacity: emojiPanelVisible && !showAttachPanel ? 1 : 0,
+            transform: [{ translateY: Platform.OS === "web" ? webKeyboardTranslateY : 0 }],
+            zIndex: 50,
+          }}
+        >
+          <EmojiCategoryBar state={emojiCategoryState} actionsRef={emojiCategoryActionsRef} />
+        </Animated.View>
+      )}
+
       {/* Keep the picker mounted under the system keyboard so switching modes
           reveals it in place instead of animating a second surface into view. */}
       {emojiPanelMounted && (
@@ -10620,6 +10652,9 @@ STRICT RULES:
           >
           <EmojiStickerPicker
             height={emojiCardHeight}
+            onTabChange={setEmojiPickerTab}
+            onEmojiCategoryStateChange={handleEmojiCategoryStateChange}
+            emojiCategoryActionsRef={emojiCategoryActionsRef}
             onEmojiSelected={(emoji) => setInput((prev) => prev + emoji)}
             onSendSticker={sendStickerMessage}
             onSendGif={async (url) => {
