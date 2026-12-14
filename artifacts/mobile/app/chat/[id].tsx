@@ -10479,9 +10479,11 @@ STRICT RULES:
                           <TouchableOpacity
                             onPress={() => {
                               if (showAttachPanel) {
+                                // Closing the panel must also drop the composer back
+                                // down; only the panel state was reset before, which
+                                // left the input bar stuck above the bottom.
+                                closeAttachmentPickerPanel();
                                 if (Platform.OS === "web") webKeyboardHandoffRef.current = true;
-                                setAttachmentPanelVisible(false);
-                                setEmojiPanelMounted(true);
                                 chatInputRef.current?.focus();
                               } else {
                                 openAttachmentPickerPanel();
@@ -10647,25 +10649,38 @@ STRICT RULES:
         </Animated.View>
       )}
 
-      {/* ── Attachment actions share the keyboard replacement surface ──── */}
+      {/* ── Attachment actions float as a raised card above the composer ──── */}
       {emojiPanelMounted && (
         <Animated.View
           pointerEvents={showAttachPanel ? "auto" : "none"}
           style={{
             position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: emojiPanelHeight,
+            left: 12,
+            right: 12,
+            bottom: Math.max(insets.bottom, 8) + 8,
+            height: Math.max(120, emojiKeyboardHeight - 16),
             opacity: showAttachPanel ? 1 : 0,
             transform: [{ translateY: Platform.OS === "web" ? webKeyboardTranslateY : 0 }],
             backgroundColor: colors.surface,
-            borderTopLeftRadius: 22,
-            borderTopRightRadius: 22,
-            overflow: "hidden",
+            borderRadius: 22,
             zIndex: 50,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: 0.18,
+            shadowRadius: 20,
+            elevation: 12,
           }}
         >
+          <View
+            style={{
+              flex: 1,
+              borderRadius: 22,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              overflow: "hidden",
+            }}
+          >
         {showAttachPanel && (
         (() => {
           const isDM = !!chatInfo && !chatInfo.is_group && !chatInfo.is_channel;
@@ -11041,15 +11056,13 @@ STRICT RULES:
           };
 
           return (
-            <View style={{ height: emojiKeyboardHeight, backgroundColor: colors.surface, overflow: "hidden" }}>
+            <View style={{ flex: 1, backgroundColor: colors.surface, overflow: "hidden" }}>
               {renderContent()}
             </View>
           );
         })()
       )}
-          {insets.bottom > 0 && (
-            <View style={{ height: insets.bottom, backgroundColor: colors.surface }} />
-          )}
+          </View>
         </Animated.View>
       )}
 
