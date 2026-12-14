@@ -127,11 +127,9 @@ function publicUrl(cfg: Config, key: string): string {
 }
 
 /**
- * Chat attachments are stored under "chat-files/". The legacy "chat-media/"
- * prefix is covered by a bucket retention rule that removes objects after about
- * a month, which is why files sent to old conversations stopped loading. Older
- * builds still request "chat-media", so map it (and its alias) to the durable
- * prefix instead of writing into the purged one.
+ * Chat attachments are stored under "chat-files/". Only "stories/" expires on
+ * the bucket; chat and post media are kept indefinitely. Older builds still
+ * request "chat-media", so map it (and its alias) to the durable prefix.
  */
 const BUCKET_ALIAS: Record<string, string> = {
   "chat-media": "chat-files",

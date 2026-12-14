@@ -426,11 +426,9 @@ export async function prepareMediaForUpload(
 /**
  * Map legacy/logical bucket names to the canonical R2 key prefix.
  *
- * Chat media is written under "chat-files/" on purpose. The old "chat-media/"
- * prefix is covered by a storage retention rule on the bucket that removes
- * objects after about a month, which made sent photos and files disappear from
- * old conversations. "chat-files/" is outside that rule, so chat attachments
- * stay available indefinitely.
+ * Chat media is written under "chat-files/". Only "stories/" has a storage
+ * retention rule on the bucket; chat files, post media and everything else are
+ * kept indefinitely, so sent photos and files no longer disappear.
  */
 const BUCKET_ALIAS: Record<string, string> = {
   "chat-media": "chat-files",
