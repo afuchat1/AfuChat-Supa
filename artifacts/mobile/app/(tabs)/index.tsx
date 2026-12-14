@@ -74,7 +74,7 @@ import {
 } from "@/lib/storage/localNotes";
 import { getPreloadedConversations, hasPreloadedConversations, invalidateConversationsPreload } from "@/lib/conversationsPreload";
 import { prewarmRecentChatMessages } from "@/lib/storage/localMessages";
-import { AFUAI_CONV_ID, AFUAI_BOT_ID, getAIChatSnapshot } from "@/lib/aiChatStore";
+import { AFUAI_BOT_ID } from "@/lib/afuAiBot";
 import { useSuperApp } from "@/lib/superapp/MiniAppRuntime";
 import { addOnlineListener } from "@/lib/offlineSync";
 import { wasChatRecentlyVisited, clearChatVisited, getActiveChatId, markChatVisited } from "@/lib/chatVisited";
@@ -310,10 +310,11 @@ function ChatRow({
       : (phonebookName || item.other_display_name);
   const avatar = item.kind === "notes" ? null : item.is_group || item.is_channel ? item.avatar_url : item.other_avatar;
   const hasUnread = item.unread_count > 0 && !wasChatRecentlyVisited(item.id);
-  // Notifications is an always-reachable system account, so it stays active in
-  // the list exactly as its chat header says "Online".
+  // Notifications and AfuAI are always-reachable system accounts, so they stay
+  // active in the list exactly as their chat header says "Online".
+  const isSystemAlwaysOnline = isNotificationsChatItem(item) || item.other_id === AFUAI_BOT_ID;
   const isOnlineDot = !item.is_group && !item.is_channel
-    && (isNotificationsChatItem(item) || isUserOnline(item.other_last_seen, item.other_show_online));
+    && (isSystemAlwaysOnline || isUserOnline(item.other_last_seen, item.other_show_online));
 
   return (
     <View
