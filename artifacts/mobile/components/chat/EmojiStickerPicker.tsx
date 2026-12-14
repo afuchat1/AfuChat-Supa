@@ -208,33 +208,10 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect 
 
   return (
     <View style={{ flex: 1 }}>
-      <BlurView intensity={GLASS.blur.medium} tint={isDark ? "dark" : "light"}
-          style={{ height: 44, borderBottomWidth: 0.5, borderBottomColor: glass.border }}>
-          <ScrollView ref={catBarRef} horizontal showsHorizontalScrollIndicator={false}
-            style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 4, alignItems: "center", height: 44 }}>
-            <TouchableOpacity onPress={() => setMode("history")}
-              style={[ep.catBtn, { borderBottomWidth: mode === "history" ? 2 : 0, borderBottomColor: accent }]}
-              activeOpacity={0.7}>
-              <Ionicons name="time-outline" size={20} color={mode === "history" ? accent : (colors.textMuted as string)} />
-            </TouchableOpacity>
-            {SECTION_TITLES.map((title, i) => {
-              const isActive = mode === "browse" && i === activeCat;
-              return (
-                <TouchableOpacity key={title} onPress={() => scrollToCategory(i)}
-                  style={[ep.catBtn, { borderBottomWidth: isActive ? 2 : 0, borderBottomColor: accent }]}
-                  activeOpacity={0.7}>
-                  <Image source={CAT_ICON_SOURCES[title]} style={{ width: 20, height: 20 }}
-                    tintColor={isActive ? accent : (colors.textMuted as string)} />
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </BlurView>
-
       {mode === "history" && (
         historyItems.length === 0 ? (
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingBottom: 56 }}
+            contentContainerStyle={{ paddingTop: CAT_BAR_CONTENT_TOP, paddingBottom: 56 }}
             onScroll={handleScroll} scrollEventThrottle={16}>
             <View style={{ alignItems: "center", justifyContent: "center", gap: 8, paddingTop: 40 }}>
               <Ionicons name="time-outline" size={36} color={colors.textMuted as string} />
@@ -245,7 +222,7 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect 
           </ScrollView>
         ) : (
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingBottom: 56 }}
+            contentContainerStyle={{ paddingTop: CAT_BAR_CONTENT_TOP, paddingBottom: 56 }}
             onScroll={handleScroll} scrollEventThrottle={16}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", padding: 4 }}>
               {historyItems.map((emoji) => (
@@ -275,18 +252,73 @@ function EmojiScrollPanel({ onEmojiSelected, onScrollDown, onScrollUp, onSelect 
           maxToRenderPerBatch={10}
           windowSize={10}
           removeClippedSubviews={false}
-          contentContainerStyle={{ paddingBottom: 56 }}
+          contentContainerStyle={{ paddingTop: CAT_BAR_CONTENT_TOP, paddingBottom: 56 }}
           style={{ flex: 1 }}
           onScroll={handleScroll}
           scrollEventThrottle={16}
         />
       )}
+
+      {/* Category bar floats above the emoji grid, detached from the card edge */}
+      <View style={ep.catBarWrap}>
+        <View style={[ep.catBarShadow, { borderColor: glass.border }]}>
+          <BlurView intensity={GLASS.blur.medium} tint={isDark ? "dark" : "light"} style={ep.catBarBlur}>
+            <View style={[StyleSheet.absoluteFill, {
+              backgroundColor: isDark ? "rgba(30,30,35,0.85)" : "rgba(255,255,255,0.92)",
+              borderRadius: CAT_BAR_RADIUS,
+            }]} />
+            <ScrollView ref={catBarRef} horizontal showsHorizontalScrollIndicator={false}
+              style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 6, alignItems: "center", height: CAT_BAR_H }}>
+              <TouchableOpacity onPress={() => setMode("history")}
+                style={[ep.catBtn, mode === "history" && { backgroundColor: accent + "25", borderRadius: 14 }]}
+                activeOpacity={0.7}>
+                <Ionicons name="time-outline" size={20} color={mode === "history" ? accent : (colors.textMuted as string)} />
+              </TouchableOpacity>
+              {SECTION_TITLES.map((title, i) => {
+                const isActive = mode === "browse" && i === activeCat;
+                return (
+                  <TouchableOpacity key={title} onPress={() => scrollToCategory(i)}
+                    style={[ep.catBtn, isActive && { backgroundColor: accent + "25", borderRadius: 14 }]}
+                    activeOpacity={0.7}>
+                    <Image source={CAT_ICON_SOURCES[title]} style={{ width: 20, height: 20 }}
+                      tintColor={isActive ? accent : (colors.textMuted as string)} />
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </BlurView>
+        </View>
+      </View>
     </View>
   );
 }
 
+const CAT_BAR_H = 44;
+const CAT_BAR_RADIUS = 22;
+const CAT_BAR_INSET = 8;
+const CAT_BAR_CONTENT_TOP = CAT_BAR_INSET + CAT_BAR_H + 8;
+
 const ep = StyleSheet.create({
   catBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  catBarWrap: {
+    position: "absolute",
+    top: CAT_BAR_INSET,
+    left: CAT_BAR_INSET,
+    right: CAT_BAR_INSET,
+    height: CAT_BAR_H,
+    zIndex: 2,
+  },
+  catBarShadow: {
+    flex: 1,
+    borderRadius: CAT_BAR_RADIUS,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  catBarBlur: { flex: 1, borderRadius: CAT_BAR_RADIUS, overflow: "hidden" },
 });
 
 // ─── Sticker data ─────────────────────────────────────────────────────────────
