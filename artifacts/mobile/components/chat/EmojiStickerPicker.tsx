@@ -32,7 +32,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { useAppAccent } from "@/context/AppAccentContext";
 import { GLASS, glassTokens } from "@/constants/glass";
-import { AnimatedSearchSurface } from "@/components/chat/AnimatedSearchSurface";
 
 // ─── History helpers ──────────────────────────────────────────────────────────
 
@@ -355,10 +354,6 @@ const ecb = StyleSheet.create({
   btn: { width: CAT_BTN_W, height: CAT_BAR_H, alignItems: "center", justifyContent: "center" },
 });
 
-const ep = StyleSheet.create({
-  catBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-});
-
 // ─── Sticker data ─────────────────────────────────────────────────────────────
 
 const STICKER_COLS  = 6;
@@ -375,6 +370,106 @@ const STICKER_CATEGORIES: { label: string; ionicon: string; stickers: string[] }
   { label: "Fun",      ionicon: "game-controller-outline",  stickers: ["🎉","🎊","🎈","🎁","🎀","🎮","🕹️","🎯","🎲","🃏","🏆","🥇","🥈","🥉","🏅","🎖️","🎗️","🎟️","🎫","🎪","🔥","💫","⭐","🌟","💥","🎆","🎇","🧨","🎑"] },
   { label: "Nature",   ionicon: "leaf-outline",             stickers: ["🌸","🌺","🌻","🌹","🌷","🌼","💐","🌱","🌿","🍀","🍁","🍂","🍃","🌳","🌴","🌵","🎋","🎍","🌾","🌊","🌈","⚡","🌪️","🌤️","⛅","🌧️","🌙","⭐","☀️","🌞"] },
 ];
+
+// Sticker categories float in the same detached bar as the emoji ones.
+const STICKER_CAT_BAR_W = (STICKER_CATEGORIES.length + 1) * CAT_BTN_W + 12;
+
+export type StickerCategoryBarState = { mode: EmojiCategoryMode; activeCat: number };
+export type StickerCategoryBarActions = {
+  selectCategory: (index: number) => void;
+  selectHistory: () => void;
+};
+
+export function StickerCategoryBar({ state, actionsRef }: {
+  state: StickerCategoryBarState;
+  actionsRef: React.MutableRefObject<StickerCategoryBarActions | null>;
+}) {
+  const { colors, isDark } = useTheme();
+  const glass = glassTokens(isDark);
+  const { accent } = useAppAccent();
+  const barRef = useRef<ScrollViewInstance>(null);
+
+  useEffect(() => {
+    const idx = state.mode === "history" ? 0 : state.activeCat + 1;
+    barRef.current?.scrollTo({ x: Math.max(0, idx * CAT_BTN_W - 88), animated: true });
+  }, [state.mode, state.activeCat]);
+
+  return (
+    <View style={[ecb.shadow, { width: STICKER_CAT_BAR_W, borderColor: glass.border }]}>
+      <BlurView intensity={GLASS.blur.medium} tint={isDark ? "dark" : "light"} style={ecb.blur}>
+        <View style={[StyleSheet.absoluteFill, {
+          backgroundColor: isDark ? "rgba(30,30,35,0.85)" : "rgba(255,255,255,0.92)",
+          borderRadius: CAT_BAR_RADIUS,
+        }]} />
+        <ScrollView ref={barRef} horizontal showsHorizontalScrollIndicator={false}
+          style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 6, alignItems: "center", height: "100%" }}>
+          <TouchableOpacity onPress={() => actionsRef.current?.selectHistory()} style={ecb.btn} activeOpacity={0.7}>
+            <Ionicons name="time-outline" size={20}
+              color={state.mode === "history" ? accent : (colors.textMuted as string)} />
+          </TouchableOpacity>
+          {STICKER_CATEGORIES.map((cat, i) => {
+            const isActive = state.mode === "browse" && i === state.activeCat;
+            return (
+              <TouchableOpacity key={cat.label} onPress={() => actionsRef.current?.selectCategory(i)}
+                style={ecb.btn} activeOpacity={0.7}>
+                <Ionicons name={cat.ionicon as any} size={20}
+                  color={isActive ? accent : (colors.textMuted as string)} />
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </BlurView>
+    </View>
+  );
+}
+
+// The GIF search field takes the floating bar slot, the same one the emoji and
+// sticker categories use, so the composer never leaves an empty strip.
+export type GifSearchActions = { setQuery: (text: string) => void };
+
+export function GifSearchBar({ actionsRef }: {
+  actionsRef: React.MutableRefObject<GifSearchActions | null>;
+}) {
+  const { colors, isDark } = useTheme();
+  const glass = glassTokens(isDark);
+  const [value, setValue] = useState("");
+
+  const update = (text: string) => {
+    setValue(text);
+    actionsRef.current?.setQuery(text);
+  };
+
+  return (
+    <View style={[ecb.shadow, { width: "100%", borderColor: glass.border }]}>
+      <BlurView intensity={GLASS.blur.medium} tint={isDark ? "dark" : "light"} style={ecb.blur}>
+        <View style={[StyleSheet.absoluteFill, {
+          backgroundColor: isDark ? "rgba(30,30,35,0.85)" : "rgba(255,255,255,0.92)",
+          borderRadius: CAT_BAR_RADIUS,
+        }]} />
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12 }}>
+          <Ionicons name="search" size={16} color={colors.textMuted as string} />
+          <TextInput
+            appearance="embedded"
+            value={value}
+            onChangeText={update}
+            placeholder="Search GIFs…"
+            placeholderTextColor={colors.textMuted as string}
+            style={{ flex: 1, fontSize: 14, fontFamily: "Inter_500Medium", color: colors.text as string, paddingVertical: 0 }}
+            returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+            clearButtonMode="never"
+          />
+          {value.length > 0 && (
+            <TouchableOpacity onPress={() => update("")} hitSlop={8} activeOpacity={0.6}>
+              <Ionicons name="close-circle" size={16} color={colors.textMuted as string} />
+            </TouchableOpacity>
+          )}
+        </View>
+      </BlurView>
+    </View>
+  );
+}
 
 type StickerHeader = { kind: "header"; label: string; key: string };
 type StickerRow    = { kind: "row"; stickers: string[]; key: string };
@@ -400,22 +495,21 @@ for (const row of STICKER_FLAT) {
 
 type StickerMode = "browse" | "history";
 
-function StickerScrollPanel({ onSendSticker, onScrollDown, onScrollUp, onSelect }: {
+function StickerScrollPanel({ onSendSticker, onScrollDown, onScrollUp, onSelect, onCategoryStateChange, actionsRef }: {
   onSendSticker: (s: string) => void;
   onScrollDown?: () => void;
   onScrollUp?: () => void;
   onSelect?: () => void;
+  onCategoryStateChange?: (state: StickerCategoryBarState) => void;
+  actionsRef?: React.MutableRefObject<StickerCategoryBarActions | null>;
 }) {
-  const { colors, isDark } = useTheme();
-  const glass = glassTokens(isDark);
-  const { accent } = useAppAccent();
+  const { colors } = useTheme();
 
   const [mode,         setMode]         = useState<StickerMode>("browse");
   const [historyItems, setHistoryItems] = useState<string[]>([]);
   const [activeCat,    setActiveCat]    = useState(0);
 
   const listRef       = useRef<FlatListInstance>(null);
-  const catBarRef     = useRef<ScrollViewInstance>(null);
   const activeCatRef  = useRef(0);
   const isScrollingTo = useRef(false);
   const lastScrollY   = useRef(0);
@@ -451,7 +545,6 @@ function StickerScrollPanel({ onSendSticker, onScrollDown, onScrollUp, onSelect 
       if (idx >= 0 && idx !== activeCatRef.current) {
         activeCatRef.current = idx;
         setActiveCat(idx);
-        catBarRef.current?.scrollTo({ x: Math.max(0, idx * 44 - 44), animated: true });
       }
       break;
     }
@@ -463,9 +556,23 @@ function StickerScrollPanel({ onSendSticker, onScrollDown, onScrollUp, onSelect 
     setActiveCat(idx);
     setMode("browse");
     listRef.current?.scrollToIndex({ index: STICKER_SEC_INDICES[idx], animated: true, viewOffset: 0 });
-    catBarRef.current?.scrollTo({ x: Math.max(0, idx * 44 - 44), animated: true });
     setTimeout(() => { isScrollingTo.current = false; }, 700);
   }, []);
+
+  // The floating bar lives outside the card, so mirror this panel's state out
+  // and expose the category actions it drives.
+  useEffect(() => {
+    onCategoryStateChange?.({ mode, activeCat });
+  }, [mode, activeCat, onCategoryStateChange]);
+
+  useEffect(() => {
+    if (!actionsRef) return;
+    actionsRef.current = {
+      selectCategory: scrollToCategory,
+      selectHistory: () => setMode("history"),
+    };
+    return () => { actionsRef.current = null; };
+  }, [scrollToCategory, actionsRef]);
 
   const getItemLayout = useCallback((_: any, index: number) => ({
     length: STICKER_FLAT[index]?.kind === "header" ? STICKER_HDR_H : STICKER_ROW_H,
@@ -520,29 +627,6 @@ function StickerScrollPanel({ onSendSticker, onScrollDown, onScrollUp, onSelect 
 
   return (
     <View style={{ flex: 1 }}>
-      <BlurView intensity={GLASS.blur.medium} tint={isDark ? "dark" : "light"}
-          style={{ height: 44, borderBottomWidth: 0.5, borderBottomColor: glass.border }}>
-          <ScrollView ref={catBarRef} horizontal showsHorizontalScrollIndicator={false}
-            style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 4, alignItems: "center", height: 44 }}>
-            <TouchableOpacity onPress={() => setMode("history")}
-              style={[ep.catBtn, { borderBottomWidth: mode === "history" ? 2 : 0, borderBottomColor: accent }]}
-              activeOpacity={0.7}>
-              <Ionicons name="time-outline" size={20} color={mode === "history" ? accent : (colors.textMuted as string)} />
-            </TouchableOpacity>
-            {STICKER_CATEGORIES.map((cat, i) => {
-              const isActive = mode === "browse" && i === activeCat;
-              return (
-                <TouchableOpacity key={cat.label} onPress={() => scrollToCategory(i)}
-                  style={[ep.catBtn, { borderBottomWidth: isActive ? 2 : 0, borderBottomColor: accent }]}
-                  activeOpacity={0.7}>
-                  <Ionicons name={cat.ionicon as any} size={20}
-                    color={isActive ? accent : (colors.textMuted as string)} />
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </BlurView>
-
       {mode === "history" && (
         historyItems.length === 0 ? (
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
@@ -604,15 +688,15 @@ async function fetchGifs(query: string, apiKey: string): Promise<GifItem[]> {
     .filter((g: GifItem) => g.url);
 }
 
-function GifPanel({ onSendGif, onScrollDown, onScrollUp, onSelect }: {
+function GifPanel({ onSendGif, onScrollDown, onScrollUp, onSelect, searchActionsRef }: {
   onSendGif: (url: string) => void;
   onScrollDown?: () => void;
   onScrollUp?: () => void;
   onSelect?: () => void;
+  searchActionsRef?: React.MutableRefObject<GifSearchActions | null>;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { accent } = useAppAccent();
-  const glass = glassTokens(isDark);
 
   const [query,   setQuery]   = useState("");
   const [results, setResults] = useState<GifItem[]>([]);
@@ -655,40 +739,18 @@ function GifPanel({ onSendGif, onScrollDown, onScrollUp, onSelect }: {
     }, 400);
   }, []);
 
+  // The search field lives in the floating bar outside the card.
+  useEffect(() => {
+    if (!searchActionsRef) return;
+    searchActionsRef.current = { setQuery: onChangeQuery };
+    return () => { searchActionsRef.current = null; };
+  }, [onChangeQuery, searchActionsRef]);
+
   const left  = results.filter((_, i) => i % 2 === 0);
   const right = results.filter((_, i) => i % 2 !== 0);
 
   return (
     <View style={{ flex: 1 }}>
-      {/* Search bar — no branding */}
-      <AnimatedSearchSurface>
-      <View style={[s.gifSearchRow, { borderBottomColor: glass.border }]}>
-        <View style={[s.gifSearchBox, {
-          backgroundColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.07)",
-          borderColor: glass.border,
-        }]}>
-          <Ionicons name="search" size={14} color={colors.textMuted as string} style={{ marginRight: 6 }} />
-          <TextInput
-            appearance="embedded"
-            value={query}
-            onChangeText={onChangeQuery}
-            placeholder="Search GIFs…"
-            placeholderTextColor={colors.textMuted as string}
-            style={[s.gifSearchInput, { color: colors.text as string }]}
-            returnKeyType="search"
-            autoCorrect={false}
-            autoCapitalize="none"
-            clearButtonMode="never"
-          />
-          {query.length > 0 && (
-            <TouchableOpacity onPress={() => onChangeQuery("")} hitSlop={8} activeOpacity={0.6}>
-              <Ionicons name="close-circle" size={15} color={colors.textMuted as string} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-      </AnimatedSearchSurface>
-
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator color={accent} />
@@ -740,6 +802,12 @@ interface Props {
   onEmojiCategoryStateChange?: (state: EmojiCategoryBarState) => void;
   /** Receives the category actions the floating bar drives. */
   emojiCategoryActionsRef?: React.MutableRefObject<EmojiCategoryBarActions | null>;
+  /** Mirrors the sticker panel's category state out to the floating bar. */
+  onStickerCategoryStateChange?: (state: StickerCategoryBarState) => void;
+  /** Receives the sticker category actions the floating bar drives. */
+  stickerCategoryActionsRef?: React.MutableRefObject<StickerCategoryBarActions | null>;
+  /** Receives the GIF search actions the floating bar drives. */
+  gifSearchActionsRef?: React.MutableRefObject<GifSearchActions | null>;
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
@@ -753,6 +821,9 @@ export default function EmojiStickerPicker({
   onTabChange,
   onEmojiCategoryStateChange,
   emojiCategoryActionsRef,
+  onStickerCategoryStateChange,
+  stickerCategoryActionsRef,
+  gifSearchActionsRef,
 }: Props) {
   const { colors, isDark } = useTheme();
   const { accent } = useAppAccent();
@@ -815,6 +886,7 @@ export default function EmojiStickerPicker({
             onScrollDown={hideBar}
             onScrollUp={showBar}
             onSelect={showBar}
+            searchActionsRef={gifSearchActionsRef}
           />
         )}
         {tab === "stickers" && (
@@ -823,6 +895,8 @@ export default function EmojiStickerPicker({
             onScrollDown={hideBar}
             onScrollUp={showBar}
             onSelect={showBar}
+            onCategoryStateChange={onStickerCategoryStateChange}
+            actionsRef={stickerCategoryActionsRef}
           />
         )}
       </View>
@@ -883,30 +957,6 @@ export default function EmojiStickerPicker({
 
 const s = StyleSheet.create({
   root: { overflow: "hidden", flexDirection: "column" },
-
-  gifSearchRow: {
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 6,
-    borderBottomWidth: 0.5,
-  },
-
-  gifSearchBox: {
-    minHeight: 34,
-    borderRadius: 17,
-    borderWidth: 0.5,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-  },
-
-  gifSearchInput: {
-    flex: 1,
-    minHeight: 32,
-    paddingVertical: 0,
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-  },
 
   pillRow: {
     position: "absolute",

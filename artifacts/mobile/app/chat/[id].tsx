@@ -35,8 +35,9 @@ const ATTACH_W = Math.round(_SW * 0.58);
 const ATTACH_H = Math.round(ATTACH_W * 0.82);
 const STORY_REPLY_W = Math.round(_SW * 0.50);
 const STORY_REPLY_H = Math.round(STORY_REPLY_W * 0.65);
-// The emoji category bar floats between the picker card and the composer, so
-// the input bar has to clear the bar (44) plus its 8px gap to stay visible.
+// The picker's outer bar (categories, or the GIF search field) floats between
+// the card and the composer, so the input bar has to clear the bar (44) plus
+// its 8px gap to stay visible.
 const EMOJI_CAT_BAR_STACK = 52;
 
 import { Redirect, router, useLocalSearchParams } from "expo-router";
@@ -169,8 +170,13 @@ import { acknowledgeMessagesDelivered } from "@/lib/messageReceipts";
 import { getActivePlanTier, getSubscriptionPrice } from "@/lib/creatorEntitlements";
 import EmojiStickerPicker, {
   EmojiCategoryBar,
+  StickerCategoryBar,
+  GifSearchBar,
   type EmojiCategoryBarState,
   type EmojiCategoryBarActions,
+  type StickerCategoryBarState,
+  type StickerCategoryBarActions,
+  type GifSearchActions,
 } from "@/components/chat/EmojiStickerPicker";
 import GiftPickerSheet, { DbGift } from "@/components/gifts/GiftPickerSheet";
 import { formatCompactAmount } from "@/lib/formatCompactAmount";
@@ -3142,6 +3148,16 @@ function ChatScreen({ chatId }: { chatId: string }) {
       prev.mode === next.mode && prev.activeCat === next.activeCat ? prev : next
     );
   }, []);
+  // The sticker tab mirrors its category state the same way.
+  const [stickerCategoryState, setStickerCategoryState] = useState<StickerCategoryBarState>({ mode: "browse", activeCat: 0 });
+  const stickerCategoryActionsRef = useRef<StickerCategoryBarActions | null>(null);
+  // The GIF search field takes the same floating slot.
+  const gifSearchActionsRef = useRef<GifSearchActions | null>(null);
+  const handleStickerCategoryStateChange = useCallback((next: StickerCategoryBarState) => {
+    setStickerCategoryState((prev) =>
+      prev.mode === next.mode && prev.activeCat === next.activeCat ? prev : next
+    );
+  }, []);
   const showAttachPanelRef = useRef(false);
   const [emojiPanelMounted, setEmojiPanelMounted] = useState(false);
   const [chatInputFocused, setChatInputFocused] = useState(false);
@@ -3183,6 +3199,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
     keyboardOffsetAnim.stopAnimation();
     keyboardOffsetAnim.setValue(toValue);
   }, [keyboardOffsetAnim]);
+
   const [iAmChatAdmin, setIAmChatAdmin] = useState(false);
   const [joiningChannel, setJoiningChannel] = useState(false);
   const [joiningGroup, setJoiningGroup] = useState(false);
@@ -10610,8 +10627,8 @@ STRICT RULES:
 
       </Animated.View>
 
-      {/* Emoji category bar — its own floating bar, separate from the picker card */}
-      {emojiPanelMounted && emojiPickerTab === "emoji" && (
+      {/* Outer bar — categories or GIF search, separate from the picker card */}
+      {emojiPanelMounted && (
         <Animated.View
           pointerEvents={showEmojiStickerPicker ? "auto" : "none"}
           style={{
@@ -10626,7 +10643,13 @@ STRICT RULES:
             zIndex: 50,
           }}
         >
-          <EmojiCategoryBar state={emojiCategoryState} actionsRef={emojiCategoryActionsRef} />
+          {emojiPickerTab === "gifs" ? (
+            <GifSearchBar actionsRef={gifSearchActionsRef} />
+          ) : emojiPickerTab === "stickers" ? (
+            <StickerCategoryBar state={stickerCategoryState} actionsRef={stickerCategoryActionsRef} />
+          ) : (
+            <EmojiCategoryBar state={emojiCategoryState} actionsRef={emojiCategoryActionsRef} />
+          )}
         </Animated.View>
       )}
 
@@ -10666,6 +10689,9 @@ STRICT RULES:
           <EmojiStickerPicker
             height={emojiCardHeight}
             onTabChange={setEmojiPickerTab}
+            onStickerCategoryStateChange={handleStickerCategoryStateChange}
+            stickerCategoryActionsRef={stickerCategoryActionsRef}
+            gifSearchActionsRef={gifSearchActionsRef}
             onEmojiCategoryStateChange={handleEmojiCategoryStateChange}
             emojiCategoryActionsRef={emojiCategoryActionsRef}
             onEmojiSelected={(emoji) => setInput((prev) => prev + emoji)}
