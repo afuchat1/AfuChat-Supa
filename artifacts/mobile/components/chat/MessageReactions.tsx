@@ -36,6 +36,8 @@ type Props = {
   /** Group/channel admins see every reactor; everyone else only their own. */
   isChatAdmin?: boolean;
   onReactionPress?: (emoji: string) => void;
+  /** Fired as soon as a reaction gesture starts, so the message row can stand down. */
+  onInteractionStart?: () => void;
 };
 
 /**
@@ -44,7 +46,7 @@ type Props = {
  * the timestamp or the read receipt, and giving them their own row means they
  * can never collide with the next message either.
  */
-export default function MessageReactions({ reactions, isMe, messageId, currentUserId, isChatAdmin, onReactionPress }: Props) {
+export default function MessageReactions({ reactions, isMe, messageId, currentUserId, isChatAdmin, onReactionPress, onInteractionStart }: Props) {
   const { colors, isDark } = useTheme();
   // Reactions already on screen when the message appears are shown at rest —
   // only a reaction that arrives afterwards animates in, so scrolling through
@@ -166,6 +168,7 @@ export default function MessageReactions({ reactions, isMe, messageId, currentUs
           onContextMenu: (event: any) => {
             event?.preventDefault?.();
             event?.stopPropagation?.();
+            onInteractionStart?.();
           },
         } as any)
       : {};
@@ -188,6 +191,7 @@ export default function MessageReactions({ reactions, isMe, messageId, currentUs
               onPress={onReactionPress}
               onLongPress={openReactors}
               onPrefetch={prefetchReactors}
+              onInteract={onInteractionStart}
             />
           );
         })}
@@ -296,6 +300,7 @@ function ReactionChip({
   onPress,
   onLongPress,
   onPrefetch,
+  onInteract,
 }: {
   reaction: ChatReaction;
   animateIn: boolean;
@@ -306,6 +311,7 @@ function ReactionChip({
   onPress?: (emoji: string) => void;
   onLongPress?: (emoji: string, point?: ReactionMenuAnchor | null) => void;
   onPrefetch?: (emoji: string) => void;
+  onInteract?: () => void;
 }) {
   const scale = useRef(new Animated.Value(animateIn ? 0.2 : 1)).current;
   const opacity = useRef(new Animated.Value(animateIn ? 0 : 1)).current;
@@ -359,6 +365,7 @@ function ReactionChip({
           onContextMenu: (event: any) => {
             event?.preventDefault?.();
             event?.stopPropagation?.();
+            onInteract?.();
             onLongPress?.(reaction.emoji, {
               x: event?.clientX ?? 0,
               y: event?.clientY ?? 0,
@@ -383,9 +390,12 @@ function ReactionChip({
     prefetchTimer.current = null;
   }, []);
   const startPrefetch = useCallback(() => {
+    // The gesture belongs to the reaction from the first touch, so the message
+    // row can ignore any options trigger the same press produces.
+    onInteract?.();
     cancelPrefetch();
     prefetchTimer.current = setTimeout(() => onPrefetch?.(reaction.emoji), 120);
-  }, [onPrefetch, reaction.emoji, cancelPrefetch]);
+  }, [onPrefetch, reaction.emoji, cancelPrefetch, onInteract]);
   useEffect(() => cancelPrefetch, [cancelPrefetch]);
 
   return (

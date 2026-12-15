@@ -1554,7 +1554,7 @@ function MediaUploadIndicator({ kind, isMe }: { kind: "image" | "video"; isMe: b
   );
 }
 
-function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, avatarSlot, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled, isChatAdmin, currentUserId }: {
+function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, avatarSlot, onLongPress, onReply, replyPreview, onTapReply, isHighlighted, onTapEnvelope, onTapGift, onImageTap, onConfirmExec, onCancelExec, onSuggestionTap, onSenderPress, onReactionPress, onReactionInteract, onStatusPress, onNotificationAction, onFileAlert, brandColor, flatSurface, hideTimestamp, isTextSelectionEnabled, isChatAdmin, currentUserId }: {
   msg: Message;
   isMe: boolean;
   /** Group/channel admin — may see everyone who reacted. */
@@ -1580,6 +1580,8 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
   onSuggestionTap?: (text: string) => void;
   onSenderPress?: (senderId: string) => void;
   onReactionPress?: (msg: Message, emoji: string) => void;
+  /** A reaction gesture started on this bubble — the message options must stay shut. */
+  onReactionInteract?: () => void;
   onStatusPress?: (msg: Message) => void;
   onNotificationAction?: (notification: NotificationMessageData) => void;
   onFileAlert?: (title: string, message: string) => void;
@@ -2569,6 +2571,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
               currentUserId={currentUserId}
               isChatAdmin={isChatAdmin}
               onReactionPress={(emoji) => onReactionPress?.(msg, emoji)}
+              onInteractionStart={onReactionInteract}
             />
           )}
       </View>
@@ -9568,7 +9571,18 @@ STRICT RULES:
     return current.sender_id === prev.sender_id ? 2 : 8;
   }, [listData, chatPrefs.message_grouping]);
 
+  // A reaction gesture owns the press it started. Touch browsers can fire a
+  // second trigger (contextmenu, a drifted long press) a moment later, so the
+  // message options refuse to open right after one — only the reaction menu
+  // shows, never both.
+  const reactionGestureAt = useRef(0);
+  const noteReactionGesture = useCallback(() => {
+    reactionGestureAt.current = Date.now();
+    setShowReactions(null);
+  }, []);
+
   const openMessageOptions = useCallback((message: Message, point?: { x: number; y: number }) => {
+    if (Date.now() - reactionGestureAt.current < 800) return;
     if (chatPrefs.send_haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setTextSelectionMessageId(null);
     setMessageMenuAnchor(point ?? null);
@@ -9645,6 +9659,7 @@ STRICT RULES:
             showName={!!chatInfo?.is_group && !chatInfo?.is_channel && isSenderRunEnd(index)}
             avatarSlot={!isMe && !!chatInfo?.is_group && !chatInfo?.is_channel}
             onLongPress={openMessageOptions}
+            onReactionInteract={noteReactionGesture}
             onReply={(m) => { setReplyTo(m); setTimeout(() => chatInputRef.current?.focus(), 50); }}
             replyPreview={getReplyPreview(item.reply_to_message_id)}
             onTapReply={item.reply_to_message_id ? () => scrollToMessage(item.reply_to_message_id!) : undefined}
@@ -9682,6 +9697,7 @@ STRICT RULES:
     handleNotificationFollowBack,
     notificationFollowBusyIds,
     openMessageOptions,
+    noteReactionGesture,
   ]);
 
   // Single source of truth for the bottom offset.
