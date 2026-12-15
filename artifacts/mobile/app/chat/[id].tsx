@@ -9586,6 +9586,13 @@ STRICT RULES:
     const contextMenuProps = Platform.OS === "web" && !isNotificationsChat && !item._isLensCard
       ? {
           onContextMenu: (event: any) => {
+            // Reactions are their own surface — a press on one (or the space
+            // around it) must never open this message's options.
+            const target = event?.target as any;
+            if (target?.closest?.("[data-afu-reactions-row]")) {
+              event?.preventDefault?.();
+              return;
+            }
             event?.preventDefault?.();
             openMessageOptions(item, { x: event?.clientX ?? 0, y: event?.clientY ?? 0 });
           },

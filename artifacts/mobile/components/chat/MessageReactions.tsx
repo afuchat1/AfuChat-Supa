@@ -155,9 +155,24 @@ export default function MessageReactions({ reactions, isMe, messageId, currentUs
   // Ranked by how many people used each reaction — the most used always leads.
   const ordered = [...reactions].sort((a, b) => b.count - a.count);
 
+  // Reactions are their own surface. The message behind them opens its options
+  // on a right click or a touch long press, so this row keeps that gesture to
+  // itself: nothing inside it — a chip or the space around one — ever opens the
+  // message options. `dataSet` lets the chat row recognise the area too.
+  const rowWebProps =
+    Platform.OS === "web"
+      ? ({
+          dataSet: { afuReactionsRow: "1" },
+          onContextMenu: (event: any) => {
+            event?.preventDefault?.();
+            event?.stopPropagation?.();
+          },
+        } as any)
+      : {};
+
   return (
     <>
-      <View pointerEvents="box-none" style={[st.overlay, isMe ? st.overlayMe : st.overlayOther]}>
+      <View {...rowWebProps} style={[st.overlay, isMe ? st.overlayMe : st.overlayOther]}>
         {ordered.map((reaction) => {
           const shouldAnimateIn = !isFirstRender && !seenEmojis.current!.has(reaction.emoji);
           seenEmojis.current!.add(reaction.emoji);
