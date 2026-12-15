@@ -6076,10 +6076,8 @@ function ChatScreen({ chatId }: { chatId: string }) {
         const { data: recipient } = await supabase.from("profiles").select("id, display_name").eq("handle", handle.toLowerCase()).single();
         if (!recipient) return { success: false, message: `User @${handle} not found` };
         if (recipient.id === user.id) return { success: false, message: "Cannot send to yourself" };
-        const { data: ded, error: dedErr } = await supabase.from("profiles").update({ xp: (live.xp || 0) - amt }).eq("id", user.id).gte("xp", amt).select("id").maybeSingle();
-        if (dedErr || !ded) return { success: false, message: "Could not deduct Nexa" };
-        await supabase.rpc("award_xp", { p_user_id: recipient.id, p_action_type: "nexa_transfer_received", p_xp_amount: amt, p_metadata: { from_user_id: user.id, from_handle: live.handle } });
-        await supabase.from("xp_transfers").insert({ sender_id: user.id, receiver_id: recipient.id, amount: amt, message: msg || null });
+        const { data: nexaResult, error: nexaErr } = await supabase.rpc("process_xp_transfer", { p_receiver_id: recipient.id, p_amount: amt, p_message: msg || null });
+        if (nexaErr || !(nexaResult as any)?.success) return { success: false, message: (nexaResult as any)?.message || "Could not deduct Nexa" };
         return { success: true, message: `Sent ${amt} Nexa to ${(recipient as any).display_name}`, invoice: { type: "Nexa Transfer", date: new Date().toISOString(), from: `@${live.handle}`, to: `@${handle}`, amount: amt, currency: "Nexa", reference: `NXA-${Date.now().toString(36).toUpperCase()}`, status: "Completed" } };
       }
       case "send_acoin": {
@@ -7425,56 +7423,15 @@ STRICT RULES:
       if (!recipient) { showAlert("Error", "Recipient not found."); setWalletSending(false); return; }
       const noteText = walletNote.trim() || null;
       if (walletCurrency === "nexa") {
-        const { data: deducted, error: deductErr } = await supabase
-          .from("profiles")
-          .update({ xp: (profile.xp || 0) - amt })
-          .eq("id", user.id)
-          .gte("xp", amt)
-          .select("id")
-          .maybeSingle();
-        if (deductErr || !deducted) {
-          showAlert("Error", "Could not deduct Nexa. Please check your balance and try again.");
-          setWalletSending(false);
-          return;
-        }
-        const { data: creditResult, error: creditErr } = await supabase.rpc("award_xp", {
-          p_user_id: recipient.id,
-          p_action_type: "nexa_transfer_received",
-          p_xp_amount: amt,
-          p_metadata: { from_user_id: user.id },
+        // One server-side call moves the Nexa: it locks both wallets, guards the
+        // debit and records the transfer, so a stale balance cannot overdraw.
+        const { data: nexaResult, error: nexaErr } = await supabase.rpc("process_xp_transfer", {
+          p_receiver_id: recipient.id,
+          p_amount: amt,
+          p_message: noteText,
         });
-        if (creditErr || !(creditResult as any)?.success) {
-          try {
-            await supabase.rpc("award_xp", {
-              p_user_id: user.id,
-              p_action_type: "nexa_transfer_rollback",
-              p_xp_amount: amt,
-              p_metadata: { recipient_id: recipient.id },
-            });
-          } catch {}
-          showAlert("Error", "Could not credit the recipient. Your Nexa was restored.");
-          setWalletSending(false);
-          return;
-        }
-        const { error: transferErr } = await supabase
-          .from("xp_transfers")
-          .insert({ sender_id: user.id, receiver_id: recipient.id, amount: amt, message: noteText });
-        if (transferErr) {
-          await Promise.all([
-            supabase.rpc("award_xp", {
-              p_user_id: user.id,
-              p_action_type: "nexa_transfer_rollback",
-              p_xp_amount: amt,
-              p_metadata: { recipient_id: recipient.id },
-            }),
-            supabase.rpc("award_xp", {
-              p_user_id: recipient.id,
-              p_action_type: "nexa_transfer_reversal",
-              p_xp_amount: -amt,
-              p_metadata: { sender_id: user.id },
-            }),
-          ]).catch(() => {});
-          showAlert("Error", "The transfer could not be recorded. Your Nexa was restored.");
+        if (nexaErr || !(nexaResult as any)?.success) {
+          showAlert("Error", (nexaResult as any)?.message || "Could not deduct Nexa. Please check your balance and try again.");
           setWalletSending(false);
           return;
         }
@@ -7915,19 +7872,12 @@ STRICT RULES:
     const receiverId = chatInfo?.other_id;
     if (!receiverId) { setGiftSending(false); return; }
 
-    const newBalance = (senderProfile.acoin || 0) - price;
-    const { error: deductErr } = await supabase.rpc("deduct_acoin", { p_user_id: user.id, p_amount: price }).maybeSingle();
-    if (deductErr) {
-      const { error: fallbackErr } = await supabase
-        .from("profiles")
-        .update({ acoin: newBalance })
-        .eq("id", user.id)
-        .gte("acoin", price);
-      if (fallbackErr) {
-        showAlert("Error", "Could not deduct ACoins. Please try again.");
-        setGiftSending(false);
-        return;
-      }
+    // Guarded spend inside the database; the caller no longer writes a balance.
+    const { data: spendResult, error: spendErr } = await supabase.rpc("spend_acoin", { p_amount: price, p_reason: "gift" });
+    if (spendErr || !(spendResult as any)?.success) {
+      showAlert("Error", "Could not deduct ACoins. Please try again.");
+      setGiftSending(false);
+      return;
     }
 
     const { error: txErr } = await supabase.from("gift_transactions").insert({

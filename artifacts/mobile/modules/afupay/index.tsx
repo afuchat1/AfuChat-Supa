@@ -1101,22 +1101,10 @@ function SendView({ initialRecipientId, paymentReference, colors, insets, user, 
     if (!recipient) { showAlert("Not Found", "User not found."); setSending(false); return; }
     if (recipient.id === user.id) { showAlert("Error", "Cannot send to yourself."); setSending(false); return; }
     if (currency === "nexa") {
-      const { data: ok, error } = await supabase.from("profiles").update({ xp: (profile?.xp || 0) - amt }).eq("id", user.id).gte("xp", amt).select("id").maybeSingle();
-      if (error || !ok) { showAlert("Error", "Could not deduct Nexa."); setSending(false); return; }
-      const { data: creditResult, error: ce } = await supabase.rpc("award_xp", { p_user_id: recipient.id, p_action_type: "nexa_transfer_received", p_xp_amount: amt, p_metadata: { from_user_id: user.id } });
-      if (ce || !(creditResult as any)?.success) {
-        try {
-          await supabase.rpc("award_xp", { p_user_id: user.id, p_action_type: "nexa_transfer_rollback", p_xp_amount: amt, p_metadata: { recipient_id: recipient.id } });
-        } catch {}
-        showAlert("Error", "Could not credit recipient. Your Nexa was restored."); setSending(false); return;
-      }
-      const { error: transferErr } = await supabase.from("xp_transfers").insert({ sender_id: user.id, receiver_id: recipient.id, amount: amt, message: note.trim() || null });
-      if (transferErr) {
-        await Promise.all([
-          supabase.rpc("award_xp", { p_user_id: user.id, p_action_type: "nexa_transfer_rollback", p_xp_amount: amt, p_metadata: { recipient_id: recipient.id } }),
-          supabase.rpc("award_xp", { p_user_id: recipient.id, p_action_type: "nexa_transfer_reversal", p_xp_amount: -amt, p_metadata: { sender_id: user.id } }),
-        ]).catch(() => {});
-        showAlert("Error", "The transfer could not be recorded. Your Nexa was restored."); setSending(false); return;
+      // Debit, credit and receipt happen in one locked database call.
+      const { data: nexaResult, error: nexaErr } = await supabase.rpc("process_xp_transfer", { p_receiver_id: recipient.id, p_amount: amt, p_message: note.trim() || null });
+      if (nexaErr || !(nexaResult as any)?.success) {
+        showAlert("Error", (nexaResult as any)?.message || "Could not deduct Nexa."); setSending(false); return;
       }
     } else {
       const result = await transferAcoin(recipient.id, amt, note);
@@ -1271,11 +1259,16 @@ function ExchangeView({ colors, insets, user, profile, currSettings, onBack, onS
   async function convert() {
     if (!canConvert || !user || !profile) return;
     setConverting(true);
-    const { error } = await supabase.from("profiles").update({ xp: (profile.xp || 0) - nexaAmt, acoin: (profile.acoin || 0) + acoinOut }).eq("id", profile.id);
-    if (error) { showAlert("Error", error.message); setConverting(false); return; }
-    await supabase.from("acoin_transactions").insert({ user_id: profile.id, amount: acoinOut, transaction_type: "conversion", nexa_spent: nexaAmt, fee_charged: fee, metadata: { rate, fee_percent: feePercent } });
+    // The server owns the rate, the fee and the guarded balance move.
+    const { data: conversion, error } = await supabase.rpc("convert_nexa_to_acoin", { p_nexa_amount: nexaAmt });
+    if (error || !(conversion as any)?.success) {
+      showAlert("Error", (conversion as any)?.message || error?.message || "Conversion failed.");
+      setConverting(false);
+      return;
+    }
+    const credited = (conversion as any)?.acoin_received ?? acoinOut;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    showAlert("Converted!", `${fmtAmt(nexaAmt)} Nexa → ${fmtAmt(acoinOut)} ACoin`);
+    showAlert("Converted!", `${fmtAmt(nexaAmt)} Nexa → ${fmtAmt(credited)} ACoin`);
     onSuccess();
     setConverting(false);
   }
