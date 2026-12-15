@@ -32,7 +32,8 @@ const IMAGE_TYPES = new Set([
 
 async function callProvider(env, path, body) {
   const projectId = encodeURIComponent(env.AFUCLOUD_PROJECT_ID);
-  const response = await fetch(`${API_BASE}/projects/${projectId}${path}`, {
+  const url = `${API_BASE}/projects/${projectId}${path}`;
+  const init = {
     method: "POST",
     headers: {
       authorization: `Bearer ${env.AFUCLOUD_API_KEY}`,
@@ -40,7 +41,11 @@ async function callProvider(env, path, body) {
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
-  });
+  };
+  // AfuCloud answers on api.afuchat.com, the host this worker is routed on: a
+  // plain fetch there is a same-zone subrequest that never completes. The
+  // AFU_API service binding reaches the AfuCloud API worker directly.
+  const response = env.AFU_API ? await env.AFU_API.fetch(url, init) : await fetch(url, init);
   const text = await response.text().catch(() => "");
   let payload = null;
   try {

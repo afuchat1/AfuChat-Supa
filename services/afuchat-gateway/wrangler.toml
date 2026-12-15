@@ -25,6 +25,13 @@ MAX_UPLOAD_BYTES = "52428800"
 # Exact origins plus wildcards. Native clients send no Origin and are unaffected.
 ALLOWED_ORIGINS = "https://afuchat.com,https://www.afuchat.com,https://app.afuchat.com,https://afuchat.app,http://localhost:*,http://127.0.0.1:*,https://*.base44-preview.app,https://*.base44.dev,https://*.base44.app"
 
+# AfuCloud's API answers on api.afuchat.com, the same host this worker serves:
+# fetching it over the network is a same-zone subrequest that hangs, so the
+# AfuCloud upload calls go through this binding instead.
+[[services]]
+binding = "AFU_API"
+service = "afu-api"
+
 [[ratelimits]]
 name = "RATE_LIMITER"
 namespace_id = "1001"
