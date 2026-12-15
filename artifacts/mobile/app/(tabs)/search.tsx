@@ -32,8 +32,10 @@ import { useAuth } from "@/context/AuthContext";
 import { useOpenLink } from "@/lib/useOpenLink";
 import { supabase } from "@/lib/supabase";
 import { postKey } from "@/lib/postSlug";
-import { getEdgeFnBase, edgeHeadersWithAuth } from "@/lib/aiHelper";
-import { getEngagera } from "@/lib/engagera";
+import { getEdgeFnBase, edgeHeadersWithAuth, askAi, AiQuotaError } from "@/lib/aiHelper";
+import { getAiBudget } from "@/lib/featureUsage";
+import { getActivePlanTier } from "@/lib/creatorEntitlements";
+import { SearchAssistantCard } from "@/components/search/SearchAssistantCard";
 import { buildNavigationContext, detectNavIntent } from "@/lib/platformKnowledge";
 import { isValidInternalRoute } from "@/lib/routeCatalog";
 import {
@@ -329,12 +331,9 @@ async function fetchAiInsight(query: string): Promise<AiInsight | null> {
   const navIntent = detectNavIntent(query);
 
   try {
-    const engagera = getEngagera();
-    const aiRes = await engagera.chat.create({
-        messages: [
-          {
-            role: "system" as const,
-            content: `You are AfuChat's intelligent search and navigation assistant. Analyze the user's query in context of the AfuChat platform and return a JSON object that helps them find what they need OR navigate directly to the right screen.
+    const raw = await askAi(
+      `Search query: "${query}"`,
+      `You are AfuChat's intelligent search and navigation assistant. Analyze the user's query in context of the AfuChat platform and return a JSON object that helps them find what they need OR navigate directly to the right screen.
 
 ${buildNavigationContext()}
 
@@ -360,11 +359,8 @@ Reply ONLY with a single JSON object — no markdown, no code fences, no explana
 - navigateLabel: short human name for the destination (empty if no nav)
 - directAnswer: concise answer if this is a how-to or feature question (empty if pure content search)
 - actions: 2-3 concrete steps the user should take in AfuChat`,
-          },
-          { role: "user" as const, content: `Search query: "${query}"` },
-        ],
-    });
-    const raw: string = aiRes.content ?? "";
+      { fast: true, maxTokens: 500, feature: "search" },
+    );
     const parsed = parseAiJson(raw);
     if (!parsed) return navIntent ? { summary: `Navigate to ${navIntent.label}`, intent: "navigation", bestCategory: "all", keyTerms: [], suggestions: [], explanation: "", actions: [], navigateTo: navIntent.route, navigateLabel: navIntent.label } : null;
     const modelRoute =
@@ -388,7 +384,10 @@ Reply ONLY with a single JSON object — no markdown, no code fences, no explana
         : (destination ? navIntent?.label : undefined),
       directAnswer:  typeof parsed.directAnswer   === "string" && parsed.directAnswer ? parsed.directAnswer : undefined,
     } as AiInsight;
-  } catch {
+  } catch (error) {
+    // A spent AI allowance is not a failure of search — the caller keeps the
+    // plain results and simply skips the assistant card.
+    if (error instanceof AiQuotaError) throw error;
     return navIntent ? { summary: `Navigate to ${navIntent.label}`, intent: "navigation", bestCategory: "all", keyTerms: [], suggestions: [], explanation: "", actions: [], navigateTo: navIntent.route, navigateLabel: navIntent.label } : null;
   }
 }
@@ -459,7 +458,7 @@ export function SearchScreen({
   hasAppBottomNav?: boolean;
 } = {}) {
   const { playMusic, activeMusic } = useGlobalMusicPlayer();
-  const { user } = useAuth();
+  const { user, subscription } = useAuth();
   const { colors: themeColors, isDark: themeIsDark } = useTheme();
   // Shadow the module-level BRAND constant so every reference inside this
   // component (and all its inner functions) uses the user's chosen accent.
@@ -523,6 +522,11 @@ export function SearchScreen({
   const relatedTermsRef = useRef({ all: [] as string[], posts: [] as string[], people: [] as string[], videos: [] as string[] });
   const relatedIndexReadyRef = useRef<Promise<void> | null>(null);
   const [didYouMean, setDidYouMean] = useState<DidYouMeanState | null>(null);
+  // Assistant insight for the current search. It is a bonus layer on top of the
+  // plain results: when the user's AI allowance is spent it simply stays empty
+  // and search keeps working, just without the extra accuracy.
+  const [aiInsight, setAiInsight] = useState<AiInsight | null>(null);
+  const aiBlockedRef = useRef(false);
 
   useLayoutEffect(() => {
     setTab(requestedTab);
@@ -819,6 +823,31 @@ export function SearchScreen({
 
   // ── Main search ─────────────────────────────────────────────────────────────
 
+  /**
+   * Asks the search assistant about a query, spending one AI action from the
+   * user's shared daily allowance. Signed-out users, and users whose allowance
+   * is spent, get plain search results with no assistant card.
+   */
+  async function loadAiAssistant(term: string) {
+    if (!user || aiBlockedRef.current || term.trim().length < 3) return;
+    const tier = getActivePlanTier(subscription) as "free" | "silver" | "gold" | "platinum";
+    const budget = await getAiBudget(tier);
+    if (!budget.allowed) {
+      aiBlockedRef.current = true;
+      setAiInsight(null);
+      return;
+    }
+    try {
+      const insight = await fetchAiInsight(term.trim());
+      setAiInsight(insight);
+    } catch (error) {
+      if (error instanceof AiQuotaError) {
+        aiBlockedRef.current = true;
+        setAiInsight(null);
+      }
+    }
+  }
+
   const performSearch = useCallback(async function runSearch(
     q: string,
     currentTab: SearchTab,
@@ -832,8 +861,9 @@ export function SearchScreen({
     const trimmed = q.trim();
     if (!fallbackFor) setDidYouMean(null);
     if (trimmed.length < 1 && currentTab !== "videos" && currentTab !== "jobs") {
-      setResults(EMPTY); setFootballResults([]); setFootballNotice(null); setHasSearched(false); setDidYouMean(null); return;
+      setResults(EMPTY); setFootballResults([]); setFootballNotice(null); setHasSearched(false); setDidYouMean(null); setAiInsight(null); return;
     }
+    if (recordExplicitSubmission) setAiInsight(null);
 
     const id = ++searchIdRef.current;
     setLoading(true); setHasSearched(true);
@@ -1193,6 +1223,9 @@ export function SearchScreen({
       setFootballResults(footballRows);
       setFootballNotice(providerNotice);
       setLoading(false);
+      if (recordExplicitSubmission && trimmed.length >= 3 && user) {
+        void loadAiAssistant(trimmed);
+      }
       if (fallbackFor) setDidYouMean(total > 0 ? fallbackFor : null);
       if (recordExplicitSubmission && trimmed.length > 0 && publicResultCount > 0 && user) {
         void recordSearchSubmission(trimmed, publicResultCount)
@@ -1214,7 +1247,7 @@ export function SearchScreen({
         }
       }
     }
-  }, [user, title]);
+  }, [user, subscription, title]);
 
   // ── Event handlers ───────────────────────────────────────────────────────────
 
@@ -2612,6 +2645,7 @@ export function SearchScreen({
           showsVerticalScrollIndicator={false}
         >
           {(lensResult || lensLoading) && <View style={{ marginBottom: 16 }}><LensCard /></View>}
+          {renderSearchAssistant()}
           {!!query.trim() && (
             <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>
               No results for <Text style={{ color: colors.text, fontFamily: "Inter_600SemiBold" }}>"{query.trim()}"</Text>
@@ -2715,6 +2749,20 @@ export function SearchScreen({
 
   // ─── Results view ────────────────────────────────────────────────────────────
 
+  function renderSearchAssistant() {
+    if (!aiInsight) return null;
+    return (
+      <SearchAssistantCard
+        insight={aiInsight}
+        onSuggestion={(term) => {
+          setQuery(term);
+          performSearch(term, tab, verifiedOnly, sortMode, dateRange, false, undefined, true);
+        }}
+        onNavigate={(route) => router.push(route as any)}
+      />
+    );
+  }
+
   function renderResults() {
     const showLens = isVisualSearchActive;
     const showImages = !isVisualSearchActive && tab === "images" && results.posts.length > 0;
@@ -2767,6 +2815,8 @@ export function SearchScreen({
         )}
 
         {showLens && <LensCard />}
+
+        {renderSearchAssistant()}
 
         {showImages && (
           <View>

@@ -6870,7 +6870,7 @@ STRICT RULES:
     emitLocalChatActivity(activeChatId, "typing");
     try {
       const aiTier = getActivePlanTier(subscription) as "free" | "silver" | "gold" | "platinum";
-      const aiUsage = await getDailyUsage("afuai_messages", aiTier);
+      const aiUsage = await getDailyUsage("ai_actions", aiTier);
       if (!aiUsage.allowed) {
         const nextTier = aiTier === "free" ? "Standard" : aiTier === "silver" ? "Pro" : "Platinum";
         const tierLabel = aiTier === "silver" ? "Standard" : aiTier === "gold" ? "Pro" : aiTier === "platinum" ? "Platinum" : "Free";
@@ -6904,7 +6904,7 @@ STRICT RULES:
         return;
       }
 
-      await recordDailyUsage("afuai_messages");
+      await recordDailyUsage("ai_actions");
       await handleAfuAiResponse(transcript, currentMessages, activeChatId);
     } catch (error) {
       console.warn("[AfuAI/voice] Voice reply failed:", error);
@@ -7644,7 +7644,7 @@ STRICT RULES:
 
     if (isAfuAiDirectChat) {
       const aiTier = getActivePlanTier(subscription) as "free" | "silver" | "gold" | "platinum";
-      const aiUsage = await getDailyUsage("afuai_messages", aiTier);
+      const aiUsage = await getDailyUsage("ai_actions", aiTier);
       if (!aiUsage.allowed) {
         const nextTier = aiTier === "free" ? "Standard" : aiTier === "silver" ? "Pro" : "Platinum";
         const tierLabel = aiTier === "silver" ? "Standard" : aiTier === "gold" ? "Pro" : aiTier === "platinum" ? "Platinum" : "Free";
@@ -7720,7 +7720,7 @@ STRICT RULES:
       clearLocalDrafts();
       supabase.from("chat_drafts").delete().eq("user_id", user.id).eq("chat_id", activeChatId).then(() => {});
       setSending(false);
-      await recordDailyUsage("afuai_messages");
+      await recordDailyUsage("ai_actions");
       const snapshot = messages;
       handleAfuAiResponse(text, snapshot, activeChatId);
       try { const { rewardXp } = await import("../../lib/rewardXp"); rewardXp("message_sent"); } catch (_) {}

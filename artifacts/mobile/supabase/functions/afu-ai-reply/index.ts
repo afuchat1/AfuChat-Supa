@@ -29,6 +29,29 @@ const LEGACY_MAX_TOKENS = 300;
 const LEGACY_LIMIT_REPLY =
   "AfuAI has reached today's free limit for this network. Please update AfuChat or try again tomorrow.";
 
+/** Returned when the signed-in user's shared AI allowance for today is spent. */
+const AI_LIMIT_REPLY =
+  "You've reached today's AI limit on your plan. AI features resume tomorrow — upgrade for a higher allowance.";
+
+/** Only these feature labels are recorded against a user's AI budget. */
+const AI_FEATURES = new Set([
+  "chat",
+  "search",
+  "compose",
+  "image",
+  "translate",
+  "summarize",
+  "support",
+  "profile",
+  "organization",
+  "voice",
+]);
+
+function aiFeature(value: unknown): string {
+  const feature = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return AI_FEATURES.has(feature) ? feature : "chat";
+}
+
 /** AfuChat's built-in assistant account. */
 const AFUAI_BOT_ID = "c7ec234e-1ae8-499c-8318-6a592c5f81bb";
 
@@ -169,6 +192,26 @@ Deno.serve(async (request) => {
     }
   }
 
+  // One shared allowance per user, spent by every AI feature. Spending it here
+  // (rather than only in the chat screen) is what makes the gate global: no
+  // screen can reach the provider without drawing from the same budget.
+  let aiQuota: any = null;
+  if (!isLegacy && authData?.user) {
+    const { data: quota, error: quotaError } = await authClient.rpc("consume_ai_quota", {
+      p_feature: aiFeature(body?.feature),
+      p_cost: 1,
+    });
+    if (quotaError) {
+      // A counter outage must never take AI down for everyone.
+      console.error("[afu-ai-reply] user quota check failed", quotaError.message);
+    } else {
+      aiQuota = quota;
+      if (quota && quota.allowed === false) {
+        return json({ reply: AI_LIMIT_REPLY, code: "ai_quota_exhausted", ai_quota: quota });
+      }
+    }
+  }
+
   const apiKey = Deno.env.get("ENGAGERA_API_KEY");
   if (!apiKey) {
     console.error("[afu-ai-reply] ENGAGERA_API_KEY is not configured");
@@ -189,10 +232,12 @@ Deno.serve(async (request) => {
     // so it still lands when the user leaves the chat screen (or the app is
     // suspended) before the model answers.
     const chatId = typeof requestedChatId === "string" ? requestedChatId : "";
-    if (!chatId || isLegacy) return json({ reply });
+    if (!chatId || isLegacy) return json({ reply, ai_quota: aiQuota });
 
     const saved = await persistAfuAiReply(supabaseUrl, chatId, authData?.user?.id, reply);
-    return json(saved ? { reply, ...saved } : { reply, message_id: null, sent_at: null });
+    return json(saved
+      ? { reply, ai_quota: aiQuota, ...saved }
+      : { reply, ai_quota: aiQuota, message_id: null, sent_at: null });
   } catch (error) {
     console.error("[afu-ai-reply] Engagera chat failed", error);
     return json({ reply: "I'm having trouble connecting to AfuAI right now. Please try again in a moment." });

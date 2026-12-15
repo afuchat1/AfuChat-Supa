@@ -21,6 +21,10 @@ const OTHER_USER = "22222222-2222-2222-2222-222222222222";
 const calls = [];
 let tableRows = {};
 let chatReply = "Hi from mock";
+/** What public.get_ai_quota / consume_ai_quota answer for the next AI call. */
+let quotaAllowed = true;
+/** When true the provider call fails, so the worker must fall back. */
+let providerFails = false;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -44,12 +48,26 @@ globalThis.fetch = async (input, init = {}) => {
       return json({ error: "invalid token" }, 401);
     }
     if (parsed.pathname.startsWith("/functions/v1/chat")) {
+      if (providerFails) return json({ error: "provider unavailable" }, 502);
       return json({ message: { content: chatReply } });
+    }
+    if (parsed.pathname.startsWith("/functions/v1/afu-ai-reply")) {
+      if (providerFails) {
+        return json({ reply: "fallback reply", ai_quota: { allowed: true, used: 1, limit: 10, remaining: 9 } });
+      }
+      return json({ proxied: true, path: parsed.pathname });
     }
     if (parsed.pathname.startsWith("/functions/v1/")) {
       return json({ proxied: true, path: parsed.pathname });
     }
     if (parsed.pathname.startsWith("/rest/v1/rpc/")) {
+      if (parsed.pathname.endsWith("/consume_ai_quota") || parsed.pathname.endsWith("/get_ai_quota")) {
+        return json(
+          quotaAllowed
+            ? { allowed: true, used: 1, limit: 10, remaining: 9, tier: "free" }
+            : { allowed: false, reason: "limit_reached", used: 10, limit: 10, remaining: 0, tier: "free" },
+        );
+      }
       return json({ allowed: true });
     }
     if (parsed.pathname.startsWith("/rest/v1/")) {
@@ -205,6 +223,44 @@ check(
   r.status === 200 && r.body.reply === "Hi from mock" && !calls.some((c) => c.path === "/functions/v1/afu-ai-reply"),
   { r, paths: calls.map((c) => c.path) },
 );
+check(
+  "12a afu-ai-reply spends one shared AI action per call",
+  calls.some((c) => c.path === "/rest/v1/rpc/consume_ai_quota") && r.body.ai_quota?.used === 1,
+  { quota: r.body.ai_quota, paths: calls.map((c) => c.path) },
+);
+
+// ── 12b. a spent AI allowance stops the call before the provider ────────────
+reset();
+quotaAllowed = false;
+r = await call("/functions/v1/afu-ai-reply", {
+  method: "POST",
+  body: { messages: [{ role: "user", content: "hi" }], feature: "search" },
+});
+check(
+  "12b afu-ai-reply refuses once the user's AI allowance is spent",
+  r.status === 200 &&
+    r.body.code === "ai_quota_exhausted" &&
+    !calls.some((c) => c.path === "/functions/v1/chat"),
+  { r, paths: calls.map((c) => c.path) },
+);
+quotaAllowed = true;
+
+// ── 12c. worker falls back to the Supabase implementation when its provider
+//         call fails, instead of failing the user's request ────────────────
+reset();
+providerFails = true;
+r = await call("/functions/v1/afu-ai-reply", {
+  method: "POST",
+  body: { messages: [{ role: "user", content: "hi" }] },
+});
+check(
+  "12c afu-ai-reply falls back to Supabase when its provider call fails",
+  r.status === 200 &&
+    r.body.reply === "fallback reply" &&
+    calls.some((c) => c.path === "/functions/v1/afu-ai-reply"),
+  { r, paths: calls.map((c) => c.path) },
+);
+providerFails = false;
 
 // ── 13. support-ai-reply runs in the worker ─────────────────────────────────
 reset();
