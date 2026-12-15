@@ -24,6 +24,7 @@ import { extractEmbeddedArtwork } from "@/lib/musicArtwork";
 import type { MusicTrackInput } from "@/lib/afuMusic";
 import { useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import { useTheme } from "@/hooks/useTheme";
+import { useLanguage } from "@/context/LanguageContext";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 
 type MusicSection = "discover" | "library" | "offline" | "studio";
@@ -302,6 +303,7 @@ export default function AfuMusicApp({
 }: Props & { acoinBalance?: number }) {
   const insets = useSafeAreaInsets();
   const { colors, accent, isDark } = useTheme();
+  const { t } = useLanguage();
   const { playMusic } = useGlobalMusicPlayer();
   const handleBack = useCallback(() => {
     if (onBack) {
@@ -899,9 +901,9 @@ export default function AfuMusicApp({
       {onRequireSignIn && section !== "discover" ? (
         <EmptyState
           icon="lock-closed-outline"
-          title="Sign in to open your music"
-          message="Create a free account to keep a library, save downloads and publish your own tracks."
-          action={{ label: "Sign in", onPress: onRequireSignIn }}
+          title={t("music.guest_title")}
+          message={t("music.guest_body")}
+          action={{ label: t("music.guest_cta"), onPress: onRequireSignIn }}
         />
       ) : loading ? (
         <View style={styles.loadingState}>

@@ -176,6 +176,7 @@ export function PublicChannelScreen({ channelId }: { channelId: string }) {
             {messages.map((message) => {
               const attachmentUrl = message.attachment_url;
               const isImage = !!attachmentUrl && ["image", "gif", "sticker"].includes(String(message.attachment_type));
+              const isVideo = !!attachmentUrl && String(message.attachment_type) === "video";
               return (
                 <View
                   key={message.id}
@@ -214,6 +215,19 @@ export function PublicChannelScreen({ channelId }: { channelId: string }) {
 
                   {isImage && (
                     <Image source={{ uri: attachmentUrl as string }} style={styles.media} contentFit="cover" />
+                  )}
+
+                  {isVideo && (
+                    <TouchableOpacity
+                      style={[styles.mediaNote, { borderColor: colors.border }]}
+                      onPress={openSignIn}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="play-circle" size={22} color={accent} />
+                      <Text style={[styles.mediaNoteText, { color: colors.textMuted }]} numberOfLines={1}>
+                        {t("channel.video_placeholder")}
+                      </Text>
+                    </TouchableOpacity>
                   )}
 
                   {!!message.audio_url && (

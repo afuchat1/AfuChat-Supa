@@ -9572,17 +9572,19 @@ STRICT RULES:
   }, [listData, chatPrefs.message_grouping]);
 
   // A reaction gesture owns the press it started. Touch browsers can fire a
-  // second trigger (contextmenu, a drifted long press) a moment later, so the
-  // message options refuse to open right after one — only the reaction menu
-  // shows, never both.
-  const reactionGestureAt = useRef(0);
-  const noteReactionGesture = useCallback(() => {
-    reactionGestureAt.current = Date.now();
+  // second trigger (contextmenu, a drifted long press) a moment later, so that
+  // message's options refuse to open right after one — only the reaction menu
+  // shows, never both. The suppression is bound to the originating message, so
+  // a gesture on one bubble never blocks another bubble's options.
+  const reactionGesture = useRef<{ messageId: string; at: number } | null>(null);
+  const noteReactionGesture = useCallback((messageId: string) => {
+    reactionGesture.current = { messageId, at: Date.now() };
     setShowReactions(null);
   }, []);
 
   const openMessageOptions = useCallback((message: Message, point?: { x: number; y: number }) => {
-    if (Date.now() - reactionGestureAt.current < 800) return;
+    const gesture = reactionGesture.current;
+    if (gesture && gesture.messageId === message.id && Date.now() - gesture.at < 800) return;
     if (chatPrefs.send_haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setTextSelectionMessageId(null);
     setMessageMenuAnchor(point ?? null);
@@ -9659,7 +9661,7 @@ STRICT RULES:
             showName={!!chatInfo?.is_group && !chatInfo?.is_channel && isSenderRunEnd(index)}
             avatarSlot={!isMe && !!chatInfo?.is_group && !chatInfo?.is_channel}
             onLongPress={openMessageOptions}
-            onReactionInteract={noteReactionGesture}
+            onReactionInteract={() => noteReactionGesture(item.id)}
             onReply={(m) => { setReplyTo(m); setTimeout(() => chatInputRef.current?.focus(), 50); }}
             replyPreview={getReplyPreview(item.reply_to_message_id)}
             onTapReply={item.reply_to_message_id ? () => scrollToMessage(item.reply_to_message_id!) : undefined}
