@@ -142,7 +142,7 @@ async function executeAction(
         return !error;
       }
       case "bookmark_post": {
-        const { error } = await supabase.from("bookmarks").insert({
+        const { error } = await supabase.from("post_bookmarks").insert({
           post_id: payload.post_id,
           user_id: payload.user_id,
         });
@@ -150,7 +150,7 @@ async function executeAction(
       }
       case "unbookmark_post": {
         const { error } = await supabase
-          .from("bookmarks")
+          .from("post_bookmarks")
           .delete()
           .eq("post_id", payload.post_id)
           .eq("user_id", payload.user_id);
