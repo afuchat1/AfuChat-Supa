@@ -168,6 +168,15 @@ reset();
 r = await call("/functions/v1/cleanup-expired-stories", { method: "POST", body: {} });
 check("5 non-allowlisted function 404", r.status === 404 && r.body.error.code === "function_not_found", r);
 
+// ── 5b. voice transcription reaches the upstream function ──────────────────
+reset();
+r = await call("/functions/v1/transcribe-audio", { method: "POST", body: { audioUrl: "https://x/a.m4a" } });
+check(
+  "5b transcribe-audio is proxied, not refused",
+  r.status !== 404 && calls.some((c) => c.path.startsWith("/functions/v1/transcribe-audio")),
+  { r, calls: calls.map((c) => c.path) },
+);
+
 // ── 6. legacy stub served in-worker ─────────────────────────────────────────
 reset();
 r = await call("/functions/v1/ai-lens", { method: "POST", body: {} });

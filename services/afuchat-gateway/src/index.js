@@ -66,6 +66,7 @@ const ALLOWED_FUNCTIONS = new Set([
   "chat",
   "videos",
   "status",
+  "transcribe-audio",
   // Legacy endpoints kept so older installed builds get their 410 answer
   // instead of a 404. Neither is used by current builds.
   "ai-lens",
