@@ -105,27 +105,14 @@ export default function WalletScanPage() {
     setSending(true);
     try {
       if (currency === "nexa") {
-        const { data: ok, error } = await supabase
-          .from("profiles")
-          .update({ xp: (profile.xp || 0) - amt })
-          .eq("id", user.id)
-          .gte("xp", amt)
-          .select("id")
-          .maybeSingle();
-        if (error || !ok) { showAlert("Error", "Could not deduct Nexa."); setSending(false); return; }
-        const { error: ce } = await supabase.rpc("award_xp", {
-          p_user_id: recipient.id,
-          p_action_type: "nexa_transfer_received",
-          p_xp_amount: amt,
-          p_metadata: { from_user_id: user.id },
+        const { data: nexaResult, error: nexaError } = await supabase.rpc("process_xp_transfer", {
+          p_receiver_id: recipient.id,
+          p_amount: amt,
+          p_message: note.trim() || null,
         });
-        if (ce) {
-          await supabase.from("profiles").update({ xp: profile.xp || 0 }).eq("id", user.id);
-          showAlert("Error", "Could not credit recipient."); setSending(false); return;
+        if (nexaError || !(nexaResult as any)?.success) {
+          showAlert("Error", (nexaResult as any)?.message || "Could not deduct Nexa."); setSending(false); return;
         }
-        await supabase.from("xp_transfers").insert({
-          sender_id: user.id, receiver_id: recipient.id, amount: amt, message: note.trim() || null,
-        });
       } else {
         const result = await transferAcoin(recipient.id, amt, note);
         if (result.status !== "sent") {

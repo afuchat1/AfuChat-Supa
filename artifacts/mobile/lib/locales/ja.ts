@@ -514,6 +514,16 @@ const ja: LocaleBundle = {
     "and": "および",
   },
   semantic: {
+    "channel.public_label": "公開チャンネル",
+    "compose.min_text_hint": "あと{{count}}文字入力するか写真を添付してください",
+    "channel.unavailable_title": "このチャンネルは利用できません",
+    "channel.unavailable_body": "非公開、削除済み、またはリンクが正しくない可能性があります。",
+    "channel.sign_in_cta": "このチャンネルに参加するにはサインインしてください",
+    "music.guest_title": "ログインして音楽を開く",
+    "music.guest_body": "無料アカウントを作成すると、ライブラリの保存、ダウンロードの保存、自分のトラックの公開ができます。",
+    "music.guest_cta": "ログイン",
+    "channel.video_placeholder": "この動画を見るにはログインしてください",
+    "music.repeat_track": "このトラックをリピート",
     "navigation.chat": "チャット",
     "navigation.story": "ストーリー",
     "navigation.create": "作成",
@@ -850,6 +860,8 @@ const ja: LocaleBundle = {
     "Please enter the 6-digit code from your email.": "メールに記載の6桁のコードを入力してください。",
     "Invalid code": "無効なコード",
     "The code is incorrect or expired. Try resending.": "コードが正しくないか、期限切れです。再送信をお試しください。",
+    "Your session expired. Please sign in again.": "セッションの有効期限が切れました。もう一度サインインしてください。",
+    "You were signed out elsewhere. Please sign in again.": "別の場所でサインアウトされました。もう一度サインインしてください。",
   },
 };
 

@@ -3,7 +3,7 @@ main = "index.js"
 compatibility_date = "2026-10-21"
 workers_dev = true
 
-
-[vars]
-SUPABASE_URL = "https://rhnsjqqtdzlkvqazfcbg.supabase.co"
-SUPABASE_PUBLISHABLE_KEY = "sb_publishable_9Rp_gUujXTZs7DCp6lbMrA_FCJPRah8"
+# The Supabase URL and publishable key this worker verifies sessions with are
+# worker secrets, not committed config:
+#   npx wrangler secret put SUPABASE_URL --config services/afusearch-ocr/wrangler.toml
+#   npx wrangler secret put SUPABASE_PUBLISHABLE_KEY --config services/afusearch-ocr/wrangler.toml

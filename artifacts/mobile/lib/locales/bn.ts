@@ -514,6 +514,16 @@ const bn: LocaleBundle = {
     "and": "এবং"
   },
   semantic: {
+    "channel.public_label": "সর্বজনীন চ্যানেল",
+    "compose.min_text_hint": "আরও {{count}}টি অক্ষর যোগ করুন বা ছবি সংযুক্ত করুন",
+    "channel.unavailable_title": "এই চ্যানেলটি উপলব্ধ নয়",
+    "channel.unavailable_body": "এটি ব্যক্তিগত হতে পারে, মুছে ফেলা হয়েছে, বা লিঙ্কটি ভুল হতে পারে।",
+    "channel.sign_in_cta": "এই চ্যানেলে যোগ দিতে সাইন ইন করুন",
+    "music.guest_title": "আপনার সঙ্গীত খুলতে সাইন ইন করুন",
+    "music.guest_body": "লাইব্রেরি রাখতে, ডাউনলোড সংরক্ষণ করতে এবং নিজের ট্র্যাক প্রকাশ করতে বিনামূল্যে অ্যাকাউন্ট তৈরি করুন।",
+    "music.guest_cta": "সাইন ইন করুন",
+    "channel.video_placeholder": "এই ভিডিওটি দেখতে সাইন ইন করুন",
+    "music.repeat_track": "এই ট্র্যাকটি পুনরাবৃত্তি করুন",
     "navigation.chat": "চ্যাট",
     "navigation.story": "স্টোরি",
     "navigation.create": "তৈরি করুন",
@@ -849,7 +859,9 @@ const bn: LocaleBundle = {
     "Enter code": "কোড লিখুন",
     "Please enter the 6-digit code from your email.": "অনুগ্রহ করে আপনার ইমেইলে পাওয়া ৬ সংখ্যার কোডটি লিখুন।",
     "Invalid code": "অবৈধ কোড",
-    "The code is incorrect or expired. Try resending.": "কোডটি ভুল বা মেয়াদোত্তীর্ণ। আবার পাঠানোর চেষ্টা করুন।"
+    "The code is incorrect or expired. Try resending.": "কোডটি ভুল বা মেয়াদোত্তীর্ণ। আবার পাঠানোর চেষ্টা করুন।",
+    "Your session expired. Please sign in again.": "আপনার সেশন শেষ হয়ে গেছে। অনুগ্রহ করে আবার সাইন ইন করুন।",
+    "You were signed out elsewhere. Please sign in again.": "আপনি অন্য জায়গায় সাইন আউট হয়েছেন। অনুগ্রহ করে আবার সাইন ইন করুন।"
   },
 };
 

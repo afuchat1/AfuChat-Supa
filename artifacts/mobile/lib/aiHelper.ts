@@ -1,13 +1,26 @@
-import { SUPABASE_URL as supabaseUrl, SUPABASE_ANON_KEY as supabaseAnonKey } from "./env";
+import { SUPABASE_EDGE_URL as supabaseEdgeUrl, SUPABASE_ANON_KEY as supabaseAnonKey } from "./env";
+import { messageFromResponse } from "./apiErrors";
 import { protectAfuChatBrand } from "./brandName";
+import { syncAiBudget } from "./featureUsage";
 import { supabase } from "@/lib/supabase";
+
+/** Raised when the user's shared daily AI allowance is spent. */
+export class AiQuotaError extends Error {
+  quota: { used?: number; limit?: number; remaining?: number; tier?: string } | null;
+
+  constructor(quota: { used?: number; limit?: number; remaining?: number; tier?: string } | null) {
+    super("AI limit reached");
+    this.name = "AiQuotaError";
+    this.quota = quota ?? null;
+  }
+}
 
 /**
  * Returns the Supabase edge function base URL.
  * Used for non-AI edge functions (image generation, audio transcription, etc.).
  */
 function getEdgeFnBase(): string {
-  return `${supabaseUrl}/functions/v1`;
+  return supabaseEdgeUrl;
 }
 
 /** Common auth headers for Supabase edge function calls (anon key — works for verify_jwt:false functions). */
@@ -45,6 +58,11 @@ export async function aiRequestHeaders(): Promise<Record<string, string>> {
 interface AskAiOptions {
   fast?: boolean;
   maxTokens?: number;
+  /**
+   * Which feature is spending the AI action. Recorded against the user's
+   * shared daily budget; it does not change the allowance itself.
+   */
+  feature?: "chat" | "search" | "compose" | "image" | "translate" | "summarize" | "profile" | "organization" | "voice";
 }
 
 export async function askAi(prompt: string, systemPrompt?: string, options?: AskAiOptions): Promise<string> {
@@ -61,13 +79,17 @@ export async function askAi(prompt: string, systemPrompt?: string, options?: Ask
       messages,
       fast: options?.fast ?? false,
       max_tokens: options?.maxTokens,
+      feature: options?.feature ?? "chat",
     }),
   });
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`AI request failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}`);
+    throw new Error(await messageFromResponse(response, `AI request failed (${response.status})`));
   }
   const data = await response.json();
+  // The server spends the user's shared AI action; mirror its count locally so
+  // every screen shows the same remaining allowance.
+  if (data?.ai_quota?.used != null) void syncAiBudget(Number(data.ai_quota.used));
+  if (data?.code === "ai_quota_exhausted") throw new AiQuotaError(data.ai_quota ?? null);
   return data.reply || "Sorry, I couldn't generate a response.";
 }
 
@@ -86,8 +108,7 @@ export async function aiGenerateImage(prompt: string): Promise<string> {
     body: JSON.stringify({ prompt: safePrompt }),
   });
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`Image generation failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}`);
+    throw new Error(await messageFromResponse(response, `Image generation failed (${response.status})`));
   }
 
   const data = await response.json();
@@ -116,7 +137,7 @@ export async function aiEnhancePost(content: string): Promise<string> {
   return askAi(
     `Improve this social media post. Keep it under 280 characters. Make it more engaging but keep the same meaning and tone. Only return the improved text, nothing else:\n\n${content}`,
     "You are a social media writing assistant. Return ONLY the improved post text. No quotes, no explanations, no prefixes like 'Here's'. Just the improved text.",
-    { fast: true, maxTokens: 200 }
+    { fast: true, maxTokens: 200, feature: "compose" }
   );
 }
 
@@ -152,7 +173,7 @@ export async function aiSummarizeChat(messages: { sender: string; content: strin
   return askAi(
     `Summarize this chat in 2-3 concise bullet points:\n\n${transcript}`,
     "Conversation summarizer. Brief bullet points using • character. Key topics only. Be very concise.",
-    { fast: true, maxTokens: 250 }
+    { fast: true, maxTokens: 250, feature: "summarize" }
   );
 }
 
@@ -247,7 +268,7 @@ export async function aiTranslateMessage(text: string, targetLang: string): Prom
   const translated = await askAi(
     `Translate to ${targetLang}. Keep every placeholder exactly unchanged. Return ONLY the translation:\n\n${brandProtected.text}`,
     "Translator. Return ONLY translated text.",
-    { fast: true, maxTokens: 200 }
+    { fast: true, maxTokens: 200, feature: "translate" }
   );
   return brandProtected.restore(translated) ?? text;
 }

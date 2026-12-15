@@ -1,11 +1,21 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
 import { Platform } from "react-native";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./env";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, API_BASE_URL } from "./env";
 import { reportNetworkResponse } from "./offlineStore";
 
 export const supabaseUrl = SUPABASE_URL;
 export const supabaseAnonKey = SUPABASE_ANON_KEY;
+
+// Configuration is environment-supplied (see lib/env.ts). Fail with the fix in
+// the message instead of an opaque SDK error, and never fall back to a literal.
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error(
+    "AfuChat is not configured for this build: set EXPO_PUBLIC_SUPABASE_URL and " +
+      "EXPO_PUBLIC_SUPABASE_ANON_KEY in the build environment.",
+  );
+}
 
 // ─── Suppress expected Supabase refresh-token errors ────────────────────────
 // When the app starts with a stale/revoked refresh token in storage, Supabase
@@ -74,6 +84,35 @@ class StaticRenderWebSocket {
 
 const SUPABASE_REQUEST_TIMEOUT_MS = 45_000;
 const RETRYABLE_READ_STATUSES = new Set([408, 425, 429, 502, 503, 504]);
+
+// ─── AfuChat API gateway routing ────────────────────────────────────────────
+// Every SDK call (auth, REST, storage, edge functions) is rewritten from
+// <project>.supabase.co onto our own backend. Realtime keeps its direct
+// WebSocket to Supabase, which is a transport the gateway does not proxy.
+const GATEWAY_BASE = API_BASE_URL.replace(/\/+$/, "");
+const SUPABASE_ORIGIN = new URL(supabaseUrl).origin;
+const GATEWAY_PATH_PATTERN = /^\/(auth|rest|storage|functions)\/v1\//;
+
+function toGatewayUrl(rawUrl: string): string | null {
+  if (!GATEWAY_BASE || !rawUrl.startsWith(`${SUPABASE_ORIGIN}/`)) return null;
+  const path = rawUrl.slice(SUPABASE_ORIGIN.length);
+  return GATEWAY_PATH_PATTERN.test(path) ? `${GATEWAY_BASE}${path}` : null;
+}
+
+function routeThroughGateway(input: RequestInfo | URL): RequestInfo | URL {
+  if (!GATEWAY_BASE) return input;
+  try {
+    if (typeof input === "string") return toGatewayUrl(input) ?? input;
+    if (typeof URL !== "undefined" && input instanceof URL) return toGatewayUrl(input.toString()) ?? input;
+    if (typeof Request !== "undefined" && input instanceof Request) {
+      const next = toGatewayUrl(input.url);
+      return next ? new Request(next, input) : input;
+    }
+  } catch {
+    // A body that cannot be re-wrapped stays on the direct Supabase path.
+  }
+  return input;
+}
 
 async function fetchOnceWithTimeout(
   input: RequestInfo | URL,
@@ -150,7 +189,8 @@ function retryDelay(response?: Response): number {
 }
 
 export const fetchWithTimeout: typeof fetch = async (input, init) => {
-  const method = String(init?.method ?? (input as any)?.method ?? "GET").toUpperCase();
+  const target = routeThroughGateway(input);
+  const method = String(init?.method ?? (target as any)?.method ?? "GET").toUpperCase();
   const callerSignal = getCallerSignal(input, init);
   const canRetry = method === "GET" && !callerSignal?.aborted;
   const maxAttempts = canRetry ? 2 : 1;
@@ -158,7 +198,7 @@ export const fetchWithTimeout: typeof fetch = async (input, init) => {
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      const response = await fetchOnceWithTimeout(input, init);
+      const response = await fetchOnceWithTimeout(target, init);
       if (
         canRetry &&
         attempt + 1 < maxAttempts &&
@@ -214,6 +254,48 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     ...(isStaticRender ? { transport: StaticRenderWebSocket as any } : {}),
   },
 });
+
+let sessionRecovery: Promise<Session | null> | null = null;
+
+/**
+ * Re-establish the signed-in session after a restart.
+ *
+ * A refresh token rotates every time it is redeemed, so the copy kept in the
+ * app's account list can be one rotation behind the one supabase-js persisted.
+ * Presenting that stale copy to GoTrue answers `400 refresh_token_already_used`
+ * and the user is signed out. Ask the SDK for its own session first, and only
+ * fall back to the stored token when the SDK has none — re-reading once in case
+ * the fallback lost a race with the SDK's automatic refresh.
+ *
+ * Concurrent callers share one attempt, so the app never redeems the same token
+ * twice.
+ */
+export function ensureLiveSession(preferredRefreshToken?: string | null): Promise<Session | null> {
+  if (sessionRecovery) return sessionRecovery;
+
+  sessionRecovery = (async () => {
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data.session) return data.session;
+
+      if (!preferredRefreshToken) return null;
+
+      const { data: refreshed } = await supabase.auth.refreshSession({
+        refresh_token: preferredRefreshToken,
+      });
+      if (refreshed.session) return refreshed.session;
+
+      const { data: retried } = await supabase.auth.getSession();
+      return retried.session ?? null;
+    } catch {
+      return null;
+    } finally {
+      sessionRecovery = null;
+    }
+  })();
+
+  return sessionRecovery;
+}
 
 /**
  * Return the current non-expired Supabase session for background services.

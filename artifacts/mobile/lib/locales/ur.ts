@@ -514,6 +514,16 @@ const ur: LocaleBundle = {
     "and": "اور"
   },
   semantic: {
+    "channel.public_label": "عوامی چینل",
+    "compose.min_text_hint": "مزید {{count}} حروف شامل کریں یا تصویر منسلک کریں",
+    "channel.unavailable_title": "یہ چینل دستیاب نہیں ہے",
+    "channel.unavailable_body": "یہ نجی ہو سکتا ہے، حذف ہو چکا ہو، یا لنک غلط ہو۔",
+    "channel.sign_in_cta": "اس چینل میں شامل ہونے کے لیے سائن اِن کریں",
+    "music.guest_title": "اپنا میوزک کھولنے کے لیے سائن ان کریں",
+    "music.guest_body": "لائبریری رکھنے، ڈاؤن لوڈ محفوظ کرنے اور اپنے ٹریک شائع کرنے کے لیے مفت اکاؤنٹ بنائیں۔",
+    "music.guest_cta": "سائن ان کریں",
+    "channel.video_placeholder": "یہ ویڈیو دیکھنے کے لیے سائن ان کریں",
+    "music.repeat_track": "یہ ٹریک دہرائیں",
     "navigation.chat": "چیٹ",
     "navigation.story": "اسٹوری",
     "navigation.create": "بنائیں",
@@ -849,7 +859,9 @@ const ur: LocaleBundle = {
     "Enter code": "کوڈ درج کریں",
     "Please enter the 6-digit code from your email.": "براہ کرم اپنی ای میل سے موصولہ 6 ہندسوں کا کوڈ درج کریں۔",
     "Invalid code": "غلط کوڈ",
-    "The code is incorrect or expired. Try resending.": "یہ کوڈ غلط ہے یا اس کی میعاد ختم ہو چکی ہے۔ دوبارہ بھیجنے کی کوشش کریں۔"
+    "The code is incorrect or expired. Try resending.": "یہ کوڈ غلط ہے یا اس کی میعاد ختم ہو چکی ہے۔ دوبارہ بھیجنے کی کوشش کریں۔",
+    "Your session expired. Please sign in again.": "آپ کا سیشن ختم ہو گیا ہے۔ براہ کرم دوبارہ سائن ان کریں۔",
+    "You were signed out elsewhere. Please sign in again.": "آپ کو کسی اور جگہ سے سائن آؤٹ کر دیا گیا ہے۔ براہ کرم دوبارہ سائن ان کریں۔"
   },
 };
 

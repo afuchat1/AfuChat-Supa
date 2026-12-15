@@ -23,7 +23,7 @@ import * as Haptics from "@/lib/haptics";
 import * as ImageManipulator from "expo-image-manipulator";
 import { ImageManipulator as ImageManipulatorModule } from "expo-image-manipulator";
 import { supabase } from "@/lib/supabase";
-import { uploadAvatarWithError, uploadToStorage } from "@/lib/mediaUpload";
+import { deleteReplacedImage, uploadAvatarWithError, uploadToStorage } from "@/lib/mediaUpload";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
@@ -582,6 +582,11 @@ export default function EditProfileScreen() {
     } else {
       if (nameChanged)   storage.setString(KEYS.NAME_CHANGED_AT_PREFIX   + user!.id, Date.now().toString());
       patchProfile({ ...updateData, ...(handleChanged ? { handle: cleanHandle } : {}) });
+      // The profile now points at the new picture, so the replaced one is dead
+      // weight in AfuCloud storage — remove it. Never blocks the save.
+      if (newAvatarUrl && profile?.avatar_url && profile.avatar_url !== newAvatarUrl) {
+        void deleteReplacedImage(profile.avatar_url);
+      }
       if (router.canGoBack()) router.back(); else router.replace("/(tabs)/me" as any);
     }
     setSaving(false);

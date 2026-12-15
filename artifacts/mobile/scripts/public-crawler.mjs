@@ -1,10 +1,17 @@
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "https://rhnsjqqtdzlkvqazfcbg.supabase.co";
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJobnNqcXF0ZHpsa3ZxYXpmY2JnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE2NzA4NjksImV4cCI6MjA3NzI0Njg2OX0.j8zuszO1K6Apjn-jRiVUyZeqe3Re424xyOho9qDl_oY";
+// The crawler talks to the public API, so it needs the same public client
+// configuration the app build uses. Values come from the environment — never
+// from a literal in this file.
+const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
+const SUPABASE_ANON_KEY = (
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  ""
+).trim();
 const CACHE_TTL_MS = 60_000;
 const cache = new Map();
 
 const RESERVED_HANDLES = new Set([
-  "browser", "onboarding", "welcome", "settings", "wallet", "shop", "chat", "music",
+  "browser", "onboarding", "welcome", "settings", "wallet", "shop", "chat", "music", "apps",
   "discover", "video", "shorts", "moments", "match", "games", "ai", "support",
   "company", "freelance", "article", "channel", "group", "join", "my-posts",
   "profile", "post", "stories", "red-envelope", "mini-programs", "gifts", "p",
@@ -419,9 +426,42 @@ function companyContent(company) {
   };
 }
 
+/**
+ * AfuMusic is indexed as the app's own page. This only supplies the metadata
+ * and the public track list injected into the real /app/afumusic document.
+ */
+async function musicContent() {
+  const tracks = await publicMusicTracks();
+  const free = (Array.isArray(tracks) ? tracks : []).filter(
+    (track) => track?.id && Number(track.price_acoin) === 0 && track.status === "published",
+  );
+  return {
+    title: "AfuMusic — free music from independent creators",
+    description: free.length
+      ? `Listen to ${free.length} free tracks from independent creators on AfuMusic, part of AfuChat.`
+      : "Discover and listen to free music from independent creators on AfuMusic, part of AfuChat.",
+    canonicalPath: "/app/afumusic",
+    schemaType: "CollectionPage",
+    schema: {
+      mainEntity: {
+        "@type": "ItemList",
+        numberOfItems: free.length,
+        itemListElement: free.slice(0, 100).map((track, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          name: text(track.title) || "Free track",
+          url: "https://afuchat.com/app/afumusic",
+        })),
+      },
+    },
+  };
+}
+
 async function contentForPath(pathname) {
   const segments = pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean).map(routePart);
   if (!segments.length) return null;
+
+  if (segments[0] === "app" && segments[1] === "afumusic") return musicContent();
 
   if (segments.length === 1 && !RESERVED_HANDLES.has(segments[0].toLowerCase())) {
     const profile = await profileByHandle(segments[0].replace(/^@/, "").toLowerCase());

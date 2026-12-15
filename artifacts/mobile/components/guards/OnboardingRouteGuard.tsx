@@ -6,9 +6,10 @@ import {
   getOnboardingGateAction,
   getOnboardingGateStatus,
 } from "@/lib/onboardingState";
+import { isKnownInternalRoutePattern, isPublicProfilePath } from "@/lib/routeCatalog";
+import { LOGIN_ROUTE, currentRedirectTarget, loginRouteWithNext } from "@/lib/authRedirectTarget";
 
 const ONBOARDING_ROUTE = "/onboarding";
-const LOGIN_ROUTE = "/(auth)/login";
 
 // The only places a signed-in user may stand while profile setup is unfinished:
 // the setup flow itself, plus the signed-out surfaces so they can leave.
@@ -34,6 +35,74 @@ function isAllowedWhilePending(pathname: string): boolean {
   );
 }
 
+// Routes a signed-out visitor may open. Everything else is an account screen,
+// so a direct visit (deep link, refresh, back/forward) is sent to sign-in
+// instead of rendering a page with no identity behind it.
+const PUBLIC_GUEST_ROUTES = [
+  "/welcome",
+  "/language-select",
+  "/login",
+  "/register",
+  "/auth",
+  "/reset-password",
+  "/forgot-password",
+  "/callback",
+  "/oauth",
+  "/discover",
+  // AfuMusic is public listening: guests browse the catalog and are asked to
+  // sign in only when they play a track. The app directory is public too, so a
+  // guest can find it; sensitive apps stay behind the gate.
+  "/app/afumusic",
+  "/apps",
+  "/post",
+  "/p",
+  "/article",
+  "/video",
+  "/share",
+  "/join",
+  "/about",
+  "/terms",
+  "/privacy",
+  "/help",
+  "/support",
+  "/account-deletion",
+  "/child-safety",
+  "/profile-private",
+  "/profile-not-found",
+];
+
+// Public content pages that search engines, AI agents and shared links open
+// without an account. Creation and management screens stay behind the gate.
+// `/channel/<id>` is listed because the sitemap publishes every public channel
+// there: a guest gets the read-only public channel page, while the channel
+// creation and management screens stay gated.
+const PUBLIC_CONTENT_ROUTE_PATTERNS = [
+  /^\/company\/(?!create$|manage$)[^/]+$/,
+  /^\/contact\/[^/]+$/,
+  /^\/id\/[^/]+$/,
+  /^\/channel\/(?!create$|intro$|broadcast$)[^/]+$/,
+];
+
+function isPublicGuestRoute(pathname: string): boolean {
+  if (!pathname) return true;
+  // The root handoff owns boot routing; index.tsx applies its own gate.
+  if (pathname === "/" || pathname === "/index") return true;
+  if (
+    PUBLIC_GUEST_ROUTES.some(
+      (allowed) => pathname === allowed || pathname.startsWith(`${allowed}/`),
+    )
+  ) {
+    return true;
+  }
+  // Profile pages, public channels and company pages are indexed public
+  // content, so a visitor without a session still gets the real page.
+  if (isPublicProfilePath(pathname)) return true;
+  if (PUBLIC_CONTENT_ROUTE_PATTERNS.some((pattern) => pattern.test(pathname))) return true;
+  // Anything that is not a declared app route is the public profile fallback
+  // ([handle].tsx) or the not-found screen, so shared profile links still open.
+  return !isKnownInternalRoutePattern(pathname);
+}
+
 function isAuthRoute(pathname: string): boolean {
   if (!pathname) return true;
   return ALLOWED_WHILE_PENDING.some(
@@ -56,9 +125,11 @@ function isAuthRoute(pathname: string): boolean {
  * so the decision also survives a cold start without waiting for the network.
  */
 export function OnboardingRouteGuard() {
-  const { user, profile, loading, isAuthenticated, authSettled } = useAuth();
+  const { session, user, profile, loading, isAuthenticated, authSettled } =
+    useAuth();
   const pathname = usePathname();
   const userId = user?.id ?? null;
+  const signedIn = Boolean(userId || session?.user?.id);
   const status = getOnboardingGateStatus(
     userId,
     profile?.onboarding_completed,
@@ -67,7 +138,19 @@ export function OnboardingRouteGuard() {
   const action = getOnboardingGateAction(status, isAuthenticated);
 
   useEffect(() => {
-    if (loading || !authSettled || !userId) return;
+    if (loading || !authSettled) return;
+
+    // No session at all: a protected page is not rendered for a visitor who
+    // has nothing to render it for — send them to sign-in instead.
+    if (!signedIn) {
+      if (isPublicGuestRoute(pathname)) return;
+      // Remember the page so sign-in lands the visitor back on it.
+      safeRouter.replace(loginRouteWithNext(currentRedirectTarget(pathname)));
+      return;
+    }
+
+    // A session without its profile yet: wait for the account to resolve.
+    if (!userId) return;
     if (action === "wait" || action === "allow") return;
 
     if (action === "onboarding") {
@@ -78,7 +161,7 @@ export function OnboardingRouteGuard() {
 
     if (isAuthRoute(pathname)) return;
     safeRouter.replace(LOGIN_ROUTE);
-  }, [loading, authSettled, userId, action, pathname]);
+  }, [loading, authSettled, signedIn, userId, action, pathname]);
 
   return null;
 }

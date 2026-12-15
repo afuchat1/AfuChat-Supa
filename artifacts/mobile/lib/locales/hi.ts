@@ -542,6 +542,16 @@ const hi: LocaleBundle = {
     "and": "और"
   },
   semantic: {
+    "channel.public_label": "सार्वजनिक चैनल",
+    "compose.min_text_hint": "{{count}} और अक्षर जोड़ें या फ़ोटो संलग्न करें",
+    "channel.unavailable_title": "यह चैनल उपलब्ध नहीं है",
+    "channel.unavailable_body": "यह निजी हो सकता है, हटा दिया गया हो, या लिंक गलत हो सकता है।",
+    "channel.sign_in_cta": "इस चैनल से जुड़ने के लिए साइन इन करें",
+    "music.guest_title": "अपना संगीत खोलने के लिए साइन इन करें",
+    "music.guest_body": "लाइब्रेरी रखने, डाउनलोड सहेजने और अपने ट्रैक प्रकाशित करने के लिए मुफ़्त खाता बनाएं।",
+    "music.guest_cta": "साइन इन करें",
+    "channel.video_placeholder": "यह वीडियो देखने के लिए साइन इन करें",
+    "music.repeat_track": "इस ट्रैक को दोहराएँ",
     "navigation.chat": "चैट",
     "navigation.story": "स्टोरी",
     "navigation.create": "बनाएँ",
@@ -877,8 +887,10 @@ const hi: LocaleBundle = {
     "Enter code": "कोड दर्ज करें",
     "Please enter the 6-digit code from your email.": "कृपया अपने ईमेल का 6 अंकों का कोड दर्ज करें।",
     "Invalid code": "अमान्य कोड",
-    "The code is incorrect or expired. Try resending.": "कोड गलत है या समाप्त हो गया है। फिर से भेजने की कोशिश करें।"
-  }
+    "The code is incorrect or expired. Try resending.": "कोड गलत है या समाप्त हो गया है। फिर से भेजने की कोशिश करें।",
+    "Your session expired. Please sign in again.": "आपका सत्र समाप्त हो गया है। कृपया फिर से साइन इन करें।",
+    "You were signed out elsewhere. Please sign in again.": "आपको कहीं और से साइन आउट कर दिया गया है। कृपया फिर से साइन इन करें।"
+  },
 };
 
 export default hi;

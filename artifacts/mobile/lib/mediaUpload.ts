@@ -17,6 +17,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { fetchWithTimeout, supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
+import { SUPABASE_EDGE_URL } from "./env";
 import * as FileSystem from "expo-file-system/legacy";
 import { FileSystemUploadType } from "expo-file-system/legacy";
 import { compressForUpload, withCompressedExtension } from "./mediaCompression";
@@ -41,7 +42,7 @@ export async function cleanupPreparedMediaForUpload(fileUri: string): Promise<vo
 }
 
 function getUploadsBase(): string {
-  return `${supabaseUrl}/functions/v1/uploads`;
+  return `${SUPABASE_EDGE_URL}/uploads`;
 }
 
 function uploadsUrl(action: string): string {
@@ -881,6 +882,172 @@ export async function getSignedR2ReadUrl(
   }
 }
 
+/** AfuCloud's image endpoint only accepts these; the worker enforces the same. */
+const AFUCLOUD_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+
+async function afucloudRequest(
+  token: string,
+  action: "upload-url" | "confirm-upload",
+  body: Record<string, unknown>,
+): Promise<{ data: any; error: string | null }> {
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(`${SUPABASE_EDGE_URL}/afucloud-images/${action}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(await edgeFnHeaders(token)),
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (e: any) {
+    return { data: null, error: `Network error: ${e?.message || e}` };
+  }
+  const text = await response.text().catch(() => "");
+  if (!text || text.trimStart().startsWith("<")) {
+    return { data: null, error: "Upload service unreachable" };
+  }
+  let json: any = null;
+  try { json = JSON.parse(text); } catch {
+    return { data: null, error: `Upload failed (HTTP ${response.status})` };
+  }
+  if (!response.ok) {
+    return { data: null, error: json?.error || `Upload failed (HTTP ${response.status})` };
+  }
+  return { data: json, error: null };
+}
+
+/**
+ * Upload a still image to AfuCloud.
+ *
+ * The bytes travel from the device straight to AfuCloud storage; the gateway
+ * only signs the upload and confirms it, so the project key stays server-side.
+ */
+export async function uploadImageToAfuCloud(
+  fileUri: string,
+  contentType: string,
+): Promise<{ publicUrl: string | null; error: string | null }> {
+  const token = await getAccessToken();
+  if (!token) return { publicUrl: null, error: "Not authenticated" };
+
+  const extension = contentType.split("/")[1]?.replace("jpeg", "jpg") || "jpg";
+  const start = await afucloudRequest(token, "upload-url", {
+    filename: `image_${Date.now()}.${extension}`,
+    contentType,
+  });
+  const { uploadUrl, imageId, key } = start.data || {};
+  if (!uploadUrl || !imageId || !key) {
+    return { publicUrl: null, error: start.error || "Upload could not be started." };
+  }
+
+  let size = 0;
+  try {
+    if (fileUri.startsWith("data:") || fileUri.startsWith("blob:") || Platform.OS === "web") {
+      const blob = await fileUriToBlob(fileUri, contentType);
+      size = blob.size;
+      const put = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": contentType },
+        body: blob as any,
+      });
+      if (!put.ok) return { publicUrl: null, error: `Upload failed (HTTP ${put.status})` };
+    } else {
+      // Native: stream the file without loading it into memory.
+      const info = await FileSystem.getInfoAsync(fileUri);
+      size = typeof (info as any)?.size === "number" ? (info as any).size : 0;
+      const put = await FileSystem.uploadAsync(uploadUrl, fileUri, {
+        httpMethod: "PUT",
+        uploadType: FileSystemUploadType.BINARY_CONTENT,
+        headers: { "Content-Type": contentType },
+      });
+      if (put.status < 200 || put.status >= 300) {
+        return { publicUrl: null, error: `Upload failed (HTTP ${put.status})` };
+      }
+    }
+  } catch (e: any) {
+    return { publicUrl: null, error: `Upload failed: ${e?.message || e}` };
+  }
+
+  if (!size) return { publicUrl: null, error: "The selected image is empty." };
+  if (size > AFUCLOUD_IMAGE_MAX_BYTES) {
+    return { publicUrl: null, error: "That image is too large." };
+  }
+
+  const confirm = await afucloudRequest(token, "confirm-upload", { imageId, key, size });
+  if (!confirm.data?.url) {
+    return { publicUrl: null, error: confirm.error || "Upload could not be confirmed." };
+  }
+  return { publicUrl: confirm.data.url, error: null };
+}
+
+/**
+ * Remove a replaced AfuCloud image so storage is not spent on files nothing
+ * points at any more. Only our own CDN images qualify; the worker re-checks the
+ * project before deleting. Failures are ignored — a stale file is harmless and
+ * must never make replacing a picture fail.
+ */
+export async function deleteAfuCloudImage(imageUrl: string): Promise<void> {
+  if (!imageUrl.startsWith("https://cdn.afuchat.com/cloud/images/")) return;
+  try {
+    const token = await getAccessToken();
+    if (!token) return;
+    await fetchWithTimeout(`${SUPABASE_EDGE_URL}/afucloud-images/delete-image`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(await edgeFnHeaders(token)),
+      },
+      body: JSON.stringify({ url: imageUrl }),
+    });
+  } catch {
+    // Best effort: the new picture is already saved.
+  }
+}
+
+/**
+ * R2 object key behind a media CDN URL: `cdn.afuchat.com/avatars/<id>/x.jpg`
+ * is stored as the key `avatars/<id>/x.jpg` in the media bucket.
+ */
+function r2ObjectKey(mediaUrl: string): string | null {
+  const match = mediaUrl.match(/^https:\/\/cdn\.afuchat\.com\/((?:avatars|banners)\/[^?#]+)$/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Hard-deletes an R2 object that a media URL points at. The uploads function
+ * only allows removing objects under the caller's own id.
+ */
+export async function deleteStorageObject(mediaUrl: string): Promise<void> {
+  const key = r2ObjectKey(mediaUrl);
+  if (!key) return;
+  try {
+    const token = await getAccessToken();
+    if (!token) return;
+    await fetchWithTimeout(`${SUPABASE_EDGE_URL}/uploads/object`, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        ...(await edgeFnHeaders(token)),
+      },
+      body: JSON.stringify({ key }),
+    });
+  } catch {
+    // Best effort: the new picture is already saved.
+  }
+}
+
+/**
+ * Deletes the picture a profile just replaced, whichever store holds it:
+ * AfuCloud delivery URLs and R2 media URLs are removed from their own backend.
+ */
+export async function deleteReplacedImage(imageUrl: string): Promise<void> {
+  if (!imageUrl) return;
+  if (imageUrl.startsWith("https://cdn.afuchat.com/cloud/images/")) {
+    return deleteAfuCloudImage(imageUrl);
+  }
+  return deleteStorageObject(imageUrl);
+}
+
 export async function uploadAvatar(userId: string, imageUri: string): Promise<string | null> {
   const result = await uploadAvatarWithError(userId, imageUri);
   if (result.error) console.warn("Avatar upload failed:", result.error);
@@ -897,6 +1064,18 @@ export async function uploadAvatarWithError(
   const safeExt = ["png", "webp"].includes(ext) ? ext : "jpg";
   const fileName = `${userId}/avatar_${Date.now()}.${safeExt}`;
   const contentType = `image/${safeExt === "jpg" ? "jpeg" : safeExt}`;
+
+  // Avatars go to AfuCloud; the R2 path stays as the fallback so a provider
+  // outage never blocks someone from finishing their profile.
+  try {
+    const prepared = await compressForUpload(imageUri, contentType);
+    const uploaded = await uploadImageToAfuCloud(prepared.uri, prepared.mime || contentType);
+    if (uploaded.publicUrl) return { publicUrl: uploaded.publicUrl, error: null };
+    console.warn("AfuCloud avatar upload failed, using R2:", uploaded.error);
+  } catch (e: any) {
+    console.warn("AfuCloud avatar upload failed, using R2:", e?.message || e);
+  }
+
   return uploadToStorage("avatars", fileName, imageUri, contentType);
 }
 

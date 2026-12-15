@@ -194,153 +194,51 @@ export async function placeOrder(params: {
   items: { productId: string; qty: number; unitPrice: number; name: string; image?: string }[];
   deliveryNote?: string;
 }): Promise<{ success: boolean; orderId?: string; error?: string }> {
-  const { buyerId, buyerAcoin, shopId, sellerId, items, deliveryNote } = params;
+  const { buyerAcoin, shopId, sellerId, items, deliveryNote } = params;
   const totalAcoin = items.reduce((s, i) => s + i.unitPrice * i.qty, 0);
-  const fee = Math.ceil(totalAcoin * PLATFORM_FEE_PCT / 100);
-  const sellerReceives = totalAcoin - fee;
 
   if (buyerAcoin < totalAcoin) return { success: false, error: "Insufficient AfuPay balance" };
   if (totalAcoin <= 0) return { success: false, error: "Cart is empty" };
 
-  const { error: deductErr, data: deductData } = await supabase
-    .from("profiles")
-    .update({ acoin: buyerAcoin - totalAcoin })
-    .eq("id", buyerId)
-    .eq("acoin", buyerAcoin)
-    .select("acoin")
-    .single();
-
-  if (deductErr || !deductData) {
-    return { success: false, error: "Payment failed. Your balance may have changed. Please try again." };
-  }
-
-  const { data: order, error: orderErr } = await supabase
-    .from("shop_orders")
-    .insert({
-      buyer_id: buyerId,
-      seller_id: sellerId,
-      shop_id: shopId,
-      total_acoin: totalAcoin,
-      escrowed_acoin: sellerReceives,
-      status: "paid",
-      escrow_status: "held",
-      delivery_note: deliveryNote || null,
+  // Price, stock, escrow and the buyer's debit settle server-side in one
+  // transaction, so a failure can no longer leave a charged wallet behind.
+  const { data, error } = await supabase
+    .rpc("shop_place_order", {
+      p_shop_id: shopId,
+      p_seller_id: sellerId,
+      p_items: items.map((i) => ({ productId: i.productId, qty: i.qty })),
+      p_delivery_note: deliveryNote || null,
     })
-    .select("id")
-    .single();
+    .retry(false);
 
-  if (orderErr || !order) {
-    await supabase.from("profiles").update({ acoin: buyerAcoin }).eq("id", buyerId);
-    return { success: false, error: "Failed to create order. Your balance has been restored." };
+  if (error) return { success: false, error: "Payment failed. Please try again." };
+
+  const result = (data ?? {}) as { success?: boolean; message?: string; order_id?: string };
+  if (!result.success || !result.order_id) {
+    return { success: false, error: result.message || "Payment failed. Please try again." };
   }
 
-  await supabase.from("shop_order_items").insert(
-    items.map((i) => ({
-      order_id: order.id,
-      product_id: i.productId,
-      quantity: i.qty,
-      unit_price_acoin: i.unitPrice,
-      snapshot_name: i.name,
-      snapshot_image: i.image || null,
-    }))
-  );
-
-  for (const i of items) {
-    const { data: prod } = await supabase.from("shop_products").select("sales_count, stock, is_unlimited_stock").eq("id", i.productId).single();
-    if (prod) {
-      const updates: any = { sales_count: (prod.sales_count || 0) + i.qty };
-      if (!prod.is_unlimited_stock) updates.stock = Math.max(0, (prod.stock || 0) - i.qty);
-      await supabase.from("shop_products").update(updates).eq("id", i.productId);
-    }
-  }
-
-  await supabase.from("acoin_transactions").insert([
-    {
-      user_id: buyerId,
-      amount: -totalAcoin,
-      transaction_type: "shop_purchase_escrow",
-      metadata: { order_id: order.id, shop_id: shopId, note: "Held in escrow until delivery confirmed" },
-    },
-  ]);
-
-  await supabase.from("shopping_cart").delete().eq("user_id", buyerId).in("product_id", items.map((i) => i.productId));
-
-  await supabase.from("shop_order_messages").insert({
-    order_id: order.id,
-    sender_id: buyerId,
-    message: `Order placed for ${items.length} item${items.length > 1 ? "s" : ""}. Payment of ${totalAcoin} AC is held in escrow. Seller will receive ${sellerReceives} AC upon delivery confirmation.`,
-  });
-
-  return { success: true, orderId: order.id };
+  return { success: true, orderId: result.order_id };
 }
 
 export async function confirmDelivery(params: {
   orderId: string;
   buyerId: string;
 }): Promise<{ success: boolean; error?: string }> {
-  const { orderId, buyerId } = params;
+  const { orderId } = params;
 
-  const { data: order, error: fetchErr } = await supabase
-    .from("shop_orders")
-    .select("id, buyer_id, seller_id, shop_id, total_acoin, escrowed_acoin, status, escrow_status")
-    .eq("id", orderId)
-    .eq("buyer_id", buyerId)
-    .single();
+  // Seller credit, order state, shop revenue and the receipt move together on
+  // the server; the buyer's session is what authorizes the release.
+  const { data, error } = await supabase
+    .rpc("shop_release_escrow", { p_order_id: orderId })
+    .retry(false);
 
-  if (fetchErr || !order) return { success: false, error: "Order not found" };
-  if (order.buyer_id !== buyerId) return { success: false, error: "Unauthorized" };
-  if (order.escrow_status === "released") return { success: false, error: "Funds already released" };
-  if (order.escrow_status === "refunded") return { success: false, error: "Order was refunded" };
-  if (order.escrow_status === "disputed") return { success: false, error: "Order is under dispute review" };
+  if (error) return { success: false, error: "Failed to release funds. Please try again." };
 
-  const sellerReceives = order.escrowed_acoin || 0;
-  if (sellerReceives <= 0) return { success: false, error: "Invalid escrow amount" };
-
-  const { data: sellerProfile, error: sellerErr } = await supabase
-    .from("profiles")
-    .select("acoin")
-    .eq("id", order.seller_id)
-    .single();
-
-  if (sellerErr || !sellerProfile) return { success: false, error: "Seller profile not found" };
-
-  const { error: creditErr } = await supabase
-    .from("profiles")
-    .update({ acoin: (sellerProfile.acoin || 0) + sellerReceives })
-    .eq("id", order.seller_id);
-
-  if (creditErr) return { success: false, error: "Failed to credit seller. Please contact support" };
-
-  const now = new Date().toISOString();
-  await supabase.from("shop_orders").update({
-    status: "delivered",
-    escrow_status: "released",
-    buyer_confirmed_at: now,
-    updated_at: now,
-  }).eq("id", orderId);
-
-  const { data: shop } = await supabase.from("shops").select("total_sales, total_revenue_acoin").eq("id", order.shop_id).single();
-  if (shop) {
-    await supabase.from("shops").update({
-      total_revenue_acoin: (shop.total_revenue_acoin || 0) + sellerReceives,
-      updated_at: now,
-    }).eq("id", order.shop_id);
+  const result = (data ?? {}) as { success?: boolean; message?: string };
+  if (!result.success) {
+    return { success: false, error: result.message || "Failed to release funds." };
   }
-
-  await supabase.from("acoin_transactions").insert([
-    {
-      user_id: order.seller_id,
-      amount: sellerReceives,
-      transaction_type: "shop_sale_released",
-      metadata: { order_id: orderId, shop_id: order.shop_id, note: "Escrow released after buyer confirmed delivery" },
-    },
-  ]);
-
-  await supabase.from("shop_order_messages").insert({
-    order_id: orderId,
-    sender_id: buyerId,
-    message: "✅ Delivery confirmed. Funds have been released to the seller. Thank you for your purchase!",
-  });
 
   return { success: true };
 }
@@ -385,33 +283,20 @@ export async function refundOrder(params: {
   buyerId: string;
   totalAcoin: number;
 }): Promise<{ success: boolean; error?: string }> {
-  const { orderId, buyerId, totalAcoin } = params;
+  const { orderId } = params;
 
-  const { data: buyerProfile } = await supabase.from("profiles").select("acoin").eq("id", buyerId).single();
-  if (!buyerProfile) return { success: false, error: "Buyer not found" };
+  // The server reads the refund amount from the order and credits it back in
+  // the same transaction that marks the order refunded.
+  const { data, error } = await supabase
+    .rpc("shop_refund_order", { p_order_id: orderId })
+    .retry(false);
 
-  await supabase.from("profiles").update({ acoin: (buyerProfile.acoin || 0) + totalAcoin }).eq("id", buyerId);
+  if (error) return { success: false, error: "Refund failed. Please try again." };
 
-  await supabase.from("shop_orders").update({
-    status: "refunded",
-    escrow_status: "refunded",
-    updated_at: new Date().toISOString(),
-  }).eq("id", orderId);
-
-  await supabase.from("acoin_transactions").insert([
-    {
-      user_id: buyerId,
-      amount: totalAcoin,
-      transaction_type: "shop_refund",
-      metadata: { order_id: orderId, note: "Order refunded" },
-    },
-  ]);
-
-  await supabase.from("shop_order_messages").insert({
-    order_id: orderId,
-    sender_id: buyerId,
-    message: `💰 Refund of ${totalAcoin} AC has been processed to your account.`,
-  });
+  const result = (data ?? {}) as { success?: boolean; message?: string };
+  if (!result.success) {
+    return { success: false, error: result.message || "Refund failed." };
+  }
 
   return { success: true };
 }

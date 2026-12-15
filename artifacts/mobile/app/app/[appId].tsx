@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback } from "react";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import AppPageShell, { normalizeAppNavKey } from "@/components/superapp/AppPageShell";
 import { isFullAppId, type FullAppId } from "@/lib/superapp/appRouteIds";
@@ -56,6 +56,8 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { isVerifiedCreator } from "@/lib/creatorEntitlements";
 import { safeRouter } from "@/lib/navUtils";
+import { showAlert } from "@/lib/alert";
+import { loginRouteWithNext } from "@/lib/authRedirectTarget";
 
 function AppContent({
   appId,
@@ -159,11 +161,20 @@ export default function FullAppRoute() {
 }
 
 function ConnectedAfuMusic({ initialSection }: { initialSection?: string }) {
-  const { profile, subscription, refreshProfile } = useAuth();
+  const { profile, subscription, refreshProfile, isAuthenticated } = useAuth();
   const canMonetize = isVerifiedCreator(profile?.is_verified, subscription);
+  // Guests browse the public catalog; listening needs an account.
+  const requireSignIn = useCallback(() => {
+    showAlert("Sign in to listen", "Create a free account or sign in to play music on AfuMusic.", [
+      { text: "Not now", style: "cancel" },
+      { text: "Sign in", onPress: () => safeRouter.push(loginRouteWithNext("/app/afumusic")) },
+    ]);
+  }, []);
   return (
     <AfuMusicApp
       initialSection={(initialSection as any) || "discover"}
+      onRequireSignIn={isAuthenticated ? undefined : requireSignIn}
+      onBack={isAuthenticated ? undefined : () => safeRouter.replace("/welcome")}
       acoinBalance={profile?.acoin}
       onBrowse={listMusicTracks}
       onListStudio={listCreatorMusicTracks}

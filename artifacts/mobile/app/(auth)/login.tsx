@@ -19,18 +19,20 @@ import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import { TextInput } from "@/components/ui/AfuTextInput";
 import type { TextInputInstance } from "react-native";
 
-import { router } from "expo-router";
+import { router, useGlobalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 import AuthContent from "@/components/ui/AuthContent";
+import SessionEndedNotice from "@/components/ui/SessionEndedNotice";
 import * as WebBrowser from "expo-web-browser";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import { LinearGradient } from "@/components/ui/SafeGradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/lib/supabase";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/env";
+import { SUPABASE_EDGE_URL, SUPABASE_ANON_KEY } from "@/lib/env";
+import { messageFromError, messageFromResponse } from "@/lib/apiErrors";
 import { useAuth } from "@/context/AuthContext";
 import { isExpoGo } from "@/lib/expoEnvironment";
 import { getAuthRedirectUrl } from "@/lib/authRedirect";
@@ -39,6 +41,7 @@ import { useAppAccent } from "@/context/AppAccentContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
 import { getPostAuthDestination } from "@/lib/postAuthDestination";
+import { normalizeRedirectTarget } from "@/lib/authRedirectTarget";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import AuthLanguagePicker from "@/components/web/AuthLanguagePicker";
@@ -339,6 +342,9 @@ export default function SignInScreen() {
   const { accent } = useAppAccent();
   const { t } = useLanguage();
   const { user, isAuthenticated } = useAuth();
+  const params = useGlobalSearchParams<{ next?: string | string[] }>();
+  // The page the visitor was sent here from, kept so sign-in returns them to it.
+  const returnTarget = normalizeRedirectTarget(params.next);
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
   const panelWidth = SW || 2048;
@@ -356,13 +362,13 @@ export default function SignInScreen() {
         await AsyncStorage.removeItem(PENDING_INVITE_KEY).catch(() => {});
         if (!cancelled) router.replace({ pathname: "/join/[code]", params: { code: pendingCode } } as any);
       } else {
-        router.replace("/(tabs)/chats");
+        router.replace((returnTarget || "/(tabs)/chats") as any);
       }
     }).catch(() => {
-      if (!cancelled) router.replace("/(tabs)/chats");
+      if (!cancelled) router.replace((returnTarget || "/(tabs)/chats") as any);
     });
     return () => { cancelled = true; };
-  }, [user, isAuthenticated]);
+  }, [user, isAuthenticated, returnTarget]);
 
   const [step, setStep] = useState<"landing" | "email">("landing");
   const [identifier, setIdentifier] = useState("");
@@ -537,15 +543,16 @@ export default function SignInScreen() {
   }
 
   async function resolveToEmail(raw: string): Promise<string | null> {
-    try {
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/auth-resolve-identifier`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
-        body: JSON.stringify({ identifier: raw.trim() }),
-      });
-      const json = await res.json();
-      return json.email ?? null;
-    } catch { return null; }
+    const res = await fetch(`${SUPABASE_EDGE_URL}/auth-resolve-identifier`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+      body: JSON.stringify({ identifier: raw.trim() }),
+    });
+    // A refused lookup is not "no such account" — surface why it failed so the
+    // user is not told their account is missing when the server is the problem.
+    if (!res.ok) throw new Error(await messageFromResponse(res, t("Please try again.")));
+    const json = await res.json();
+    return json.email ?? null;
   }
 
   async function handleLogin() {
@@ -559,7 +566,14 @@ export default function SignInScreen() {
       let resolvedEmail = raw;
       const type = detectType(raw);
       if (type !== "email") {
-        const found = await resolveToEmail(raw);
+        let found: string | null = null;
+        try {
+          found = await resolveToEmail(raw);
+        } catch (lookupError) {
+          setLoading(false);
+          showAlert(t("Error"), messageFromError(lookupError, t("Please try again.")));
+          return;
+        }
         if (!found) {
           setLoading(false);
           showAlert("Account not found", type === "handle" ? "No account found for that username." : "No account found for that phone number.");
@@ -577,7 +591,7 @@ export default function SignInScreen() {
         else showAlert("Sign in failed", msg || "An unexpected error occurred. Please try again.");
         return;
       }
-      let postAuthRoute: any = "/(tabs)/chats";
+      let postAuthRoute: any = returnTarget || "/(tabs)/chats";
       if (data.user) {
         if (!data.user.email_confirmed_at) {
           await supabase.auth.signOut();
@@ -756,6 +770,8 @@ export default function SignInScreen() {
             </View>
           )}
 
+          <SessionEndedNotice />
+
           <Text style={[sc.heading, { color: colors.text }]}>{t("Welcome back")}</Text>
           <Text style={[sc.subheading, { color: colors.textSecondary }]}>{t("Sign in to your AfuChat account")}</Text>
 
@@ -829,6 +845,10 @@ export default function SignInScreen() {
             {/* Back */}
             <GlassBackButton onPress={goToLanding} style={sc.backBtn} />
 
+            <View style={{ marginTop: 24 }}>
+              <SessionEndedNotice />
+            </View>
+
             <View style={{ marginTop: 24, marginBottom: 36 }}>
               <Text style={[sc.heading, { color: colors.text }]}>{t("Sign in")}</Text>
               <Text style={[sc.subheading, { color: colors.textSecondary }]}>{t("Enter your credentials to continue")}</Text>
@@ -899,11 +919,16 @@ export default function SignInScreen() {
           setVerifyVisible(false);
           const { data } = await supabase.auth.getUser();
           const uid = data.user?.id;
-          if (!uid) { router.replace("/(tabs)/chats"); return; }
+          if (!uid) { router.replace((returnTarget || "/(tabs)/chats") as any); return; }
           try {
-            router.replace((await getPostAuthDestination(uid)) as any);
+            const destination = await getPostAuthDestination(uid);
+            // Profile setup still comes first; otherwise return to the page
+            // that sent the visitor to sign-in.
+            router.replace(
+              (destination === "/(tabs)/chats" && returnTarget ? returnTarget : destination) as any,
+            );
           } catch {
-            router.replace("/(tabs)/chats");
+            router.replace((returnTarget || "/(tabs)/chats") as any);
           }
         }}
         isDark={isDark} accent={accent}

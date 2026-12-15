@@ -30,16 +30,19 @@ Start the **Expo Go** workflow and scan its QR code with an Expo Go client that 
 
 ## Environment variables and secrets
 
-The app ships with hardcoded production-safe fallbacks in `artifacts/mobile/lib/env.ts`. **No environment variables are required to run the app.** All of the following are optional overrides:
+`artifacts/mobile/lib/env.ts` holds **no literal keys, tokens or backend hosts**. Every value is read from the build environment (`EXPO_PUBLIC_*`), and a missing value is a configuration error rather than a silent fallback — so nothing in this repository identifies the backend it talks to.
 
 | Variable | Purpose | Required? |
 |---|---|---|
-| `EXPO_PUBLIC_SUPABASE_URL` | Override the Supabase project URL | No — fallback in `env.ts` |
-| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Public anon key used by the client | Required |
-| `EXPO_PUBLIC_ENGAGERA_API_KEY` | Engagera AI key (client use should be replaced by a server proxy) | Optional |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-side admin operations (Edge Functions) | Only for EAS builds |
-| `SUPABASE_ACCESS_TOKEN` | Deploy Edge Functions via CLI | Only for Edge Function deploys |
+| `EXPO_PUBLIC_SUPABASE_URL` | API base the client SDK is pointed at | Required for every build |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Public client key the SDK sends | Required for every build |
+| `EXPO_PUBLIC_API_BASE_URL` | Override the AfuChat API base | Optional |
+| `EXPO_PUBLIC_ENGAGERA_API_KEY` | Engagera AI key (server-side only in practice) | Optional |
+| `EXPO_PUBLIC_GIPHY_API_KEY` | GIF search | Optional |
+| `EXPO_PUBLIC_REVENUECAT_*` | Store billing keys | Optional |
 | `EXPO_TOKEN` | EAS cloud builds | Only for EAS builds |
+
+Values come from the build environment or the secret store — never from editing a source file. Locally, export them in your shell or a git-ignored `.env.local`; in CI and EAS, set them as build secrets. `eas.json` intentionally contains no key values: the `preview` and `production` profiles read `EXPO_PUBLIC_*` from their EAS environment, so add or rotate a key in the EAS dashboard rather than in the repository. `SUPABASE_SERVICE_ROLE_KEY`, provider keys and every other server-side credential belong to the gateway worker (`services/afuchat-gateway/README.md`) and must never reach the client app.
 
 To set Replit secrets (for EAS builds): use the **Secrets** panel (environment-secrets skill).
 
@@ -59,6 +62,18 @@ artifacts/mobile/
 ```
 
 The `supabase/` directory is part of the existing backend. Do not modify its migrations or Edge Functions during app-only work.
+
+### Database-side API URL
+
+Database triggers and cron jobs (`send-push-notification`, `cleanup-expired-stories`) call the API
+through `net.http_post`. Their base URL is **not** stored in the repository — each database sets it
+once:
+
+```sql
+alter database postgres set afuchat.api_base_url = '<the API base for this environment>';
+```
+
+Without it those jobs log a warning and skip the call; nothing else is affected.
 
 ## Key features implemented
 

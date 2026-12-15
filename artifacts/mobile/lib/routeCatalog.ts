@@ -86,6 +86,24 @@ export function isValidInternalRoute(href: string): boolean {
   return true;
 }
 
+/**
+ * True for a one-segment public profile address (`/@handle` or `/handle`).
+ * The `[handle].tsx` fallback renders these for signed-out visitors, so they
+ * stay open to search engines, AI agents and shared links.
+ */
+export function isPublicProfilePath(href: string): boolean {
+  const pathname = pathFromHref(href);
+  if (!pathname) return false;
+  const segments = decodeSegments(pathname);
+  if (!segments || segments.length !== 1) return false;
+  const [segment] = segments;
+  if (segment.startsWith("@")) return segment.length > 1;
+  // A real top-level screen (`/chats`, `/wallet`, …) is not a profile.
+  return ![...APP_ROUTE_PATHS, ...APP_GROUPED_ROUTE_PATHS].some(
+    (pattern) => !pattern.includes("[") && routePatternMatches(pattern, pathname),
+  );
+}
+
 export function getAppRouteIndex(): readonly string[] {
   return APP_ROUTE_PATHS;
 }

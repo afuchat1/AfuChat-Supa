@@ -102,8 +102,17 @@ async function currentUserId(): Promise<string> {
   return data.user.id;
 }
 
+/**
+ * The public catalog is readable without an account, so a guest can browse
+ * AfuMusic (and its indexed pages) before signing in to play.
+ */
+async function optionalUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getUser();
+  return data?.user?.id ?? null;
+}
+
 async function loadTracks(query?: string, ids?: string[], limit = 100): Promise<AfuMusicTrack[]> {
-  const userId = await currentUserId();
+  const userId = await optionalUserId();
   let request = supabase
     .from("music_tracks")
     .select(MUSIC_TRACK_WITH_CREATOR_COLUMNS)
@@ -118,14 +127,16 @@ async function loadTracks(query?: string, ids?: string[], limit = 100): Promise<
   request = request.order("created_at", { ascending: false }).limit(Math.max(1, Math.min(100, Math.floor(limit))));
   const [{ data: rows, error }, { data: purchases }, offline] = await Promise.all([
     request,
-    supabase.from("music_purchases").select("track_id").eq("buyer_id", userId),
-    getOfflineMusicEntries(userId),
+    userId
+      ? supabase.from("music_purchases").select("track_id").eq("buyer_id", userId)
+      : Promise.resolve({ data: [] as { track_id: string }[] }),
+    userId ? getOfflineMusicEntries(userId) : Promise.resolve([]),
   ]);
   if (error) throw error;
 
   const purchased = new Set((purchases ?? []).map((item: any) => item.track_id));
   const cached = new Set(offline.map((entry) => entry.trackId));
-  return ((rows ?? []) as MusicRow[]).map((row) => rowToTrack(row, purchased, cached, userId));
+  return ((rows ?? []) as MusicRow[]).map((row) => rowToTrack(row, purchased, cached, userId ?? undefined));
 }
 
 type RankedMusicRow = MusicRow & {
@@ -140,7 +151,10 @@ type RankedMusicRow = MusicRow & {
  * chronological order instead of showing an empty screen.
  */
 async function loadRankedTracks(limit = 100): Promise<AfuMusicTrack[]> {
-  const userId = await currentUserId();
+  const userId = await optionalUserId();
+  // Guests get the same catalog in chronological order; ranking needs the
+  // signed-in discovery feed.
+  if (!userId) return loadTracks(undefined, undefined, limit);
   const bounded = Math.max(1, Math.min(200, Math.floor(limit)));
   const [{ data: rows, error }, { data: purchases }, offline] = await Promise.all([
     supabase.rpc("music_discover_feed", { p_genre: null, p_limit: bounded }),
@@ -181,14 +195,14 @@ export async function recordMusicPlay(trackId: string): Promise<number> {
 export async function getMusicTracksByIds(ids: string[]): Promise<AfuMusicTrack[]> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return [];
-  const userId = await currentUserId();
+  const userId = await optionalUserId();
   const { data: rows, error } = await supabase
     .from("music_tracks")
     .select(MUSIC_TRACK_WITH_CREATOR_COLUMNS)
     .in("id", unique)
     .eq("status", "published");
   if (error) throw error;
-  return ((rows ?? []) as MusicRow[]).map((row) => rowToTrack(row, new Set(), new Set(), userId));
+  return ((rows ?? []) as MusicRow[]).map((row) => rowToTrack(row, new Set(), new Set(), userId ?? undefined));
 }
 
 export async function getFavoriteMusicTrack(userId: string): Promise<AfuMusicTrack | null> {

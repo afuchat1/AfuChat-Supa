@@ -29,6 +29,14 @@ export const MONETIZE_FEATURES: MonetizeFeature[] = [
 
 export type TransferResult = { success: boolean; error?: string };
 
+/**
+ * Pays a seller from the signed-in user's wallet.
+ *
+ * The debit, credit and both ledger rows happen in one locked server-side
+ * function — a stale balance on the device can no longer overdraw the buyer or
+ * overwrite the seller's newer balance. `buyerId`/`buyerCurrentAcoin` stay in
+ * the signature for existing callers; the server uses the session user.
+ */
 export async function transferAcoin(params: {
   buyerId: string;
   sellerId: string;
@@ -37,40 +45,30 @@ export async function transferAcoin(params: {
   transactionType: string;
   metadata?: Record<string, any>;
 }): Promise<TransferResult> {
-  const { buyerId, sellerId, buyerCurrentAcoin, amount, transactionType, metadata } = params;
+  const { sellerId, buyerCurrentAcoin, amount, transactionType, metadata } = params;
 
-  if (buyerCurrentAcoin < amount) {
-    return { success: false, error: "Insufficient ACoin balance" };
-  }
   if (amount <= 0) {
     return { success: false, error: "Invalid amount" };
   }
+  if (buyerCurrentAcoin < amount) {
+    return { success: false, error: "Insufficient ACoin balance" };
+  }
 
-  // Deduct from buyer
-  const { error: deductErr } = await supabase
-    .from("profiles")
-    .update({ acoin: buyerCurrentAcoin - amount })
-    .eq("id", buyerId);
+  const { data, error } = await supabase
+    .rpc("transfer_acoin_for", {
+      p_recipient_id: sellerId,
+      p_amount: amount,
+      p_transaction_type: transactionType,
+      p_metadata: metadata ?? {},
+    })
+    .retry(false);
 
-  if (deductErr) return { success: false, error: deductErr.message };
+  if (error) return { success: false, error: error.message };
 
-  // Credit seller (fetch current first to avoid race)
-  const { data: sellerData } = await supabase
-    .from("profiles")
-    .select("acoin")
-    .eq("id", sellerId)
-    .single();
-
-  await supabase
-    .from("profiles")
-    .update({ acoin: (sellerData?.acoin || 0) + amount })
-    .eq("id", sellerId);
-
-  // Log both sides
-  await supabase.from("acoin_transactions").insert([
-    { user_id: buyerId, amount: -amount, transaction_type: transactionType, metadata: metadata ?? {} },
-    { user_id: sellerId, amount, transaction_type: transactionType, metadata: metadata ?? {} },
-  ]);
+  const result = (data ?? {}) as { success?: boolean; message?: string };
+  if (!result.success) {
+    return { success: false, error: result.message || "Payment failed." };
+  }
 
   return { success: true };
 }

@@ -542,6 +542,16 @@ const id: LocaleBundle = {
     "and": "dan"
   },
   semantic: {
+    "channel.public_label": "Saluran publik",
+    "compose.min_text_hint": "Tambahkan {{count}} karakter lagi atau lampirkan foto",
+    "channel.unavailable_title": "Saluran ini tidak tersedia",
+    "channel.unavailable_body": "Mungkin bersifat privat, telah dihapus, atau tautannya salah.",
+    "channel.sign_in_cta": "Masuk untuk bergabung dengan saluran ini",
+    "music.guest_title": "Masuk untuk membuka musik Anda",
+    "music.guest_body": "Buat akun gratis untuk menyimpan pustaka, menyimpan unduhan, dan menerbitkan trek Anda sendiri.",
+    "music.guest_cta": "Masuk",
+    "channel.video_placeholder": "Masuk untuk menonton video ini",
+    "music.repeat_track": "Ulangi lagu ini",
     "navigation.chat": "Obrolan",
     "navigation.story": "Cerita",
     "navigation.create": "Buat",
@@ -877,8 +887,10 @@ const id: LocaleBundle = {
     "Enter code": "Masukkan kode",
     "Please enter the 6-digit code from your email.": "Silakan masukkan kode 6 digit dari email Anda.",
     "Invalid code": "Kode tidak valid",
-    "The code is incorrect or expired. Try resending.": "Kode salah atau sudah kedaluwarsa. Coba kirim ulang."
-  }
+    "The code is incorrect or expired. Try resending.": "Kode salah atau sudah kedaluwarsa. Coba kirim ulang.",
+    "Your session expired. Please sign in again.": "Sesi Anda telah berakhir. Silakan masuk kembali.",
+    "You were signed out elsewhere. Please sign in again.": "Anda telah keluar di tempat lain. Silakan masuk kembali."
+  },
 };
 
 export default id;

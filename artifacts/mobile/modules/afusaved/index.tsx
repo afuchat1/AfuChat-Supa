@@ -21,13 +21,12 @@ import Colors from "@/constants/colors";
 import { PostSkeleton } from "@/components/ui/Skeleton";
 
 type SavedPost = {
-  id: string;
   post_id: string;
-  saved_at: string;
+  created_at: string;
   post: {
     id: string;
     content: string;
-    media_url: string | null;
+    image_url: string | null;
     created_at: string;
     author: { handle: string; display_name: string; avatar_url: string | null; is_verified: boolean } | null;
   } | null;
@@ -55,10 +54,10 @@ export default function AfuSavedApp() {
   const load = useCallback(async () => {
     if (!user) { setLoading(false); return; }
     const { data } = await supabase
-      .from("saved_posts")
-      .select("id,post_id,saved_at,post:posts(id,content,media_url,created_at,author:profiles(handle,display_name,avatar_url,is_verified))")
+      .from("post_bookmarks")
+      .select("post_id,created_at,post:posts(id,content,image_url,created_at,author:profiles(handle,display_name,avatar_url,is_verified))")
       .eq("user_id", user.id)
-      .order("saved_at", { ascending: false })
+      .order("created_at", { ascending: false })
       .limit(50);
     setSaved((data as unknown as SavedPost[]) || []);
     setLoading(false);
@@ -67,9 +66,10 @@ export default function AfuSavedApp() {
 
   useEffect(() => { load(); }, [load]);
 
-  async function unsave(itemId: string, postId: string) {
-    await supabase.from("saved_posts").delete().eq("id", itemId);
-    setSaved(prev => prev.filter(s => s.id !== itemId));
+  async function unsave(postId: string) {
+    if (!user) return;
+    await supabase.from("post_bookmarks").delete().eq("post_id", postId).eq("user_id", user.id);
+    setSaved(prev => prev.filter(s => s.post_id !== postId));
   }
 
   function renderItem({ item }: { item: SavedPost }) {
@@ -93,15 +93,15 @@ export default function AfuSavedApp() {
             </View>
             <Text style={[s.handle, { color: colors.textMuted }]}>@{author?.handle} · {timeAgo(post.created_at)}</Text>
           </View>
-          <TouchableOpacity onPress={() => unsave(item.id, item.post_id)} hitSlop={10}>
+          <TouchableOpacity onPress={() => unsave(item.post_id)} hitSlop={10}>
             <Ionicons name="bookmark" size={20} color={Colors.brand} />
           </TouchableOpacity>
         </View>
         <Text style={[s.content, { color: colors.text }]} numberOfLines={4}>{post.content}</Text>
-        {post.media_url ? (
-          <Image source={{ uri: post.media_url }} style={s.media} resizeMode="cover" />
+        {post.image_url ? (
+          <Image source={{ uri: post.image_url }} style={s.media} resizeMode="cover" />
         ) : null}
-        <Text style={[s.savedAt, { color: colors.textMuted }]}>Saved {timeAgo(item.saved_at)} ago</Text>
+        <Text style={[s.savedAt, { color: colors.textMuted }]}>Saved {timeAgo(item.created_at)} ago</Text>
       </View>
     );
   }
@@ -130,7 +130,7 @@ export default function AfuSavedApp() {
       ) : (
         <FlatList
           data={saved}
-          keyExtractor={i => i.id}
+          keyExtractor={i => i.post_id}
           renderItem={renderItem}
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32, gap: 12 }}
           showsVerticalScrollIndicator={false}

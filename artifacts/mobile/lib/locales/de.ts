@@ -514,6 +514,16 @@ const de: LocaleBundle = {
     "and": "und"
   },
   semantic: {
+    "channel.public_label": "Öffentlicher Kanal",
+    "compose.min_text_hint": "Füge {{count}} weitere Zeichen hinzu oder hänge ein Foto an",
+    "channel.unavailable_title": "Dieser Kanal ist nicht verfügbar",
+    "channel.unavailable_body": "Er ist möglicherweise privat, wurde entfernt oder der Link ist falsch.",
+    "channel.sign_in_cta": "Melde dich an, um diesem Kanal beizutreten",
+    "music.guest_title": "Melde dich an, um deine Musik zu öffnen",
+    "music.guest_body": "Erstelle ein kostenloses Konto, um eine Bibliothek zu führen, Downloads zu speichern und eigene Tracks zu veröffentlichen.",
+    "music.guest_cta": "Anmelden",
+    "channel.video_placeholder": "Melde dich an, um dieses Video anzusehen",
+    "music.repeat_track": "Diesen Titel wiederholen",
     "navigation.chat": "Chat",
     "navigation.story": "Story",
     "navigation.create": "Erstellen",
@@ -849,7 +859,9 @@ const de: LocaleBundle = {
     "Enter code": "Code eingeben",
     "Please enter the 6-digit code from your email.": "Bitte gib den 6-stelligen Code aus deiner E-Mail ein.",
     "Invalid code": "Ungültiger Code",
-    "The code is incorrect or expired. Try resending.": "Der Code ist falsch oder abgelaufen. Versuche, ihn erneut zu senden."
+    "The code is incorrect or expired. Try resending.": "Der Code ist falsch oder abgelaufen. Versuche, ihn erneut zu senden.",
+    "Your session expired. Please sign in again.": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+    "You were signed out elsewhere. Please sign in again.": "Du wurdest woanders abgemeldet. Bitte melde dich erneut an."
   },
 };
 

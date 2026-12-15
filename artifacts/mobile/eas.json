@@ -8,8 +8,7 @@
     "preview": {
       "environment": "preview",
       "env": {
-        "EXPO_PUBLIC_APP_ENV": "preview",
-        "EXPO_PUBLIC_REVENUECAT_TEST_API_KEY": "test_KrskeFbKmUyiTLKchDkcsBuVytu"
+        "EXPO_PUBLIC_APP_ENV": "preview"
       },
       "android": {
         "buildType": "apk"
@@ -20,9 +19,7 @@
     "production": {
       "environment": "production",
       "env": {
-        "EXPO_PUBLIC_APP_ENV": "production",
-        "EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY": "goog_DUpgNrJCSdGosaBtvqxZCHUuNgH",
-        "EXPO_PUBLIC_REVENUECAT_IOS_API_KEY": "appl_vYATQvQRBURSsEDqlJMpjpGbHIX"
+        "EXPO_PUBLIC_APP_ENV": "production"
       },
       "android": {
         "buildType": "app-bundle",

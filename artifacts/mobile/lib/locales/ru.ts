@@ -514,6 +514,16 @@ const ru: LocaleBundle = {
     "and": "и"
   },
   semantic: {
+    "channel.public_label": "Публичный канал",
+    "compose.min_text_hint": "Добавьте ещё {{count}} символов или прикрепите фото",
+    "channel.unavailable_title": "Этот канал недоступен",
+    "channel.unavailable_body": "Возможно, он приватный, удалён или ссылка неверна.",
+    "channel.sign_in_cta": "Войдите, чтобы присоединиться к этому каналу",
+    "music.guest_title": "Войдите, чтобы открыть свою музыку",
+    "music.guest_body": "Создайте бесплатный аккаунт, чтобы хранить библиотеку, сохранять загрузки и публиковать свои треки.",
+    "music.guest_cta": "Войти",
+    "channel.video_placeholder": "Войдите, чтобы посмотреть это видео",
+    "music.repeat_track": "Повторить этот трек",
     "navigation.chat": "Чат",
     "navigation.story": "История",
     "navigation.create": "Создать",
@@ -849,7 +859,9 @@ const ru: LocaleBundle = {
     "Enter code": "Введите код",
     "Please enter the 6-digit code from your email.": "Введите 6-значный код из письма.",
     "Invalid code": "Неверный код",
-    "The code is incorrect or expired. Try resending.": "Код неверный или истёк. Попробуйте отправить его снова."
+    "The code is incorrect or expired. Try resending.": "Код неверный или истёк. Попробуйте отправить его снова.",
+    "Your session expired. Please sign in again.": "Срок действия сеанса истёк. Войдите снова.",
+    "You were signed out elsewhere. Please sign in again.": "Вы вышли из аккаунта в другом месте. Войдите снова."
   },
 };
 

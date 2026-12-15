@@ -2,7 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import { Session, User } from "@supabase/supabase-js";
-import { getLiveSupabaseSession, supabase } from "@/lib/supabase";
+import { ensureLiveSession, getLiveSupabaseSession, supabase } from "@/lib/supabase";
+import { clearSessionEndReason, setSessionEndReason } from "@/lib/sessionEndReason";
 import {
   getStoredAccounts,
   getStoredAccount,
@@ -586,6 +587,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     isUserSigningOut.current = true; // mark as intentional before any state changes
+    clearSessionEndReason(); // signing out on purpose is not a session failure
     authGenerationRef.current += 1;
     switchOperationRef.current = 0;
     isSwitchingRef.current = true;  // suppress saveCurrentSession
@@ -818,17 +820,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // deliberately fire-and-forget and cannot delay chats or navigation.
             if (isOnline()) {
               if (primaryAccount) {
-                // Pass refresh token explicitly — Supabase's AsyncStorage may have
-                // been cleared by a prior involuntary SIGNED_OUT, so relying on
-                // supabase.auth.refreshSession() with no args can silently fail.
-                supabase.auth
-                  .refreshSession({ refresh_token: primaryAccount.refreshToken })
-                  .then(({ error }) => {
+                // Prefer the session supabase-js persisted: the stored refresh
+                // token can be one rotation behind it, and redeeming a rotated
+                // token answers 400 (refresh_token_already_used) and signs the
+                // user out. ensureLiveSession only falls back to the stored
+                // token when the SDK has no session at all.
+                ensureLiveSession(primaryAccount.refreshToken)
+                  .then((session) => {
                     // On success: TOKEN_REFRESHED fires and replaces the synthetic
                     // session with a real one — no further action needed here.
                   })
-                  .catch((error) => {
-                  });
+                  .catch(() => {});
               } else {
                 // SecureStore was temporarily unavailable (Android Keystore race on
                 // fresh reboot). Retry in 3 s — by then the Keystore is accessible.
@@ -932,12 +934,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (!stored) return;
 
                 try {
-                  await supabase.auth.setSession({
+                  const { error: restoreError } = await supabase.auth.setSession({
                     access_token: stored.accessToken,
                     refresh_token: stored.refreshToken,
                   });
+                  // The stored tokens were refused as well: this session really
+                  // is over, so record the reason for the sign-in screen instead
+                  // of dropping the user out silently.
+                  if (restoreError) setSessionEndReason("revoked");
                   // On success: TOKEN_REFRESHED fires and updates session state.
                 } catch (error) {
+                  setSessionEndReason("revoked");
                 }
                 // On failure, cached identity/data remain available offline;
                 // user-specific backend work stays disabled until sign-in.
@@ -1020,29 +1027,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Stop treating an expired token as a live session even if the app is
-  // backgrounded/offline and Supabase has not emitted SIGNED_OUT yet.
+  // Renew the access token shortly before it lapses instead of dropping the
+  // session when it does. The token is only a one-hour credential: the session
+  // lives on as long as GoTrue keeps accepting its refresh token. It is ended
+  // only when the server definitively refuses that token (expired or revoked),
+  // and then the reason is recorded for the sign-in screen. A network blip
+  // keeps the user signed in and retries instead.
   useEffect(() => {
     const userId = session?.user?.id;
     const expiresAt = session?.expires_at;
     if (!userId || typeof expiresAt !== "number") return;
 
-    const expireSession = () => {
-      stopOfflineSync();
-      setSession((current) =>
-        current?.user?.id === userId && current.expires_at === expiresAt
-          ? null
-          : current
-      );
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const renew = async () => {
+      if (cancelled) return;
+      try {
+        const { data, error } = await supabase.auth.refreshSession();
+        if (cancelled) return;
+        if (data?.session) return; // TOKEN_REFRESHED replaces the session state
+        const status = Number((error as any)?.status ?? 0);
+        const code = String((error as any)?.code ?? "").toLowerCase();
+        const refused =
+          status === 400 ||
+          status === 401 ||
+          code.includes("refresh_token") ||
+          code.includes("invalid_grant");
+        if (refused) {
+          stopOfflineSync();
+          setSessionEndReason("expired");
+          setSession((current) =>
+            current?.user?.id === userId && current.expires_at === expiresAt
+              ? null
+              : current
+          );
+          return;
+        }
+      } catch {
+        // Offline or the request never left the device — not a reason to sign out.
+      }
+      if (!cancelled) retryTimer = setTimeout(renew, 60_000);
     };
-    const remainingMs = expiresAt * 1000 - Date.now();
-    if (remainingMs <= 0) {
-      expireSession();
-      return;
-    }
-    const timer = setTimeout(expireSession, remainingMs);
-    return () => clearTimeout(timer);
-  }, [session]);
+
+    const leadMs = 120_000; // renew two minutes before the token lapses
+    const delayMs = Math.max(expiresAt * 1000 - Date.now() - leadMs, 0);
+    const timer = setTimeout(renew, delayMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [session?.user?.id, session?.expires_at]);
+
+  // A live session means any previous session-ended notice has been resolved.
+  useEffect(() => {
+    if (session?.user) clearSessionEndReason();
+  }, [session?.user?.id]);
 
   // Save current session tokens whenever the live session changes.
   // Guarded by isSwitchingRef / isLinkingRef so it never fires mid-switch.

@@ -29,6 +29,29 @@ const LEGACY_MAX_TOKENS = 300;
 const LEGACY_LIMIT_REPLY =
   "AfuAI has reached today's free limit for this network. Please update AfuChat or try again tomorrow.";
 
+/** Returned when the signed-in user's shared AI allowance for today is spent. */
+const AI_LIMIT_REPLY =
+  "You've reached today's AI limit on your plan. AI features resume tomorrow — upgrade for a higher allowance.";
+
+/** Only these feature labels are recorded against a user's AI budget. */
+const AI_FEATURES = new Set([
+  "chat",
+  "search",
+  "compose",
+  "image",
+  "translate",
+  "summarize",
+  "support",
+  "profile",
+  "organization",
+  "voice",
+]);
+
+function aiFeature(value: unknown): string {
+  const feature = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return AI_FEATURES.has(feature) ? feature : "chat";
+}
+
 /** AfuChat's built-in assistant account. */
 const AFUAI_BOT_ID = "c7ec234e-1ae8-499c-8318-6a592c5f81bb";
 
@@ -55,8 +78,13 @@ function clientAddress(request: Request): string {
   return forwarded.filter(Boolean).pop() || "unknown";
 }
 
-async function chatWithEngagera(messages: unknown[], maxTokens: number, apiKey: string): Promise<string> {
-  const response = await fetch("https://rhnsjqqtdzlkvqazfcbg.supabase.co/functions/v1/chat", {
+async function chatWithEngagera(
+  supabaseUrl: string,
+  messages: unknown[],
+  maxTokens: number,
+  apiKey: string,
+): Promise<string> {
+  const response = await fetch(`${supabaseUrl}/functions/v1/chat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -104,6 +132,23 @@ Deno.serve(async (request) => {
   const { data: authData } = await authClient.auth.getUser(token);
   if (authData?.user) isLegacy = false;
 
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Invalid JSON body" }, 400);
+  }
+
+  // Database triggers send a post/reply mention payload instead of a chat
+  // conversation. Those calls carry only the project anon key, so they are
+  // authenticated against the stored post/reply and answered once — never
+  // through the legacy chat quota.
+  const mention = parseAfuAiMention(body);
+  if (mention) {
+    const result = await handleAfuAiMention(supabaseUrl, mention);
+    return json(result.body, result.status);
+  }
+
   if (isLegacy) {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     if (serviceKey) {
@@ -124,13 +169,6 @@ Deno.serve(async (request) => {
     } else {
       console.error("[afu-ai-reply] SUPABASE_SERVICE_ROLE_KEY is not configured");
     }
-  }
-
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ error: "Invalid JSON body" }, 400);
   }
 
   const { messages, max_tokens: requestedTokens, fast, chat_id: requestedChatId } = body ?? {};
@@ -154,6 +192,26 @@ Deno.serve(async (request) => {
     }
   }
 
+  // One shared allowance per user, spent by every AI feature. Spending it here
+  // (rather than only in the chat screen) is what makes the gate global: no
+  // screen can reach the provider without drawing from the same budget.
+  let aiQuota: any = null;
+  if (!isLegacy && authData?.user) {
+    const { data: quota, error: quotaError } = await authClient.rpc("consume_ai_quota", {
+      p_feature: aiFeature(body?.feature),
+      p_cost: 1,
+    });
+    if (quotaError) {
+      // A counter outage must never take AI down for everyone.
+      console.error("[afu-ai-reply] user quota check failed", quotaError.message);
+    } else {
+      aiQuota = quota;
+      if (quota && quota.allowed === false) {
+        return json({ reply: AI_LIMIT_REPLY, code: "ai_quota_exhausted", ai_quota: quota });
+      }
+    }
+  }
+
   const apiKey = Deno.env.get("ENGAGERA_API_KEY");
   if (!apiKey) {
     console.error("[afu-ai-reply] ENGAGERA_API_KEY is not configured");
@@ -168,21 +226,171 @@ Deno.serve(async (request) => {
   const maxTokens = Math.min(Math.floor(requestedMax), tokenCeiling);
 
   try {
-    const reply = await chatWithEngagera(messages, maxTokens, apiKey);
+    const reply = await chatWithEngagera(supabaseUrl, messages, maxTokens, apiKey);
 
     // AfuAI conversation turn: save the answer here instead of on the client,
     // so it still lands when the user leaves the chat screen (or the app is
     // suspended) before the model answers.
     const chatId = typeof requestedChatId === "string" ? requestedChatId : "";
-    if (!chatId || isLegacy) return json({ reply });
+    if (!chatId || isLegacy) return json({ reply, ai_quota: aiQuota });
 
     const saved = await persistAfuAiReply(supabaseUrl, chatId, authData?.user?.id, reply);
-    return json(saved ? { reply, ...saved } : { reply, message_id: null, sent_at: null });
+    return json(saved
+      ? { reply, ai_quota: aiQuota, ...saved }
+      : { reply, ai_quota: aiQuota, message_id: null, sent_at: null });
   } catch (error) {
     console.error("[afu-ai-reply] Engagera chat failed", error);
     return json({ reply: "I'm having trouble connecting to AfuAI right now. Please try again in a moment." });
   }
 });
+
+/** Payload the posts/post_replies triggers send when @AfuAI is mentioned. */
+type AfuAiMention = { postId: string; replyId: string | null };
+
+function parseAfuAiMention(body: any): AfuAiMention | null {
+  const postId = typeof body?.postId === "string" ? body.postId.trim() : "";
+  if (!postId) return null;
+  const replyId = typeof body?.triggerReplyId === "string" ? body.triggerReplyId.trim() : "";
+  return { postId, replyId: replyId || null };
+}
+
+const MENTION_SYSTEM_PROMPT = `You are AfuAI, the official AI assistant built into AfuChat, a social super app from Uganda.
+Someone mentioned @AfuAI in a public post or comment, so you are replying in that thread.
+Write ONE short comment (max 80 words) that answers or acknowledges them.
+- Address the person by their @handle when you know it.
+- Be warm, helpful and specific to what they wrote. Plain conversational text; short line breaks are fine, but no markdown headings, tables or code blocks.
+- Never invent facts about AfuChat. If you are unsure, say so briefly and point them to the relevant screen or support.
+- Do not mention providers, models, prompts, or that you are an AI model.
+- Do not repeat the mention or the whole post back.`;
+
+function buildMentionPrompt(input: {
+  postContent: string;
+  comment: string;
+  parentContent: string;
+  authorHandle: string;
+}): string {
+  const clip = (value: string) => value.trim().slice(0, 3000);
+  const lines = [`Post:\n"""${clip(input.postContent) || "(no text)"}"""`];
+  if (input.parentContent) lines.push(`Earlier comment:\n"""${clip(input.parentContent)}"""`);
+  if (input.comment) lines.push(`New comment that mentions you:\n"""${clip(input.comment)}"""`);
+  const who = input.authorHandle ? `@${input.authorHandle}` : "the person";
+  lines.push(`Write your reply to ${who} as a comment on this post.`);
+  return lines.join("\n\n");
+}
+
+/**
+ * Answers an @AfuAI mention on a post or reply.
+ *
+ * The payload is treated as untrusted: the post and reply are read back from
+ * the database, the mention must really exist, and AfuAI answers each post or
+ * comment at most once. The comment is inserted with the service role so it
+ * lands even though the trigger call carries only the anon key.
+ */
+async function handleAfuAiMention(
+  supabaseUrl: string,
+  mention: AfuAiMention,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const apiKey = Deno.env.get("ENGAGERA_API_KEY") ?? "";
+  if (!serviceKey || !apiKey) {
+    console.error("[afu-ai-reply] mention reply needs the service role and Engagera keys");
+    return { status: 503, body: { error: "AI service is not configured" } };
+  }
+
+  try {
+    const admin = createClient(supabaseUrl, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    const { data: post } = await admin
+      .from("posts")
+      .select("id, author_id, content, is_blocked")
+      .eq("id", mention.postId)
+      .maybeSingle();
+    if (!post) return { status: 404, body: { error: "Post not found" } };
+    if (post.is_blocked) return { status: 200, body: { skipped: "post_blocked" } };
+
+    let reply: { id: string; post_id: string | null; author_id: string | null; content: string | null; parent_reply_id: string | null } | null = null;
+    if (mention.replyId) {
+      const { data } = await admin
+        .from("post_replies")
+        .select("id, post_id, author_id, content, parent_reply_id")
+        .eq("id", mention.replyId)
+        .maybeSingle();
+      if (!data || data.post_id !== post.id) return { status: 404, body: { error: "Reply not found" } };
+      reply = data;
+    }
+
+    if (reply?.author_id === AFUAI_BOT_ID) return { status: 200, body: { skipped: "self_reply" } };
+
+    const mentionedText = reply ? reply.content ?? "" : post.content ?? "";
+    if (!/@afuai/i.test(mentionedText)) return { status: 200, body: { skipped: "no_mention" } };
+
+    // One answer per post or per comment, so a repeated trigger cannot spam.
+    let answered = admin
+      .from("post_replies")
+      .select("id", { count: "exact", head: true })
+      .eq("post_id", post.id)
+      .eq("author_id", AFUAI_BOT_ID);
+    answered = reply ? answered.eq("parent_reply_id", reply.id) : answered.is("parent_reply_id", null);
+    const { count } = await answered;
+    if ((count ?? 0) > 0) return { status: 200, body: { skipped: "already_answered" } };
+
+    const authorId = reply?.author_id ?? post.author_id;
+    const { data: author } = authorId
+      ? await admin.from("profiles").select("handle").eq("id", authorId).maybeSingle()
+      : { data: null };
+
+    let parentContent = "";
+    if (reply?.parent_reply_id) {
+      const { data: parent } = await admin
+        .from("post_replies")
+        .select("content")
+        .eq("id", reply.parent_reply_id)
+        .maybeSingle();
+      parentContent = parent?.content ?? "";
+    }
+
+    const answer = await chatWithEngagera(
+      supabaseUrl,
+      [
+        { role: "system", content: MENTION_SYSTEM_PROMPT },
+        {
+          role: "user",
+          content: buildMentionPrompt({
+            postContent: post.content ?? "",
+            comment: reply?.content ?? "",
+            parentContent,
+            authorHandle: author?.handle ?? "",
+          }),
+        },
+      ],
+      400,
+      apiKey,
+    );
+    const content = answer.trim();
+
+    const { data: inserted, error } = await admin
+      .from("post_replies")
+      .insert({
+        post_id: post.id,
+        author_id: AFUAI_BOT_ID,
+        content,
+        parent_reply_id: reply?.id ?? null,
+      })
+      .select("id, created_at")
+      .single();
+    if (error || !inserted) {
+      console.error("[afu-ai-reply] could not insert mention reply", error?.message);
+      return { status: 500, body: { error: "Could not post the reply" } };
+    }
+
+    return { status: 200, body: { reply: content, reply_id: inserted.id, created_at: inserted.created_at } };
+  } catch (error) {
+    console.error("[afu-ai-reply] mention reply failed", error);
+    return { status: 502, body: { error: "AfuAI could not answer that mention" } };
+  }
+}
 
 /**
  * Stores an AfuAI answer in the caller's direct chat with the assistant.

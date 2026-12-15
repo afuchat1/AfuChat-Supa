@@ -203,12 +203,18 @@ export default function AfuBusinessApp({ initialScreen }: { initialScreen?: Scre
     if (!user) return;
     if (isRefresh) setRefreshing(true); else setListLoading(true);
     const { data } = await supabase
-      .from("orders")
-      .select("id,status,total_acoin,quantity,created_at,buyer:profiles!orders_buyer_id_fkey(display_name,handle,avatar_url),product:shop_products!orders_product_id_fkey(name,images)")
+      .from("shop_orders")
+      .select("id,status,total_acoin,created_at,buyer:profiles!shop_orders_buyer_id_fkey(display_name,handle,avatar_url),items:shop_order_items(quantity,product:shop_products(name,images))")
       .eq("seller_id", user.id)
       .order("created_at", { ascending: false })
       .limit(50);
-    setOrders((data as any) ?? []);
+    // A shop order holds its line items in shop_order_items; the screen renders
+    // one product per row, so flatten the first item onto the order.
+    setOrders(((data as any[]) ?? []).map(({ items, ...order }) => ({
+      ...order,
+      quantity: items?.[0]?.quantity ?? 1,
+      product: items?.[0]?.product ?? null,
+    })));
     if (isRefresh) setRefreshing(false); else setListLoading(false);
   }, [user]);
 
@@ -228,17 +234,17 @@ export default function AfuBusinessApp({ initialScreen }: { initialScreen?: Scre
     if (!user) return;
     setListLoading(true);
     const [{ count: totalOrders }, { count: completed }, { count: pending }, { count: totalProducts }, { count: activeProducts }] = await Promise.all([
-      supabase.from("orders").select("id", { count: "exact", head: true }).eq("seller_id", user.id),
-      supabase.from("orders").select("id", { count: "exact", head: true }).eq("seller_id", user.id).eq("status", "completed"),
-      supabase.from("orders").select("id", { count: "exact", head: true }).eq("seller_id", user.id).in("status", ["pending", "pending_payment", "payment_held", "processing", "shipped"]),
+      supabase.from("shop_orders").select("id", { count: "exact", head: true }).eq("seller_id", user.id),
+      supabase.from("shop_orders").select("id", { count: "exact", head: true }).eq("seller_id", user.id).in("status", ["completed", "delivered"]),
+      supabase.from("shop_orders").select("id", { count: "exact", head: true }).eq("seller_id", user.id).in("status", ["pending", "pending_payment", "paid", "payment_held", "processing", "shipped"]),
       supabase.from("shop_products").select("id", { count: "exact", head: true }).eq("seller_id", user.id),
       supabase.from("shop_products").select("id", { count: "exact", head: true }).eq("seller_id", user.id).eq("is_available", true),
     ]);
     const { data: revData } = await supabase
-      .from("orders")
+      .from("shop_orders")
       .select("total_acoin")
       .eq("seller_id", user.id)
-      .eq("status", "completed");
+      .in("status", ["completed", "delivered"]);
     const totalRevenue = (revData ?? []).reduce((sum: number, r: any) => sum + (r.total_acoin ?? 0), 0);
     setAnalytics({
       totalRevenue,
@@ -363,7 +369,7 @@ export default function AfuBusinessApp({ initialScreen }: { initialScreen?: Scre
   }
 
   async function updateOrderStatus(orderId: string, newStatus: string) {
-    const { error } = await supabase.from("orders").update({ status: newStatus }).eq("id", orderId);
+    const { error } = await supabase.from("shop_orders").update({ status: newStatus }).eq("id", orderId);
     if (error) { showAlert("Error", error.message); return; }
     setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: newStatus } : o));
     if (selectedOrder?.id === orderId) setSelectedOrder((o) => o ? { ...o, status: newStatus } : null);

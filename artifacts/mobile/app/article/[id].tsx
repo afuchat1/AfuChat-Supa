@@ -183,7 +183,7 @@ export default function ArticleDetailScreen() {
         const [likeRes, likeCountRes, bmRes] = await Promise.all([
           supabase.from("post_acknowledgments").select("post_id").eq("post_id", id).eq("user_id", user.id).maybeSingle(),
           supabase.from("post_acknowledgments").select("id", { count: "exact", head: true }).eq("post_id", id),
-          supabase.from("bookmarks").select("id").eq("post_id", id).eq("user_id", user.id).maybeSingle(),
+          supabase.from("post_bookmarks").select("post_id").eq("post_id", id).eq("user_id", user.id).maybeSingle(),
         ]);
         if (!cancelled) {
           const serverLikeCount = likeCountRes.error || likeCountRes.count == null
@@ -260,10 +260,10 @@ export default function ArticleDetailScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (bookmarked) {
       setBookmarked(false);
-      await supabase.from("bookmarks").delete().eq("post_id", article.id).eq("user_id", user.id);
+      await supabase.from("post_bookmarks").delete().eq("post_id", article.id).eq("user_id", user.id);
     } else {
       setBookmarked(true);
-      await supabase.from("bookmarks").insert({ post_id: article.id, user_id: user.id });
+      await supabase.from("post_bookmarks").insert({ post_id: article.id, user_id: user.id });
     }
   }, [user, article, bookmarked]);
 

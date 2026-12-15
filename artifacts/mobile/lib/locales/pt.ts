@@ -542,6 +542,16 @@ const pt: LocaleBundle = {
     "and": "e"
   },
   semantic: {
+    "channel.public_label": "Canal público",
+    "compose.min_text_hint": "Adicione mais {{count}} caracteres ou anexe uma foto",
+    "channel.unavailable_title": "Este canal não está disponível",
+    "channel.unavailable_body": "Pode ser privado, ter sido removido ou o link estar incorreto.",
+    "channel.sign_in_cta": "Entre para participar deste canal",
+    "music.guest_title": "Entre para abrir sua música",
+    "music.guest_body": "Crie uma conta gratuita para ter uma biblioteca, guardar downloads e publicar suas próprias faixas.",
+    "music.guest_cta": "Entrar",
+    "channel.video_placeholder": "Entre para assistir a este vídeo",
+    "music.repeat_track": "Repetir esta faixa",
     "navigation.chat": "Conversas",
     "navigation.story": "Story",
     "navigation.create": "Criar",
@@ -877,8 +887,10 @@ const pt: LocaleBundle = {
     "Enter code": "Digite o código",
     "Please enter the 6-digit code from your email.": "Digite o código de 6 dígitos do seu e-mail.",
     "Invalid code": "Código inválido",
-    "The code is incorrect or expired. Try resending.": "O código está incorreto ou expirou. Tente reenviar."
-  }
+    "The code is incorrect or expired. Try resending.": "O código está incorreto ou expirou. Tente reenviar.",
+    "Your session expired. Please sign in again.": "Sua sessão expirou. Faça login novamente.",
+    "You were signed out elsewhere. Please sign in again.": "Você foi desconectado em outro local. Faça login novamente."
+  },
 };
 
 export default pt;
