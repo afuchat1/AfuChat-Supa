@@ -466,13 +466,13 @@ const st = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     flex: 1,
     minWidth: 0,
-    overflowWrap: "anywhere" as any,
+    ...({ overflowWrap: "anywhere" } as any),
   },
   urlTitle: {
     fontSize: 13,
     fontFamily: "Inter_600SemiBold",
     lineHeight: 18,
-    overflowWrap: "anywhere" as any,
+    ...({ overflowWrap: "anywhere" } as any),
   },
   openIcon: {
     alignSelf: "center",

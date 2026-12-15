@@ -647,7 +647,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [quickMenuVisible, setQuickMenuVisible] = useState(false);
   // The menu is anchored to the header's three-dot button so it opens over the
   // chat list card instead of the edge of the window.
-  const quickMenuAnchorRef = useRef<View | null>(null);
+  const quickMenuAnchorRef = useRef<any>(null);
   const [quickMenuAnchor, setQuickMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [tabFilter, setTabFilter] = useState<ChatTabKey>("all");
   const [chatActivities, setChatActivities] = useState<Record<string, ChatActivity>>({});
@@ -765,7 +765,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   const [selectionMenuVisible, setSelectionMenuVisible] = useState(false);
   // Selection actions open as a card anchored to the header's ellipsis, the
   // same way the chat list's own menu does.
-  const selectionMenuAnchorRef = useRef<View | null>(null);
+  const selectionMenuAnchorRef = useRef<any>(null);
   const [selectionMenuAnchor, setSelectionMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const [rowMenu, setRowMenu] = useState<{ chat: ChatItem; x: number; y: number } | null>(null);
 
@@ -1755,7 +1755,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   function openQuickMenu() {
     const anchor = quickMenuAnchorRef.current;
     if (anchor && typeof anchor.measureInWindow === "function") {
-      anchor.measureInWindow((x, y, w, h) => {
+      anchor.measureInWindow((x: number, y: number, w: number, h: number) => {
         setQuickMenuAnchor({
           top: y + h + 6,
           right: Math.max(8, windowWidth - (x + w)),
@@ -1771,7 +1771,7 @@ export function ChatsScreen({ panelMode = false, onOpenChat }: { panelMode?: boo
   function openSelectionMenu() {
     const anchor = selectionMenuAnchorRef.current as any;
     if (anchor && typeof anchor.measureInWindow === "function") {
-      anchor.measureInWindow((x, y, w, h) => {
+      anchor.measureInWindow((x: number, y: number, w: number, h: number) => {
         setSelectionMenuAnchor({
           top: y + h + 6,
           right: Math.max(8, windowWidth - (x + w)),

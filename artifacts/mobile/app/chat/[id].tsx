@@ -2236,7 +2236,7 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
             </TouchableOpacity>
           ) : hasFile ? (
             <View style={mediaWrapStyle}><ChatFileAttachmentCard
-              flush={mediaBleeds}
+              flush={!!mediaBleeds}
               fileName={msg.attachment_name ?? getChatAttachmentName(null, msg.attachment_url)}
               mimeType={msg.attachment_mime_type}
               fileSize={msg.attachment_size}
