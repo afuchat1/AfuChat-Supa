@@ -1,0 +1,359 @@
+/**
+ * AfuAI live platform context.
+ *
+ * Gives AfuAI what it could not see before:
+ *  - what is trending on AfuChat right now (searches, hashtags, popular public
+ *    posts, most-played tracks)
+ *  - AfuFootball: the exact live scores and upcoming fixtures, plus the teams
+ *    and competitions the user follows
+ *  - the user's own interest signals, mapped to the AfuChat features that
+ *    serve them, so AfuAI can bring those features closer
+ *
+ * Only public content and the signed-in user's own activity are read. Private
+ * accounts, private chats, wallets and other users' account data never enter
+ * this context. Every section fails soft: a source that is unavailable is
+ * reported as unavailable, never guessed.
+ */
+
+import { supabase } from "@/lib/supabase";
+import { getFootballData, listFootballFollows } from "@/lib/afuFootball";
+import { listMusicTracks } from "@/lib/afuMusic";
+import { getRankedSearchSuggestions } from "@/lib/searchEngine";
+import { getActivityInterests } from "@/lib/personalization";
+import { getRecentEvents } from "@/lib/activityTracker";
+import { postPath } from "@/lib/postSlug";
+
+type FootballRecord = Record<string, any>;
+
+/** Trending and fixtures move slowly; one snapshot per minute is plenty. */
+const CACHE_TTL_MS = 60_000;
+
+const HASHTAG_RE = /#(\w{2,30})/g;
+const LIVE_STATUSES = new Set(["1H", "2H", "HT", "ET", "P", "LIVE", "INT"]);
+const UPCOMING_STATUSES = new Set(["NS", "TBD"]);
+
+/** The AfuChat feature that serves each interest category. */
+const INTEREST_FEATURES: Record<string, { label: string; route: string }> = {
+  music:       { label: "AfuMusic",     route: "/app/afumusic" },
+  sports:      { label: "AfuFootball",  route: "/app/afufootball" },
+  business:    { label: "AfuBusiness",  route: "/app/afubusiness" },
+  crypto:      { label: "AfuPay",       route: "/app/afupay" },
+  fashion:     { label: "AfuMarket",    route: "/app/afumarket" },
+  food:        { label: "AfuMarket",    route: "/app/afumarket" },
+  travel:      { label: "AfuEvents",    route: "/app/afuevents" },
+  education:   { label: "AfuFreelance", route: "/app/afufreelance" },
+  gaming:      { label: "Discover",     route: "/discover" },
+  movies:      { label: "Discover",     route: "/discover" },
+  technology:  { label: "Discover",     route: "/discover" },
+  reading:     { label: "Discover",     route: "/discover" },
+  fitness:     { label: "Discover",     route: "/discover" },
+  nature:      { label: "Discover",     route: "/discover" },
+  politics:    { label: "Discover",     route: "/discover" },
+  science:     { label: "Discover",     route: "/discover" },
+  photography: { label: "Moments",      route: "/moments" },
+  art:         { label: "Moments",      route: "/moments" },
+};
+
+const ACTION_LABELS: Record<string, string> = {
+  view_post:     "reading posts",
+  view_video:    "watching videos",
+  view_profile:  "viewing profiles",
+  like_post:     "liking posts",
+  comment_post:  "commenting on posts",
+  share_post:    "sharing posts",
+  follow_user:   "following people",
+  bookmark_post: "saving posts",
+  search:        "searching",
+};
+
+let cache: { at: number; text: string } | null = null;
+
+function clean(value: unknown, limit = 180): string {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, limit);
+}
+
+function localDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function localTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function kickoffTime(iso?: string): string {
+  if (!iso) return "time TBC";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "time TBC";
+  return date.toLocaleString([], {
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function fixtureStatus(item: FootballRecord): string {
+  const status = item?.fixture?.status;
+  if (!status) return "scheduled";
+  if (status.short === "HT") return "half-time";
+  if (status.elapsed != null) return `${status.elapsed}'`;
+  return clean(status.long || status.short || "scheduled", 40);
+}
+
+/** One readable line per fixture, with the id the match screen needs. */
+function formatFixture(item: FootballRecord, followedIds: Set<string>): string {
+  const home = clean(item?.teams?.home?.name, 60) || "Home";
+  const away = clean(item?.teams?.away?.name, 60) || "Away";
+  const league = clean(item?.league?.name, 60);
+  const id = item?.fixture?.id;
+  const short = item?.fixture?.status?.short;
+  const live = LIVE_STATUSES.has(short);
+  const score = live || item?.goals?.home != null
+    ? `${item?.goals?.home ?? 0}-${item?.goals?.away ?? 0}`
+    : null;
+  const followed = [item?.teams?.home?.id, item?.teams?.away?.id]
+    .some((teamId) => teamId != null && followedIds.has(String(teamId)));
+
+  const details = [
+    league,
+    live ? `LIVE ${fixtureStatus(item)}` : `kickoff ${kickoffTime(item?.fixture?.date)}`,
+    score ? `score ${score}` : "",
+    followed ? "followed team" : "",
+    id ? `match id ${id}` : "",
+  ].filter(Boolean);
+
+  return `[${live ? "Live match" : "Upcoming match"}] ${home} vs ${away} — ${details.join(" · ")}`;
+}
+
+// ─── Trending ────────────────────────────────────────────────────────────────
+
+async function trendingSection(): Promise<string> {
+  const lines: string[] = [];
+
+  const [terms, postsResult, tracks] = await Promise.all([
+    getRankedSearchSuggestions("", 6).catch(() => []),
+    supabase
+      .from("posts")
+      .select("id, content, article_title, post_type, view_count, public_number, slug, author_id, created_at")
+      .eq("visibility", "public")
+      .or("is_blocked.is.null,is_blocked.eq.false")
+      .order("created_at", { ascending: false })
+      .limit(60),
+    listMusicTracks(12).catch(() => []),
+  ]);
+
+  if (terms.length) {
+    lines.push(`Trending searches: ${terms.map((term) => term.term).join(", ")}`);
+  }
+
+  const posts = (postsResult.data ?? []) as any[];
+  if (posts.length) {
+    const scores: Record<string, number> = {};
+    for (const post of posts) {
+      const content = String(post.content ?? "");
+      if (!content) continue;
+      HASHTAG_RE.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = HASHTAG_RE.exec(content))) {
+        const tag = match[1].toLowerCase();
+        scores[tag] = (scores[tag] || 0) + 1 + Math.log1p(post.view_count || 0) * 0.15;
+      }
+    }
+    const tags = Object.entries(scores)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([tag]) => `#${tag}`);
+    if (tags.length) lines.push(`Trending hashtags: ${tags.join(", ")}`);
+
+    const popular = [...posts]
+      .filter((post) => post.post_type !== "video" && (post.content || post.article_title))
+      .sort((a, b) => (b.view_count || 0) - (a.view_count || 0))
+      .slice(0, 4);
+    const authorIds = [...new Set(popular.map((post) => post.author_id).filter(Boolean))];
+    const { data: authors } = authorIds.length
+      ? await supabase.from("profiles").select("id, handle").in("id", authorIds)
+      : { data: [] as any[] };
+    const handleById = new Map((authors ?? []).map((row: any) => [row.id, row.handle]));
+    for (const post of popular) {
+      const summary = clean(post.article_title || post.content, 140);
+      if (!summary) continue;
+      const handle = handleById.get(post.author_id);
+      lines.push(
+        `[Popular public post] ${summary}${handle ? ` — @${clean(handle, 40)}` : ""} (link ${postPath(post)}, ${post.view_count || 0} views)`,
+      );
+    }
+  }
+
+  const topTracks = [...(tracks ?? [])]
+    .sort((a: any, b: any) => (b.plays || 0) - (a.plays || 0))
+    .slice(0, 3)
+    .filter((track: any) => track?.title);
+  if (topTracks.length) {
+    lines.push(
+      `Most-played tracks: ${topTracks.map((track: any) => `${clean(track.title, 60)} by ${clean(track.artist, 50)}`).join("; ")}`,
+    );
+  }
+
+  return lines.join("\n");
+}
+
+// ─── AfuFootball ─────────────────────────────────────────────────────────────
+
+async function footballSection(): Promise<string> {
+  const followed = await listFootballFollows().catch(() => []);
+  const followedIds = new Set(
+    (followed ?? [])
+      .filter((row) => row.entity_type === "team")
+      .map((row) => String(row.entity_id)),
+  );
+  const followedNames = (followed ?? []).map((row) => `${row.entity_name} (${row.entity_type})`);
+
+  const timezone = localTimeZone();
+  const now = new Date();
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+  const [liveResult, todayResult] = await Promise.all([
+    getFootballData<FootballRecord>("live", { timezone }).catch(() => null),
+    getFootballData<FootballRecord>("fixtures", {
+      date: localDateKey(now),
+      timezone,
+    }).catch(() => null),
+  ]);
+
+  const liveMatches = (liveResult?.response ?? [])
+    .filter((item: FootballRecord) => LIVE_STATUSES.has(item?.fixture?.status?.short))
+    .slice(0, 5);
+  const upcoming = (todayResult?.response ?? [])
+    .filter((item: FootballRecord) => UPCOMING_STATUSES.has(item?.fixture?.status?.short))
+    .sort((a: FootballRecord, b: FootballRecord) =>
+      String(a?.fixture?.date ?? "").localeCompare(String(b?.fixture?.date ?? "")))
+    .slice(0, 5);
+
+  // Only reach for tomorrow when today has little left to show.
+  let nextDay: FootballRecord[] = [];
+  if (upcoming.length < 5) {
+    const tomorrowResult = await getFootballData<FootballRecord>("fixtures", {
+      date: localDateKey(tomorrow),
+      timezone,
+    }).catch(() => null);
+    nextDay = (tomorrowResult?.response ?? [])
+      .filter((item: FootballRecord) => UPCOMING_STATUSES.has(item?.fixture?.status?.short))
+      .sort((a: FootballRecord, b: FootballRecord) =>
+        String(a?.fixture?.date ?? "").localeCompare(String(b?.fixture?.date ?? "")))
+      .slice(0, 5 - upcoming.length);
+  }
+
+  if (!liveResult && !todayResult) {
+    return "AfuFootball data is unavailable right now. Do not name any match, score or kickoff time.";
+  }
+
+  const lines: string[] = [];
+  if (followedNames.length) lines.push(`Following: ${followedNames.slice(0, 8).join(", ")}`);
+  if (liveMatches.length) {
+    lines.push("Live now:");
+    for (const item of liveMatches) lines.push(`  ${formatFixture(item, followedIds)}`);
+  } else {
+    lines.push("Live now: no matches are in play.");
+  }
+  const upcomingAll = [...upcoming, ...nextDay];
+  if (upcomingAll.length) {
+    lines.push("Upcoming:");
+    for (const item of upcomingAll) lines.push(`  ${formatFixture(item, followedIds)}`);
+  } else {
+    lines.push("Upcoming: no fixtures listed for today or tomorrow.");
+  }
+  return lines.join("\n");
+}
+
+// ─── User interests ──────────────────────────────────────────────────────────
+
+async function interestSection(profileInterests: string[]): Promise<string> {
+  const [derived, events] = await Promise.all([
+    getActivityInterests(6).catch(() => [] as string[]),
+    getRecentEvents(undefined, 200).catch(() => []),
+  ]);
+
+  const declared = profileInterests
+    .map((interest) => String(interest || "").trim().toLowerCase())
+    .filter(Boolean);
+  const interests = [...new Set([...declared, ...derived])].slice(0, 6);
+
+  const counts: Record<string, number> = {};
+  for (const event of events) counts[event.type] = (counts[event.type] || 0) + 1;
+  const actions = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([type, count]) => `${ACTION_LABELS[type] || type} (${count})`);
+
+  if (!interests.length && !actions.length) return "";
+
+  const lines: string[] = [];
+  if (declared.length) lines.push(`Declared interests: ${declared.join(", ")}`);
+  if (derived.length) lines.push(`Learned interests from activity: ${derived.join(", ")}`);
+  if (actions.length) lines.push(`Most frequent actions: ${actions.join(", ")}`);
+
+  const features: { label: string; route: string }[] = [];
+  for (const interest of interests) {
+    const feature = INTEREST_FEATURES[interest];
+    if (!feature) continue;
+    if (features.some((entry) => entry.route === feature.route)) continue;
+    features.push(feature);
+    if (features.length >= 4) break;
+  }
+  if (features.length) {
+    lines.push("Features that match this user:");
+    for (const feature of features) lines.push(`  ${feature.label} (${feature.route})`);
+  }
+  return lines.join("\n");
+}
+
+// ─── Public API ──────────────────────────────────────────────────────────────
+
+/**
+ * Builds the live snapshot injected into AfuAI's system prompt.
+ *
+ * @param profileInterests interests the user declared on their profile
+ * @param force rebuild even when a fresh snapshot is cached
+ */
+export async function getAfuAiLiveContext(
+  profileInterests: string[] = [],
+  force = false,
+): Promise<string> {
+  if (!force && cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.text;
+
+  const [trending, football, interests] = await Promise.all([
+    trendingSection().catch((error) => {
+      console.warn("[AfuAI/live] Trending snapshot failed", error?.message || error);
+      return "";
+    }),
+    footballSection().catch((error) => {
+      console.warn("[AfuAI/live] Football snapshot failed", error?.message || error);
+      return "AfuFootball data is unavailable right now. Do not name any match, score or kickoff time.";
+    }),
+    interestSection(profileInterests).catch((error) => {
+      console.warn("[AfuAI/live] Interest snapshot failed", error?.message || error);
+      return "";
+    }),
+  ]);
+
+  const text = [
+    trending ? `### TRENDING ON AFUCHAT NOW\n${trending}` : "",
+    football ? `### AFUFOOTBALL\n${football}` : "",
+    interests ? `### THIS USER'S INTERESTS\n${interests}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  cache = { at: Date.now(), text };
+  return text;
+}

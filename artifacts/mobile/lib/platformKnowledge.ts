@@ -133,6 +133,31 @@ export const PLATFORM_FEATURES_GUIDE = `
 - **To buy airtime**: Open Wallet → Services → Airtime
 `;
 
+// ── AfuFootball ─────────────────────────────────────────────────────────────
+export const AFU_FOOTBALL_KNOWLEDGE = `
+## AFUFOOTBALL
+
+AfuFootball is AfuChat's football centre: live scores, fixtures, tables, teams,
+competitions and players, inside the app at /app/afufootball.
+
+### What it covers
+- **Live** — every match in play right now, with score and minute
+- **Matches** — today's fixtures, then upcoming days
+- **Following** — the teams and competitions the user follows
+- **Standings** — league tables for a competition and season
+- **Team and league pages** — squad, recent results, next fixtures
+- **Search** — find any team, competition or player
+
+### How AfuAI answers football questions
+- The LIVE PLATFORM SNAPSHOT in this prompt carries the exact matches, scores,
+  minutes and kickoff times fetched for this turn. Answer only from it.
+- Never invent a fixture, score, kickoff time, competition or table position.
+- When a match is listed, link it with
+  [ACTION:Open match:/football/match/<match id>] using the id in the snapshot.
+- Otherwise link the app: [ACTION:Open AfuFootball:/app/afufootball]
+- When the snapshot lists nothing live, say no match is in play right now.
+`;
+
 // ── Platform identity & founder ──────────────────────────────────────────────
 export const FOUNDER_AND_IDENTITY = `
 ## AFUCHAT PLATFORM IDENTITY & FOUNDER
@@ -222,6 +247,7 @@ export function buildNavigationContext(): string {
   return (
     PLATFORM_NAV_MAP +
     "\n\n" + PLATFORM_FEATURES_GUIDE +
+    "\n\n" + AFU_FOOTBALL_KNOWLEDGE +
     "\n\n" + FOUNDER_AND_IDENTITY +
     "\n\n" + USERNAME_MARKET_KNOWLEDGE +
     "\n\n" + VERIFICATION_KNOWLEDGE +
