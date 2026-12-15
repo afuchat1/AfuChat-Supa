@@ -23,7 +23,7 @@ import * as Haptics from "@/lib/haptics";
 import * as ImageManipulator from "expo-image-manipulator";
 import { ImageManipulator as ImageManipulatorModule } from "expo-image-manipulator";
 import { supabase } from "@/lib/supabase";
-import { deleteAfuCloudImage, uploadAvatarWithError, uploadToStorage } from "@/lib/mediaUpload";
+import { deleteReplacedImage, uploadAvatarWithError, uploadToStorage } from "@/lib/mediaUpload";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
@@ -585,7 +585,7 @@ export default function EditProfileScreen() {
       // The profile now points at the new picture, so the replaced one is dead
       // weight in AfuCloud storage — remove it. Never blocks the save.
       if (newAvatarUrl && profile?.avatar_url && profile.avatar_url !== newAvatarUrl) {
-        void deleteAfuCloudImage(profile.avatar_url);
+        void deleteReplacedImage(profile.avatar_url);
       }
       if (router.canGoBack()) router.back(); else router.replace("/(tabs)/me" as any);
     }

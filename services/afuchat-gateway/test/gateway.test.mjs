@@ -438,10 +438,16 @@ check(
   "26 afucloud-images deletes the replaced image",
   r.status === 200 &&
     r.body.deleted === true &&
+    r.body.permanent === true &&
     calls.some(
       (c) =>
         c.method === "DELETE" &&
         c.path === "/afucloud/v1/projects/proj_test/images/img_1",
+    ) &&
+    calls.some(
+      (c) =>
+        c.method === "DELETE" &&
+        c.path === "/afucloud/v1/projects/proj_test/images/img_1/permanent",
     ),
   { r, calls: calls.map((c) => `${c.method} ${c.path}`) },
 );

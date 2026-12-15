@@ -1004,6 +1004,50 @@ export async function deleteAfuCloudImage(imageUrl: string): Promise<void> {
   }
 }
 
+/**
+ * R2 object key behind a media CDN URL: `cdn.afuchat.com/avatars/<id>/x.jpg`
+ * is stored as the key `avatars/<id>/x.jpg` in the media bucket.
+ */
+function r2ObjectKey(mediaUrl: string): string | null {
+  const match = mediaUrl.match(/^https:\/\/cdn\.afuchat\.com\/((?:avatars|banners)\/[^?#]+)$/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Hard-deletes an R2 object that a media URL points at. The uploads function
+ * only allows removing objects under the caller's own id.
+ */
+export async function deleteStorageObject(mediaUrl: string): Promise<void> {
+  const key = r2ObjectKey(mediaUrl);
+  if (!key) return;
+  try {
+    const token = await getAccessToken();
+    if (!token) return;
+    await fetchWithTimeout(`${SUPABASE_EDGE_URL}/uploads/object`, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        ...(await edgeFnHeaders(token)),
+      },
+      body: JSON.stringify({ key }),
+    });
+  } catch {
+    // Best effort: the new picture is already saved.
+  }
+}
+
+/**
+ * Deletes the picture a profile just replaced, whichever store holds it:
+ * AfuCloud delivery URLs and R2 media URLs are removed from their own backend.
+ */
+export async function deleteReplacedImage(imageUrl: string): Promise<void> {
+  if (!imageUrl) return;
+  if (imageUrl.startsWith("https://cdn.afuchat.com/cloud/images/")) {
+    return deleteAfuCloudImage(imageUrl);
+  }
+  return deleteStorageObject(imageUrl);
+}
+
 export async function uploadAvatar(userId: string, imageUri: string): Promise<string | null> {
   const result = await uploadAvatarWithError(userId, imageUri);
   if (result.error) console.warn("Avatar upload failed:", result.error);

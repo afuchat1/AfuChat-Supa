@@ -134,7 +134,21 @@ export async function handle(request, env, ctx) {
       return ctx.json({ error: "The previous image could not be removed." }, 502);
     }
 
-    return ctx.json({ deleted: true });
+    // AfuCloud's DELETE only moves the image to its trash, where it keeps
+    // occupying the project's storage. The follow-up call removes the file for
+    // good; a failure here leaves the image trashed, so it is not an error the
+    // caller has to handle.
+    const purge = await callProvider(
+      env,
+      `/images/${encodeURIComponent(imageId)}/permanent`,
+      undefined,
+      "DELETE",
+    );
+    if (!purge.ok) {
+      console.warn("[afucloud-images] permanent delete failed", purge.status);
+    }
+
+    return ctx.json({ deleted: true, permanent: purge.ok });
   }
 
   return ctx.json({ error: "Unknown action" }, 404);
