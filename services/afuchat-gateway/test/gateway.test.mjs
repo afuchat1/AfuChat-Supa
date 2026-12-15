@@ -84,6 +84,19 @@ globalThis.fetch = async (input, init = {}) => {
   if (parsed.hostname === "api.resend.com") {
     return json({ id: "email_1" });
   }
+  if (parsed.pathname.startsWith("/afucloud/v1/projects/")) {
+    if (parsed.pathname.endsWith("/images/upload-url")) {
+      return json({
+        uploadUrl: "https://upload.afuchat.com/tmp/abc",
+        imageId: "img_1",
+        key: "images/img_1.jpg",
+      });
+    }
+    if (parsed.pathname.endsWith("/images/confirm-upload")) {
+      return json({ id: "img_1", url: "https://cdn.afuchat.com/cloud/images/img_1.jpg" });
+    }
+    return json({ error: "unmocked afucloud path" }, 404);
+  }
   return json({ error: `unmocked host ${parsed.hostname}` }, 500);
 };
 
@@ -351,6 +364,66 @@ check(
   r.status === 200 && calls.some((c) => c.path === "/functions/v1/auth-resolve-identifier"),
   { r, paths: calls.map((c) => c.path) },
 );
+
+// ── 21. afucloud-images needs a session ───────────────────────────────────
+reset();
+r = await call("/functions/v1/afucloud-images/upload-url", { method: "POST", token: "", body: {} });
+check("21 afucloud-images signed out 401", r.status === 401 && r.body.error.code === "missing_token", r);
+
+// ── 22. afucloud-images proxies while its secrets are missing ─────────────
+reset();
+extraEnv = {};
+r = await call("/functions/v1/afucloud-images/upload-url", {
+  method: "POST",
+  body: { filename: "a.jpg", contentType: "image/jpeg" },
+});
+check(
+  "22 afucloud-images proxies while its secrets are missing",
+  r.status === 200 &&
+    r.body.proxied === true &&
+    calls.some((c) => c.path === "/functions/v1/afucloud-images/upload-url"),
+  { r, paths: calls.map((c) => c.path) },
+);
+
+// ── 23. afucloud-images signs an upload in the worker ─────────────────────
+reset();
+extraEnv = { AFUCLOUD_PROJECT_ID: "proj_test", AFUCLOUD_API_KEY: "afu_prod_test" };
+r = await call("/functions/v1/afucloud-images/upload-url", {
+  method: "POST",
+  body: { filename: "a.jpg", contentType: "image/jpeg" },
+});
+const provider = calls.find((c) =>
+  c.path === "/afucloud/v1/projects/proj_test/images/upload-url",
+);
+check(
+  "23 afucloud-images signs an upload with the project key",
+  r.status === 200 &&
+    r.body.uploadUrl === "https://upload.afuchat.com/tmp/abc" &&
+    Boolean(provider) &&
+    provider.headers.authorization === "Bearer afu_prod_test" &&
+    !calls.some((c) => c.path.startsWith("/functions/v1/afucloud-images")),
+  { r, provider },
+);
+
+// ── 24. afucloud-images confirms and returns the CDN url ──────────────────
+reset();
+r = await call("/functions/v1/afucloud-images/confirm-upload", {
+  method: "POST",
+  body: { imageId: "img_1", key: "images/img_1.jpg", size: 2048 },
+});
+check(
+  "24 afucloud-images confirms the upload",
+  r.status === 200 && r.body.url === "https://cdn.afuchat.com/cloud/images/img_1.jpg",
+  r,
+);
+
+// ── 25. afucloud-images refuses non-image content ─────────────────────────
+reset();
+r = await call("/functions/v1/afucloud-images/upload-url", {
+  method: "POST",
+  body: { filename: "a.mp4", contentType: "video/mp4" },
+});
+check("25 afucloud-images rejects a non-image", r.status === 400 && calls.length === 0, r);
 
 const failed = results.filter((x) => !x.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);

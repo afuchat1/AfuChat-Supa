@@ -51,6 +51,7 @@ const PUBLIC_PATH_PREFIXES = [
  */
 const ALLOWED_FUNCTIONS = new Set([
   "uploads",
+  "afucloud-images",
   "register-push-token",
   "send-push-notification",
   "football-data",

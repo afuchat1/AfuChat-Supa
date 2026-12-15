@@ -20,6 +20,7 @@
  */
 
 import * as afuAiReply from "./afu-ai-reply.js";
+import * as afucloudImages from "./afucloud-images.js";
 import * as aiLens from "./ai-lens.js";
 import * as callTurnCredentials from "./call-turn-credentials.js";
 import * as exportUserData from "./export-user-data.js";
@@ -29,6 +30,7 @@ import * as supportAiReply from "./support-ai-reply.js";
 
 export const LOCAL_FUNCTIONS = {
   "afu-ai-reply": afuAiReply,
+  "afucloud-images": afucloudImages,
   "ai-lens": aiLens,
   "call-turn-credentials": callTurnCredentials,
   "export-user-data": exportUserData,

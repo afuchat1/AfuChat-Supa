@@ -66,6 +66,7 @@ A function is either **served by this worker** (`src/functions/<name>.js`) or
 | `support-ai-reply` | worker | `ENGAGERA_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
 | `football-data` | worker | `API_FOOTBALL_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
 | `export-user-data` | worker | `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY` |
+| `afucloud-images` | worker | `AFUCLOUD_PROJECT_ID`, `AFUCLOUD_API_KEY` |
 | `register-push-token` | worker | — (uses the caller's own session) |
 | `ai-lens`, `call-turn-credentials` | worker | — (legacy 410 answers) |
 | `uploads`, `visual-image-search` | Supabase | R2 signing / image decoders the Supabase runtime provides |
@@ -106,6 +107,7 @@ printf '%s' "$SUPABASE_URL" | npx wrangler secret put SUPABASE_URL --config serv
 | `SUPABASE_SERVICE_ROLE_KEY` | AI replies, football data, data export, uploads |
 | `ENGAGERA_API_KEY` | `afu-ai-reply`, `support-ai-reply` |
 | `API_FOOTBALL_KEY` | `football-data` |
+| `AFUCLOUD_PROJECT_ID`, `AFUCLOUD_API_KEY` | `afucloud-images` (avatar/image uploads) |
 | `RESEND_API_KEY` | `export-user-data` (email copy) |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | `send-push-notification` (Supabase) |
 | `WHOP_API_KEY`, `WHOP_COMPANY_ID`, `WHOP_WEBHOOK_SECRET`, `REVENUECAT_WEBHOOK_AUTHORIZATION` | `whop-checkout` (Supabase) |
