@@ -470,7 +470,9 @@ function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
     >
       <Tabs.Screen name="index"         options={{ href: null }} />
       <Tabs.Screen name="chats"         options={{ href: isLoggedIn ? undefined : null }} />
-      <Tabs.Screen name="discover"      options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
+      {/* Feed stays public: guests have no other tab, and the root back
+          handler sends them here, so hiding it left the navigator empty. */}
+      <Tabs.Screen name="discover"      options={{ lazy: true, sceneStyle: otherSceneStyle }} />
       <Tabs.Screen name="shorts"        options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
       <Tabs.Screen name="search"        options={{ href: null, sceneStyle: otherSceneStyle }} />
       <Tabs.Screen name="contacts"      options={{ href: null, sceneStyle: otherSceneStyle }} />
