@@ -1909,7 +1909,7 @@ function VideoFeedContent({ isEmbedded = false }: { isEmbedded?: boolean } = {})
   const handleRecordView = useCallback(async (postId: string) => {
     if (!user || recordedViews.current.has(postId)) return;
     recordedViews.current.add(postId);
-    supabase.from("post_views").upsert({ post_id: postId, viewer_id: user.id }, { onConflict: "post_id,viewer_id" }).then(null, () => {});
+    supabase.from("post_views").upsert({ post_id: postId, viewer_id: user.id }, { onConflict: "post_id,viewer_id", ignoreDuplicates: true }).then(null, () => {});
     setVideos((prev) => prev.map((v) => v.id === postId ? { ...v, view_count: v.view_count + 1 } : v));
     const video = videosRef.current.find((v) => v.id === postId);
     trackEvent("view_video", { post_id: postId, author_id: video?.author_id ?? "" });

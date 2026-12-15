@@ -1557,7 +1557,10 @@ export default function DiscoverScreen() {
           if (ids.length === 0 || !uid) return;
           supabase
             .from("post_views")
-            .insert(ids.map((id) => ({ post_id: id, viewer_id: uid })))
+            .upsert(
+              ids.map((id) => ({ post_id: id, viewer_id: uid })),
+              { onConflict: "post_id,viewer_id", ignoreDuplicates: true },
+            )
             .then(() => {
               const idSet = new Set(ids);
               setPosts((prev) =>

@@ -7,7 +7,7 @@
  *   pickBestSource      — choose the best rendition for the current device
  */
 import { supabase, supabaseUrl } from "./supabase";
-import { SUPABASE_EDGE_URL } from "./env";
+import { SUPABASE_EDGE_URL, SUPABASE_ANON_KEY } from "./env";
 
 // All video API calls go directly to the Supabase Edge Function.
 // No Express API server needed.
@@ -34,11 +34,15 @@ export interface VideoManifest {
   sources: VideoSource[];
 }
 
+// Every call goes through the AfuChat gateway, which refuses a request that
+// carries no project anon key, so the key always rides along and the user's
+// JWT is added when there is a session.
 async function authHeader(): Promise<Record<string, string>> {
   const session = (await supabase.auth.getSession()).data.session;
-  return session?.access_token
-    ? { Authorization: `Bearer ${session.access_token}` }
-    : {};
+  return {
+    apikey: SUPABASE_ANON_KEY,
+    ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+  };
 }
 
 export interface RegisterVideoAssetInput {
@@ -152,7 +156,7 @@ async function getVideoManifest(key: string, url: string): Promise<VideoManifest
 
   const request = (async () => {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: await authHeader() });
       const manifest = res.ok ? await safeJson<VideoManifest>(res) : null;
       const ttl = manifest
         ? (manifest.sources.length > 0 ? READY_MANIFEST_TTL_MS : PENDING_MANIFEST_TTL_MS)
