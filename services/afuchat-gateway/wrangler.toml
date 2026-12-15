@@ -23,7 +23,7 @@ routes = [
 MAX_BODY_BYTES = "8388608"
 MAX_UPLOAD_BYTES = "52428800"
 # Exact origins plus wildcards. Native clients send no Origin and are unaffected.
-ALLOWED_ORIGINS = "https://afuchat.com,https://www.afuchat.com,https://app.afuchat.com,https://afuchat.app,http://localhost:*,http://127.0.0.1:*,https://*.base44-preview.app,https://*.base44.dev,https://*.base44.app"
+ALLOWED_ORIGINS = "https://afuchat.com,https://www.afuchat.com,https://app.afuchat.com,https://afuchat.app,https://afuchat.pages.dev,https://*.afuchat.pages.dev,http://localhost:*,http://127.0.0.1:*,https://*.base44-preview.app,https://*.base44.dev,https://*.base44.app"
 
 # AfuCloud's API answers on api.afuchat.com, the same host this worker serves:
 # fetching it over the network is a same-zone subrequest that hangs, so the
