@@ -10,6 +10,10 @@ const routeCopy = {
     title: "AfuChat — Connect, share, and chat",
     description: "AfuChat is a social platform for messaging, communities, posts, stories, video, and AI-powered conversations.",
   },
+  "/welcome": {
+    title: "AfuChat — Connect, share, and chat",
+    description: "AfuChat is a social platform for messaging, communities, posts, stories, video, and AI-powered conversations.",
+  },
   "/about": {
     title: "About AfuChat",
     description: "Learn about AfuChat, a social platform for messaging, communities, and sharing moments.",
@@ -29,6 +33,22 @@ const routeCopy = {
   "/help": {
     title: "Help and Support — AfuChat",
     description: "Get help with your AfuChat account and app.",
+  },
+  "/support": {
+    title: "Support — AfuChat",
+    description: "Contact AfuChat support about your account, safety, or the app.",
+  },
+  "/account-deletion": {
+    title: "Delete your account — AfuChat",
+    description: "How to permanently delete your AfuChat account and its data.",
+  },
+  "/child-safety": {
+    title: "Child safety — AfuChat",
+    description: "AfuChat's child safety standards and how to report a concern.",
+  },
+  "/profile-private": {
+    title: "Private profile — AfuChat",
+    description: "This AfuChat profile is private; only information AfuChat makes public is shown.",
   },
 };
 
@@ -102,6 +122,9 @@ for (const filePath of files) {
   const canonicalUrl = `https://afuchat.com${route === "/" ? "" : route}`;
   const metadata = `
     <meta name="description" content="${description}">
+    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="AfuChat">
     <meta property="og:title" content="${title}">
     <meta property="og:description" content="${description}">
     <link rel="canonical" href="${escapeAttribute(canonicalUrl)}">
@@ -113,6 +136,7 @@ for (const filePath of files) {
   const cleaned = html
     .replace(/<title>[\s\S]*?<\/title>\s*/gi, "")
     .replace(/<meta\s+name=["']description["'][^>]*>\s*/gi, "")
+    .replace(/<meta\s+name=["']robots["'][^>]*>\s*/gi, "")
     .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, "")
     .replace(/<meta\s+property=["']og:[^"']*["'][^>]*>\s*/gi, "");
   const withTitle = cleaned.replace("</head>", `<title>${title}</title></head>`);

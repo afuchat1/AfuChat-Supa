@@ -19,7 +19,7 @@ import { DESKTOP_CARD_SHADOW } from "@/constants/desktopCardShadow";
 import { TextInput } from "@/components/ui/AfuTextInput";
 import type { TextInputInstance } from "react-native";
 
-import { router } from "expo-router";
+import { router, useGlobalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
@@ -39,6 +39,7 @@ import { useAppAccent } from "@/context/AppAccentContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
 import { getPostAuthDestination } from "@/lib/postAuthDestination";
+import { normalizeRedirectTarget } from "@/lib/authRedirectTarget";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
 import AuthDesktopHero from "@/components/web/AuthDesktopHero";
 import AuthLanguagePicker from "@/components/web/AuthLanguagePicker";
@@ -339,6 +340,9 @@ export default function SignInScreen() {
   const { accent } = useAppAccent();
   const { t } = useLanguage();
   const { user, isAuthenticated } = useAuth();
+  const params = useGlobalSearchParams<{ next?: string | string[] }>();
+  // The page the visitor was sent here from, kept so sign-in returns them to it.
+  const returnTarget = normalizeRedirectTarget(params.next);
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
   const panelWidth = SW || 2048;
@@ -356,13 +360,13 @@ export default function SignInScreen() {
         await AsyncStorage.removeItem(PENDING_INVITE_KEY).catch(() => {});
         if (!cancelled) router.replace({ pathname: "/join/[code]", params: { code: pendingCode } } as any);
       } else {
-        router.replace("/(tabs)/chats");
+        router.replace((returnTarget || "/(tabs)/chats") as any);
       }
     }).catch(() => {
-      if (!cancelled) router.replace("/(tabs)/chats");
+      if (!cancelled) router.replace((returnTarget || "/(tabs)/chats") as any);
     });
     return () => { cancelled = true; };
-  }, [user, isAuthenticated]);
+  }, [user, isAuthenticated, returnTarget]);
 
   const [step, setStep] = useState<"landing" | "email">("landing");
   const [identifier, setIdentifier] = useState("");
@@ -577,7 +581,7 @@ export default function SignInScreen() {
         else showAlert("Sign in failed", msg || "An unexpected error occurred. Please try again.");
         return;
       }
-      let postAuthRoute: any = "/(tabs)/chats";
+      let postAuthRoute: any = returnTarget || "/(tabs)/chats";
       if (data.user) {
         if (!data.user.email_confirmed_at) {
           await supabase.auth.signOut();
@@ -899,11 +903,16 @@ export default function SignInScreen() {
           setVerifyVisible(false);
           const { data } = await supabase.auth.getUser();
           const uid = data.user?.id;
-          if (!uid) { router.replace("/(tabs)/chats"); return; }
+          if (!uid) { router.replace((returnTarget || "/(tabs)/chats") as any); return; }
           try {
-            router.replace((await getPostAuthDestination(uid)) as any);
+            const destination = await getPostAuthDestination(uid);
+            // Profile setup still comes first; otherwise return to the page
+            // that sent the visitor to sign-in.
+            router.replace(
+              (destination === "/(tabs)/chats" && returnTarget ? returnTarget : destination) as any,
+            );
           } catch {
-            router.replace("/(tabs)/chats");
+            router.replace((returnTarget || "/(tabs)/chats") as any);
           }
         }}
         isDark={isDark} accent={accent}

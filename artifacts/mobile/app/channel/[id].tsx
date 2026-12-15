@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import { PublicChannelPostScreen } from "@/components/channel/PublicChannelPostScreen";
+import { currentRedirectTarget, loginRouteWithNext } from "@/lib/authRedirectTarget";
 
 /**
  * Compatibility bridge for old channel links.
@@ -24,7 +25,8 @@ export default function ChannelRoute() {
     if (isPostNumber) return;
     if (loading || !id) return;
     if (!user) {
-      router.replace("/(auth)/login" as any);
+      // Keep the channel link so sign-in returns the visitor to this channel.
+      router.replace(loginRouteWithNext(currentRedirectTarget(`/channel/${id}`)) as any);
       return;
     }
 

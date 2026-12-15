@@ -6,10 +6,10 @@ import {
   getOnboardingGateAction,
   getOnboardingGateStatus,
 } from "@/lib/onboardingState";
-import { isKnownInternalRoutePattern } from "@/lib/routeCatalog";
+import { isKnownInternalRoutePattern, isPublicProfilePath } from "@/lib/routeCatalog";
+import { LOGIN_ROUTE, currentRedirectTarget, loginRouteWithNext } from "@/lib/authRedirectTarget";
 
 const ONBOARDING_ROUTE = "/onboarding";
-const LOGIN_ROUTE = "/(auth)/login";
 
 // The only places a signed-in user may stand while profile setup is unfinished:
 // the setup flow itself, plus the signed-out surfaces so they can leave.
@@ -66,6 +66,15 @@ const PUBLIC_GUEST_ROUTES = [
   "/profile-not-found",
 ];
 
+// Public content pages that search engines, AI agents and shared links open
+// without an account. Creation and management screens stay behind the gate,
+// and `/channel/<id>` is a signed-in chat bridge, so it is not listed here.
+const PUBLIC_CONTENT_ROUTE_PATTERNS = [
+  /^\/company\/(?!create$|manage$)[^/]+$/,
+  /^\/contact\/[^/]+$/,
+  /^\/id\/[^/]+$/,
+];
+
 function isPublicGuestRoute(pathname: string): boolean {
   if (!pathname) return true;
   // The root handoff owns boot routing; index.tsx applies its own gate.
@@ -77,6 +86,10 @@ function isPublicGuestRoute(pathname: string): boolean {
   ) {
     return true;
   }
+  // Profile pages, public channels and company pages are indexed public
+  // content, so a visitor without a session still gets the real page.
+  if (isPublicProfilePath(pathname)) return true;
+  if (PUBLIC_CONTENT_ROUTE_PATTERNS.some((pattern) => pattern.test(pathname))) return true;
   // Anything that is not a declared app route is the public profile fallback
   // ([handle].tsx) or the not-found screen, so shared profile links still open.
   return !isKnownInternalRoutePattern(pathname);
@@ -123,7 +136,8 @@ export function OnboardingRouteGuard() {
     // has nothing to render it for — send them to sign-in instead.
     if (!signedIn) {
       if (isPublicGuestRoute(pathname)) return;
-      safeRouter.replace(LOGIN_ROUTE);
+      // Remember the page so sign-in lands the visitor back on it.
+      safeRouter.replace(loginRouteWithNext(currentRedirectTarget(pathname)));
       return;
     }
 
