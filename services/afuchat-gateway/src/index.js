@@ -205,8 +205,10 @@ async function proxy(request, path, env, headers) {
   upstreamHeaders.set("apikey", headers.apikey);
   // Signed-out reads carry no Authorization at all — an empty bearer is
   // rejected by PostgREST, and the anon key alone is the correct guest call.
-  if (headers.token) upstreamHeaders.set("authorization", `Bearer ${headers.token}`);
-  else upstreamHeaders.delete("authorization");
+  // Signed-out calls carry no user session, so the project anon key is the
+  // bearer. PostgREST rejects an empty Authorization header (PGRST301), and
+  // `Bearer <anon key>` is exactly the guest call RLS expects.
+  upstreamHeaders.set("authorization", `Bearer ${headers.token || headers.apikey}`);
   if (!upstreamHeaders.has("accept")) upstreamHeaders.set("accept", "application/json");
 
   const hasBody = !["GET", "HEAD"].includes(request.method);
@@ -291,9 +293,15 @@ export default {
       return fail(403, "privileged_key_refused", "Privileged credentials are not accepted by this API.", cors);
     }
 
+    // supabase-js sends the project anon key as the bearer whenever there is no
+    // session. That is not a user session, so it must not be verified against
+    // GoTrue (which would reject it as expired) — it means "signed out".
+    const sessionToken = tokenClaims && tokenClaims.role !== "anon" ? token : "";
+    const sessionClaims = sessionToken ? tokenClaims : null;
+
     if (!isPublicPath(path)) {
-      if (token) {
-        if (!(await tokenIsLive(token, apikey, env))) {
+      if (sessionToken) {
+        if (!(await tokenIsLive(sessionToken, apikey, env))) {
           return fail(401, "invalid_token", "Your session has expired. Sign in again.", cors);
         }
       } else {
@@ -315,7 +323,7 @@ export default {
     }
 
     if (env.RATE_LIMITER && typeof env.RATE_LIMITER.limit === "function") {
-      const identity = tokenClaims?.sub || request.headers.get("cf-connecting-ip") || "anonymous";
+      const identity = sessionClaims?.sub || request.headers.get("cf-connecting-ip") || "anonymous";
       const verdict = await env.RATE_LIMITER.limit({ key: `${identity}:${path.split("/").slice(0, 2).join("/")}` });
       if (!verdict?.success) {
         return fail(429, "rate_limited", "Too many requests. Try again shortly.", {
@@ -325,7 +333,7 @@ export default {
       }
     }
 
-    return proxy(request, path, env, { apikey, token, cors });
+    return proxy(request, path, env, { apikey, token: sessionToken, cors });
   },
 };
 
