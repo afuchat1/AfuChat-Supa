@@ -6,6 +6,7 @@ import {
   getOnboardingGateAction,
   getOnboardingGateStatus,
 } from "@/lib/onboardingState";
+import { isKnownInternalRoutePattern } from "@/lib/routeCatalog";
 
 const ONBOARDING_ROUTE = "/onboarding";
 const LOGIN_ROUTE = "/(auth)/login";
@@ -34,6 +35,53 @@ function isAllowedWhilePending(pathname: string): boolean {
   );
 }
 
+// Routes a signed-out visitor may open. Everything else is an account screen,
+// so a direct visit (deep link, refresh, back/forward) is sent to sign-in
+// instead of rendering a page with no identity behind it.
+const PUBLIC_GUEST_ROUTES = [
+  "/welcome",
+  "/language-select",
+  "/login",
+  "/register",
+  "/auth",
+  "/reset-password",
+  "/forgot-password",
+  "/callback",
+  "/oauth",
+  "/discover",
+  "/post",
+  "/p",
+  "/article",
+  "/video",
+  "/share",
+  "/join",
+  "/about",
+  "/terms",
+  "/privacy",
+  "/help",
+  "/support",
+  "/account-deletion",
+  "/child-safety",
+  "/profile-private",
+  "/profile-not-found",
+];
+
+function isPublicGuestRoute(pathname: string): boolean {
+  if (!pathname) return true;
+  // The root handoff owns boot routing; index.tsx applies its own gate.
+  if (pathname === "/" || pathname === "/index") return true;
+  if (
+    PUBLIC_GUEST_ROUTES.some(
+      (allowed) => pathname === allowed || pathname.startsWith(`${allowed}/`),
+    )
+  ) {
+    return true;
+  }
+  // Anything that is not a declared app route is the public profile fallback
+  // ([handle].tsx) or the not-found screen, so shared profile links still open.
+  return !isKnownInternalRoutePattern(pathname);
+}
+
 function isAuthRoute(pathname: string): boolean {
   if (!pathname) return true;
   return ALLOWED_WHILE_PENDING.some(
@@ -56,9 +104,11 @@ function isAuthRoute(pathname: string): boolean {
  * so the decision also survives a cold start without waiting for the network.
  */
 export function OnboardingRouteGuard() {
-  const { user, profile, loading, isAuthenticated, authSettled } = useAuth();
+  const { session, user, profile, loading, isAuthenticated, authSettled } =
+    useAuth();
   const pathname = usePathname();
   const userId = user?.id ?? null;
+  const signedIn = Boolean(userId || session?.user?.id);
   const status = getOnboardingGateStatus(
     userId,
     profile?.onboarding_completed,
@@ -67,7 +117,18 @@ export function OnboardingRouteGuard() {
   const action = getOnboardingGateAction(status, isAuthenticated);
 
   useEffect(() => {
-    if (loading || !authSettled || !userId) return;
+    if (loading || !authSettled) return;
+
+    // No session at all: a protected page is not rendered for a visitor who
+    // has nothing to render it for — send them to sign-in instead.
+    if (!signedIn) {
+      if (isPublicGuestRoute(pathname)) return;
+      safeRouter.replace(LOGIN_ROUTE);
+      return;
+    }
+
+    // A session without its profile yet: wait for the account to resolve.
+    if (!userId) return;
     if (action === "wait" || action === "allow") return;
 
     if (action === "onboarding") {
@@ -78,7 +139,7 @@ export function OnboardingRouteGuard() {
 
     if (isAuthRoute(pathname)) return;
     safeRouter.replace(LOGIN_ROUTE);
-  }, [loading, authSettled, userId, action, pathname]);
+  }, [loading, authSettled, signedIn, userId, action, pathname]);
 
   return null;
 }
