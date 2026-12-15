@@ -270,6 +270,32 @@ reset();
 r = await call("/rest/v1/posts", { method: "POST", token: "", body: { title: "x" } });
 check("18 signed-out write 401", r.status === 401 && r.body.error.code === "missing_token", r);
 
+// ── 19. public status function is reachable signed out ────────────────────
+// The service-status page is public, so it must not require a session. The
+// upstream function is deployed with verify_jwt on, so the gateway has to send
+// the project anon key as the bearer for that call to be accepted.
+reset();
+r = await call("/functions/v1/status", { token: "" });
+check(
+  "19 status served signed out",
+  r.status === 200 &&
+    r.body.proxied === true &&
+    calls.some(
+      (c) => c.path === "/functions/v1/status" && c.headers.authorization === `Bearer ${ANON}`,
+    ),
+  { r, calls: calls.map((c) => ({ path: c.path, authorization: c.headers.authorization })) },
+);
+
+// ── 20. public identifier resolver is reachable signed out ────────────────
+// Sign-in resolves a username or phone to an email before a session exists.
+reset();
+r = await call("/functions/v1/auth-resolve-identifier", { method: "POST", token: "", body: {} });
+check(
+  "20 auth-resolve-identifier served signed out",
+  r.status === 200 && calls.some((c) => c.path === "/functions/v1/auth-resolve-identifier"),
+  { r, paths: calls.map((c) => c.path) },
+);
+
 const failed = results.filter((x) => !x.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 if (failed.length) {
