@@ -17,8 +17,9 @@ import {
 import { TextInput } from "@/components/ui/AfuTextInput";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
-import { SUPABASE_EDGE_URL } from "@/lib/env";
+import { SUPABASE_EDGE_URL, SUPABASE_ANON_KEY } from "@/lib/env";
 import { supabase } from "@/lib/supabase";
+import { readApiError } from "@/lib/apiErrors";
 import Colors from "@/constants/colors";
 import SwipeableBottomSheet from "@/components/SwipeableBottomSheet";
 import { useLanguage } from "@/context/LanguageContext";
@@ -139,6 +140,7 @@ export function DonateSheet({ visible, onClose }: DonateSheetProps) {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            apikey: SUPABASE_ANON_KEY,
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({
@@ -153,7 +155,7 @@ export function DonateSheet({ visible, onClose }: DonateSheetProps) {
           setCheckoutSessionId(null);
           setCheckoutUrl(data.redirect_url);
         } else {
-          setError(data.error || t("donate.error_checkout"));
+          setError(readApiError(data, t("donate.error_checkout")).message);
           shake();
         }
       }

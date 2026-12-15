@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 import { useTheme } from "@/hooks/useTheme";
 import { SUPABASE_EDGE_URL, SUPABASE_ANON_KEY } from "@/lib/env";
+import { messageFromError, messageFromResponse } from "@/lib/apiErrors";
 
 type ServiceStatus = "operational" | "degraded" | "outage";
 
@@ -132,12 +133,12 @@ export default function StatusPage() {
       const res = await fetch(`${edgeFnBase}/status`, {
         headers: {
           Accept: "application/json",
-          ...(anonKey ? { Authorization: `Bearer ${anonKey}` } : {}),
+          ...(anonKey ? { apikey: anonKey, Authorization: `Bearer ${anonKey}` } : {}),
         },
         signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) {
-        throw new Error(`Server returned HTTP ${res.status}`);
+        throw new Error(await messageFromResponse(res, `Server returned HTTP ${res.status}`));
       }
       const raw = await res.json();
 
@@ -170,7 +171,7 @@ export default function StatusPage() {
       setData(normalized);
       setError(null);
     } catch (e: any) {
-      setError("Could not reach the status server. Check your internet connection.");
+      setError(messageFromError(e, "Could not reach the status server. Check your internet connection."));
     } finally {
       setLoading(false);
       setRefreshing(false);

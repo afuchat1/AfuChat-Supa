@@ -1,4 +1,5 @@
 import { SUPABASE_EDGE_URL as supabaseEdgeUrl, SUPABASE_ANON_KEY as supabaseAnonKey } from "./env";
+import { messageFromResponse } from "./apiErrors";
 import { protectAfuChatBrand } from "./brandName";
 import { supabase } from "@/lib/supabase";
 
@@ -64,8 +65,7 @@ export async function askAi(prompt: string, systemPrompt?: string, options?: Ask
     }),
   });
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`AI request failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}`);
+    throw new Error(await messageFromResponse(response, `AI request failed (${response.status})`));
   }
   const data = await response.json();
   return data.reply || "Sorry, I couldn't generate a response.";
@@ -86,8 +86,7 @@ export async function aiGenerateImage(prompt: string): Promise<string> {
     body: JSON.stringify({ prompt: safePrompt }),
   });
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`Image generation failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}`);
+    throw new Error(await messageFromResponse(response, `Image generation failed (${response.status})`));
   }
 
   const data = await response.json();

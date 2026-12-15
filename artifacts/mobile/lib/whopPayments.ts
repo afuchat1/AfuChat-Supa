@@ -1,5 +1,6 @@
 import { SUPABASE_ANON_KEY, SUPABASE_EDGE_URL } from "@/lib/env";
 import { supabase } from "@/lib/supabase";
+import { readApiError } from "@/lib/apiErrors";
 
 export type WhopCheckoutPurpose = "topup" | "donation";
 
@@ -23,7 +24,7 @@ async function callWhopCheckout(body: Record<string, unknown>) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(result.error || "Whop checkout could not be started.");
+    throw new Error(readApiError(result, "Whop checkout could not be started.").message);
   }
   return result;
 }

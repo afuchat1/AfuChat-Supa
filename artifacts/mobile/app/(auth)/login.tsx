@@ -31,6 +31,7 @@ import { LinearGradient } from "@/components/ui/SafeGradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/lib/supabase";
 import { SUPABASE_EDGE_URL, SUPABASE_ANON_KEY } from "@/lib/env";
+import { messageFromError, messageFromResponse } from "@/lib/apiErrors";
 import { useAuth } from "@/context/AuthContext";
 import { isExpoGo } from "@/lib/expoEnvironment";
 import { getAuthRedirectUrl } from "@/lib/authRedirect";
@@ -541,15 +542,16 @@ export default function SignInScreen() {
   }
 
   async function resolveToEmail(raw: string): Promise<string | null> {
-    try {
-      const res = await fetch(`${SUPABASE_EDGE_URL}/auth-resolve-identifier`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
-        body: JSON.stringify({ identifier: raw.trim() }),
-      });
-      const json = await res.json();
-      return json.email ?? null;
-    } catch { return null; }
+    const res = await fetch(`${SUPABASE_EDGE_URL}/auth-resolve-identifier`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+      body: JSON.stringify({ identifier: raw.trim() }),
+    });
+    // A refused lookup is not "no such account" — surface why it failed so the
+    // user is not told their account is missing when the server is the problem.
+    if (!res.ok) throw new Error(await messageFromResponse(res, t("Please try again.")));
+    const json = await res.json();
+    return json.email ?? null;
   }
 
   async function handleLogin() {
@@ -563,7 +565,14 @@ export default function SignInScreen() {
       let resolvedEmail = raw;
       const type = detectType(raw);
       if (type !== "email") {
-        const found = await resolveToEmail(raw);
+        let found: string | null = null;
+        try {
+          found = await resolveToEmail(raw);
+        } catch (lookupError) {
+          setLoading(false);
+          showAlert(t("Error"), messageFromError(lookupError, t("Please try again.")));
+          return;
+        }
         if (!found) {
           setLoading(false);
           showAlert("Account not found", type === "handle" ? "No account found for that username." : "No account found for that phone number.");

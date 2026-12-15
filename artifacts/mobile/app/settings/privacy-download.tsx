@@ -16,6 +16,7 @@ import { GlassHeader } from "@/components/ui/GlassHeader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { supabase, supabaseAnonKey } from "@/lib/supabase";
 import { SUPABASE_EDGE_URL } from "@/lib/env";
+import { readApiError } from "@/lib/apiErrors";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   saveAndShareUserDataExport,
@@ -102,7 +103,7 @@ export default function PrivacyDownloadScreen() {
       if (!response.ok || result?.error) {
         showAlert(
           t("download.export_failed"),
-          result?.error || `${t("Server error")} (${response.status}). ${t("Please try again.")}`,
+          readApiError(result, `${t("Server error")} (${response.status}). ${t("Please try again.")}`).message,
         );
         return;
       }

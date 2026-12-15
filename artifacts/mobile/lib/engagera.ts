@@ -6,7 +6,7 @@
  * The key only authorises calls to this project's own /chat edge function, so
  * it is safe to ship in the client bundle (the edge function owns rate-limiting).
  */
-import { ENGAGERA_API_KEY, SUPABASE_EDGE_URL } from "@/lib/env";
+import { ENGAGERA_API_KEY, SUPABASE_ANON_KEY, SUPABASE_EDGE_URL } from "@/lib/env";
 
 type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 type ChatOptions = { messages: ChatMessage[]; model?: string; stream?: boolean };
@@ -29,6 +29,7 @@ export function getEngagera(): EngageraClient {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
+              apikey: SUPABASE_ANON_KEY,
               "x-engagera-api-key": ENGAGERA_API_KEY,
             },
             body: JSON.stringify({ messages, model, stream }),

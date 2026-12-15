@@ -38,6 +38,43 @@ const PUBLIC_PATH_PREFIXES = [
   "storage/v1/object/sign/",
 ];
 
+/**
+ * Functions an AfuChat build may reach through this gateway.
+ *
+ * `functions/v1/*` is not proxied wholesale: an unknown name is refused, so the
+ * gateway is never an open door to every function deployed on the project.
+ * Internal functions (cron jobs, admin tooling) are intentionally absent — they
+ * are invoked inside Supabase and must not be reachable from a client.
+ */
+const ALLOWED_FUNCTIONS = new Set([
+  "uploads",
+  "register-push-token",
+  "send-push-notification",
+  "football-data",
+  "support-ai-reply",
+  "afu-ai-reply",
+  "generate-ai-image",
+  "visual-image-search",
+  "export-user-data",
+  "whop-checkout",
+  "pesapal-initiate",
+  "auth-resolve-identifier",
+  "chat",
+  "videos",
+  "status",
+  // Legacy endpoints kept so older installed builds get their 410 answer
+  // instead of a 404. Neither is used by current builds.
+  "ai-lens",
+  "call-turn-credentials",
+]);
+
+/**
+ * Functions a signed-out client must reach: resolving a username/phone to an
+ * email at sign-in, and the public service-status page. Everything else needs a
+ * live session.
+ */
+const PUBLIC_FUNCTIONS = new Set(["auth-resolve-identifier", "status"]);
+
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 
 const FORWARD_REQUEST_HEADERS = [
@@ -50,6 +87,7 @@ const FORWARD_REQUEST_HEADERS = [
   "prefer",
   "range",
   "x-client-info",
+  "x-engagera-api-key",
   "x-upsert",
   "x-supabase-api-version",
 ];
@@ -93,8 +131,24 @@ function json(status, body, extraHeaders) {
   });
 }
 
+/**
+ * Every refusal carries a stable machine code plus a message written for the
+ * person who sees it, and a request id so a report can be matched to logs.
+ */
 function fail(status, code, message, extraHeaders) {
-  return json(status, { error: { code, message } }, extraHeaders);
+  const requestId = crypto.randomUUID();
+  return json(
+    status,
+    { error: { code, message }, request_id: requestId },
+    { "x-request-id": requestId, ...extraHeaders },
+  );
+}
+
+/** `functions/v1/<name>/...` → `<name>`; null for any other path. */
+function functionName(path) {
+  const prefix = "functions/v1/";
+  if (!path.startsWith(prefix)) return null;
+  return path.slice(prefix.length).split("/")[0] || "";
 }
 
 function decodeJwtPayload(token) {
@@ -152,7 +206,9 @@ function corsHeaders(origin, env) {
 }
 
 function isPublicPath(path) {
-  return PUBLIC_PATH_PREFIXES.some((prefix) => path.startsWith(prefix));
+  if (PUBLIC_PATH_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
+  const name = functionName(path);
+  return name !== null && PUBLIC_FUNCTIONS.has(name);
 }
 
 function bearerToken(request) {
@@ -276,6 +332,14 @@ export default {
 
     if (path.includes("..") || !ALLOWED_PATH_PREFIXES.some((prefix) => path.startsWith(prefix))) {
       return fail(404, "not_found", "Unknown AfuChat API path.", cors);
+    }
+
+    // Only known client-facing functions are reachable. Without this, the
+    // worker would forward any function deployed on the project, including
+    // internal ones, for anyone holding the public anon key.
+    const name = functionName(path);
+    if (name !== null && !ALLOWED_FUNCTIONS.has(name)) {
+      return fail(404, "function_not_found", "That service is not available.", cors);
     }
 
     if (origin && !originAllowed(origin, env)) {

@@ -24,8 +24,9 @@ import { GlassBackButton } from "@/components/ui/GlassBackButton";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { transferAcoin } from "@/lib/acoinTransfers";
-import { SUPABASE_EDGE_URL } from "@/lib/env";
+import { SUPABASE_EDGE_URL, SUPABASE_ANON_KEY } from "@/lib/env";
 import { showAlert } from "@/lib/alert";
+import { readApiError } from "@/lib/apiErrors";
 import * as Haptics from "@/lib/haptics";
 import * as Clipboard from "expo-clipboard";
 import QRCode from "@/components/ui/QRCode";
@@ -760,7 +761,11 @@ function TopUpView({ colors, insets, profile, userId, onBack, onSuccess }: any) 
         const token = await getToken();
         const res = await fetch(`${getEdgeFnBase()}/pesapal-initiate`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          headers: {
+            "Content-Type": "application/json",
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify({ acoin_amount: acoinAmt, currency: "USD" }),
         });
         const data = await res.json();
@@ -768,7 +773,7 @@ function TopUpView({ colors, insets, profile, userId, onBack, onSuccess }: any) 
           setCheckoutSessionId(null);
           setCheckoutUrl(data.redirect_url);
         } else {
-          showAlert("Error", data.error || "Could not initiate payment.");
+          showAlert("Error", readApiError(data, "Could not initiate payment.").message);
         }
       }
     } catch (error) {
