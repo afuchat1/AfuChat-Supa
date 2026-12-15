@@ -543,6 +543,7 @@ const id: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "Saluran publik",
+    "compose.min_text_hint": "Tambahkan {{count}} karakter lagi atau lampirkan foto",
     "channel.unavailable_title": "Saluran ini tidak tersedia",
     "channel.unavailable_body": "Mungkin bersifat privat, telah dihapus, atau tautannya salah.",
     "channel.sign_in_cta": "Masuk untuk bergabung dengan saluran ini",

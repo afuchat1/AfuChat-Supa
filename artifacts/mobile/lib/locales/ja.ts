@@ -515,6 +515,7 @@ const ja: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "公開チャンネル",
+    "compose.min_text_hint": "あと{{count}}文字入力するか写真を添付してください",
     "channel.unavailable_title": "このチャンネルは利用できません",
     "channel.unavailable_body": "非公開、削除済み、またはリンクが正しくない可能性があります。",
     "channel.sign_in_cta": "このチャンネルに参加するにはサインインしてください",

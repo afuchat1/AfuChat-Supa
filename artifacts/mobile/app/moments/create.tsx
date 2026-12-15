@@ -49,6 +49,8 @@ import { ALPHABETICAL_UI_LANGUAGES } from "@/lib/languageOptions";
 type Audience = "public" | "followers" | "private";
 
 const MAX_CHARS = 500;
+/** A text-only post must reach this many characters; media posts may skip it. */
+const MIN_TEXT_ONLY_CHARS = 250;
 const AVATAR_SZ = 44;
 const MEDIA_THUMB = 96;
 
@@ -110,7 +112,7 @@ function CharRing({ count }: { count: number }) {
 export default function CreatePostScreen() {
   const { colors, isDark } = useTheme();
   const { user, profile }  = useAuth();
-  const { preferredLang }  = useLanguage();
+  const { preferredLang, t } = useLanguage();
   const insets             = useSafeAreaInsets();
   const params             = useLocalSearchParams<{
     prefill?: string;
@@ -169,7 +171,10 @@ export default function CreatePostScreen() {
   // ── derived ────────────────────────────────────────────────────────────────
   const charCount      = content.length;
   const isOverLimit    = charCount > MAX_CHARS;
-  const canPost        = (content.trim().length > 0 || images.length > 0 || !!music) && !isOverLimit;
+  const textLength     = content.trim().length;
+  const hasAttachment  = images.length > 0 || !!music;
+  const needsMoreText  = !hasAttachment && textLength < MIN_TEXT_ONLY_CHARS;
+  const canPost        = (hasAttachment || textLength >= MIN_TEXT_ONLY_CHARS) && !isOverLimit;
   const audienceOption = AUDIENCE_OPTIONS.find(a => a.key === audience)!;
   const filteredLangs  = LANG_LIST.filter(l =>
     !langSearch ||
@@ -556,6 +561,13 @@ export default function CreatePostScreen() {
         </TouchableOpacity>
 
         <View style={{ flex: 1 }} />
+
+        {/* Text-only minimum hint */}
+        {needsMoreText && (
+          <Text style={[ss.minHint, { color: colors.textMuted }]} numberOfLines={2}>
+            {t("compose.min_text_hint", { count: MIN_TEXT_ONLY_CHARS - textLength })}
+          </Text>
+        )}
 
         {/* Character ring */}
         <CharRing count={charCount} />
@@ -947,6 +959,14 @@ const ss = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     color: "#FF3B30",
     marginRight: 6,
+  },
+  minHint: {
+    flexShrink: 1,
+    maxWidth: 150,
+    marginRight: 8,
+    fontSize: 10.5,
+    fontFamily: "Inter_500Medium",
+    textAlign: "right",
   },
 
   // Overlay / sheet

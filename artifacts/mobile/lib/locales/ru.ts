@@ -515,6 +515,7 @@ const ru: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "Публичный канал",
+    "compose.min_text_hint": "Добавьте ещё {{count}} символов или прикрепите фото",
     "channel.unavailable_title": "Этот канал недоступен",
     "channel.unavailable_body": "Возможно, он приватный, удалён или ссылка неверна.",
     "channel.sign_in_cta": "Войдите, чтобы присоединиться к этому каналу",

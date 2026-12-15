@@ -515,6 +515,7 @@ const bn: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "সর্বজনীন চ্যানেল",
+    "compose.min_text_hint": "আরও {{count}}টি অক্ষর যোগ করুন বা ছবি সংযুক্ত করুন",
     "channel.unavailable_title": "এই চ্যানেলটি উপলব্ধ নয়",
     "channel.unavailable_body": "এটি ব্যক্তিগত হতে পারে, মুছে ফেলা হয়েছে, বা লিঙ্কটি ভুল হতে পারে।",
     "channel.sign_in_cta": "এই চ্যানেলে যোগ দিতে সাইন ইন করুন",

@@ -543,6 +543,7 @@ const hi: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "सार्वजनिक चैनल",
+    "compose.min_text_hint": "{{count}} और अक्षर जोड़ें या फ़ोटो संलग्न करें",
     "channel.unavailable_title": "यह चैनल उपलब्ध नहीं है",
     "channel.unavailable_body": "यह निजी हो सकता है, हटा दिया गया हो, या लिंक गलत हो सकता है।",
     "channel.sign_in_cta": "इस चैनल से जुड़ने के लिए साइन इन करें",

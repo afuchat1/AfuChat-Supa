@@ -3823,6 +3823,7 @@ const COMMON_PLATFORM_PHRASES = withLocales("common", {
 const SEMANTIC_UI_TABLES = withLocales("semantic", {
   en: {
     "channel.public_label": "Public channel",
+    "compose.min_text_hint": "Add {{count}} more characters or attach a photo",
     "channel.unavailable_title": "This channel isn't available",
     "channel.unavailable_body": "It may be private, removed, or the link may be wrong.",
     "channel.sign_in_cta": "Sign in to join this channel",
@@ -3953,6 +3954,7 @@ const SEMANTIC_UI_TABLES = withLocales("semantic", {
   },
   sw: {
     "channel.public_label": "Kituo cha umma",
+    "compose.min_text_hint": "Ongeza herufi {{count}} zaidi au ambatisha picha",
     "channel.unavailable_title": "Kituo hiki hakipatikani",
     "channel.unavailable_body": "Huenda ni cha faragha, kimeondolewa, au kiungo si sahihi.",
     "channel.sign_in_cta": "Ingia ili ujiunge na kituo hiki",
@@ -4055,6 +4057,7 @@ const SEMANTIC_UI_TABLES = withLocales("semantic", {
   },
   fr: {
     "channel.public_label": "Canal public",
+    "compose.min_text_hint": "Ajoutez {{count}} caractères de plus ou joignez une photo",
     "channel.unavailable_title": "Ce canal n'est pas disponible",
     "channel.unavailable_body": "Il est peut-être privé, supprimé, ou le lien est incorrect.",
     "channel.sign_in_cta": "Connectez-vous pour rejoindre ce canal",
@@ -4157,6 +4160,7 @@ const SEMANTIC_UI_TABLES = withLocales("semantic", {
   },
   es: {
     "channel.public_label": "Canal público",
+    "compose.min_text_hint": "Añade {{count}} caracteres más o adjunta una foto",
     "channel.unavailable_title": "Este canal no está disponible",
     "channel.unavailable_body": "Puede ser privado, haber sido eliminado o que el enlace sea incorrecto.",
     "channel.sign_in_cta": "Inicia sesión para unirte a este canal",
@@ -4259,6 +4263,7 @@ const SEMANTIC_UI_TABLES = withLocales("semantic", {
   },
   ar: {
     "channel.public_label": "قناة عامة",
+    "compose.min_text_hint": "أضف {{count}} حرفًا آخر أو أرفق صورة",
     "channel.unavailable_title": "هذه القناة غير متاحة",
     "channel.unavailable_body": "قد تكون خاصة أو محذوفة أو أن الرابط غير صحيح.",
     "channel.sign_in_cta": "سجّل الدخول للانضمام إلى هذه القناة",
@@ -4361,6 +4366,7 @@ const SEMANTIC_UI_TABLES = withLocales("semantic", {
   },
   zh: {
     "channel.public_label": "公开频道",
+    "compose.min_text_hint": "再输入 {{count}} 个字符或添加一张照片",
     "channel.unavailable_title": "此频道不可用",
     "channel.unavailable_body": "它可能是私密的、已被删除，或者链接有误。",
     "channel.sign_in_cta": "登录以加入此频道",
@@ -4463,6 +4469,7 @@ const SEMANTIC_UI_TABLES = withLocales("semantic", {
   },
   am: {
     "channel.public_label": "ይፋዊ ቻናል",
+    "compose.min_text_hint": "{{count}} ተጨማሪ ፊደሎችን ይጨምሩ ወይም ፎቶ ያያዙ",
     "channel.unavailable_title": "ይህ ቻናል አይገኝም",
     "channel.unavailable_body": "የግል ሊሆን፣ ሊሰረዝ ወይም አገናኙ ስህተት ሊሆን ይችላል።",
     "channel.sign_in_cta": "ይህን ቻናል ለመቀላቀል ይግቡ",
@@ -4565,6 +4572,7 @@ const SEMANTIC_UI_TABLES = withLocales("semantic", {
   },
   rw: {
     "channel.public_label": "Umuyoboro rusange",
+    "compose.min_text_hint": "Ongeraho inyuguti {{count}} cyangwa ushyireho ifoto",
     "channel.unavailable_title": "Uyu muyoboro ntuboneka",
     "channel.unavailable_body": "Ushobora kuba ari uwigenga, wasibwe, cyangwa umurongo ntari wo.",
     "channel.sign_in_cta": "Injira kugira ngo winjire muri uyu muyoboro",
@@ -4667,6 +4675,7 @@ const SEMANTIC_UI_TABLES = withLocales("semantic", {
   },
   lg: {
     "channel.public_label": "Omukutu gwa bonna",
+    "compose.min_text_hint": "Yongera ennukuta {{count}} oba teekawo ekifaananyi",
     "channel.unavailable_title": "Omukutu guno tegulabika",
     "channel.unavailable_body": "Guyinza okuba ogw'ekyama, ogusaziddwa, oba link si ntuufu.",
     "channel.sign_in_cta": "Yingira okwegatta ku mukutu guno",

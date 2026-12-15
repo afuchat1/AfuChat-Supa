@@ -515,6 +515,7 @@ const de: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "Öffentlicher Kanal",
+    "compose.min_text_hint": "Füge {{count}} weitere Zeichen hinzu oder hänge ein Foto an",
     "channel.unavailable_title": "Dieser Kanal ist nicht verfügbar",
     "channel.unavailable_body": "Er ist möglicherweise privat, wurde entfernt oder der Link ist falsch.",
     "channel.sign_in_cta": "Melde dich an, um diesem Kanal beizutreten",
