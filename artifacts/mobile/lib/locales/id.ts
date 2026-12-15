@@ -542,6 +542,11 @@ const id: LocaleBundle = {
     "and": "dan"
   },
   semantic: {
+    "channel.public_label": "Saluran publik",
+    "channel.unavailable_title": "Saluran ini tidak tersedia",
+    "channel.unavailable_body": "Mungkin bersifat privat, telah dihapus, atau tautannya salah.",
+    "channel.sign_in_cta": "Masuk untuk bergabung dengan saluran ini",
+    "music.repeat_track": "Ulangi lagu ini",
     "navigation.chat": "Obrolan",
     "navigation.story": "Cerita",
     "navigation.create": "Buat",

@@ -542,6 +542,11 @@ const hi: LocaleBundle = {
     "and": "और"
   },
   semantic: {
+    "channel.public_label": "सार्वजनिक चैनल",
+    "channel.unavailable_title": "यह चैनल उपलब्ध नहीं है",
+    "channel.unavailable_body": "यह निजी हो सकता है, हटा दिया गया हो, या लिंक गलत हो सकता है।",
+    "channel.sign_in_cta": "इस चैनल से जुड़ने के लिए साइन इन करें",
+    "music.repeat_track": "इस ट्रैक को दोहराएँ",
     "navigation.chat": "चैट",
     "navigation.story": "स्टोरी",
     "navigation.create": "बनाएँ",

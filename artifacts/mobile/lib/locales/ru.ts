@@ -514,6 +514,11 @@ const ru: LocaleBundle = {
     "and": "и"
   },
   semantic: {
+    "channel.public_label": "Публичный канал",
+    "channel.unavailable_title": "Этот канал недоступен",
+    "channel.unavailable_body": "Возможно, он приватный, удалён или ссылка неверна.",
+    "channel.sign_in_cta": "Войдите, чтобы присоединиться к этому каналу",
+    "music.repeat_track": "Повторить этот трек",
     "navigation.chat": "Чат",
     "navigation.story": "История",
     "navigation.create": "Создать",

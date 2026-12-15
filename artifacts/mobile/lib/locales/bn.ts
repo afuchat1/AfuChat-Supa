@@ -514,6 +514,11 @@ const bn: LocaleBundle = {
     "and": "এবং"
   },
   semantic: {
+    "channel.public_label": "সর্বজনীন চ্যানেল",
+    "channel.unavailable_title": "এই চ্যানেলটি উপলব্ধ নয়",
+    "channel.unavailable_body": "এটি ব্যক্তিগত হতে পারে, মুছে ফেলা হয়েছে, বা লিঙ্কটি ভুল হতে পারে।",
+    "channel.sign_in_cta": "এই চ্যানেলে যোগ দিতে সাইন ইন করুন",
+    "music.repeat_track": "এই ট্র্যাকটি পুনরাবৃত্তি করুন",
     "navigation.chat": "চ্যাট",
     "navigation.story": "স্টোরি",
     "navigation.create": "তৈরি করুন",

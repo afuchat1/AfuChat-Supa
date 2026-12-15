@@ -514,6 +514,11 @@ const ur: LocaleBundle = {
     "and": "اور"
   },
   semantic: {
+    "channel.public_label": "عوامی چینل",
+    "channel.unavailable_title": "یہ چینل دستیاب نہیں ہے",
+    "channel.unavailable_body": "یہ نجی ہو سکتا ہے، حذف ہو چکا ہو، یا لنک غلط ہو۔",
+    "channel.sign_in_cta": "اس چینل میں شامل ہونے کے لیے سائن اِن کریں",
+    "music.repeat_track": "یہ ٹریک دہرائیں",
     "navigation.chat": "چیٹ",
     "navigation.story": "اسٹوری",
     "navigation.create": "بنائیں",

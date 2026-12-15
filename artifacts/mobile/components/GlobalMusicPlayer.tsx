@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { audioFocus } from "@/lib/audioFocus";
 import { useTheme } from "@/hooks/useTheme";
+import { useLanguage } from "@/context/LanguageContext";
 import { showAlert } from "@/lib/alert";
 import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import { OptimizedImage as Image } from "@/components/ui/OptimizedImage";
@@ -146,12 +147,16 @@ type ExpoAudioModule = typeof import("expo-audio");
  */
 function MusicAudioEngine({
   music,
-  onNext,
+  onEnded,
+  replayToken,
   controlsRef,
   onPlayback,
 }: {
   music: ActiveMusic;
-  onNext: () => void;
+  /** Called when a track reaches its end: advance, or replay when repeating. */
+  onEnded: () => void;
+  /** Bumped to restart the current track from the beginning. */
+  replayToken: number;
   controlsRef: React.MutableRefObject<EngineControls>;
   onPlayback: React.Dispatch<React.SetStateAction<PlaybackState>>;
 }) {
@@ -172,7 +177,8 @@ function MusicAudioEngine({
     <LoadedMusicEngine
       music={music}
       audioModule={audioModule}
-      onNext={onNext}
+      onEnded={onEnded}
+      replayToken={replayToken}
       controlsRef={controlsRef}
       onPlayback={onPlayback}
     />
@@ -182,13 +188,15 @@ function MusicAudioEngine({
 function LoadedMusicEngine({
   music,
   audioModule,
-  onNext,
+  onEnded,
+  replayToken,
   controlsRef,
   onPlayback,
 }: {
   music: ActiveMusic;
   audioModule: ExpoAudioModule;
-  onNext: () => void;
+  onEnded: () => void;
+  replayToken: number;
   controlsRef: React.MutableRefObject<EngineControls>;
   onPlayback: React.Dispatch<React.SetStateAction<PlaybackState>>;
 }) {
@@ -249,7 +257,7 @@ function LoadedMusicEngine({
       if (status.didJustFinish) {
         playingRef.current = false;
         patch({ playing: false });
-        onNext();
+        onEnded();
       }
     };
 
@@ -295,7 +303,7 @@ function LoadedMusicEngine({
               playing: false,
               position: Number.isFinite(webAudio.duration) ? webAudio.duration * 1000 : 0,
             });
-            onNext();
+            onEnded();
           };
           webAudio.onerror = () => {
             if (mountedRef.current) patch({ failed: true });
@@ -371,9 +379,10 @@ function LoadedMusicEngine({
     music.track.coverUrl,
     music.track.title,
     music.uri,
-    onNext,
+    onEnded,
     onPlayback,
     patch,
+    replayToken,
   ]);
 
   const togglePlayback = useCallback(async () => {
@@ -528,12 +537,18 @@ export function GlobalMusicBar({ bottomOffset }: { bottomOffset: number }) {
 export function GlobalMusicPlayerProvider({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { colors, accent } = useTheme();
+  const { t } = useLanguage();
   const [activeMusic, setActiveMusic] = useState<ActiveMusic | null>(null);
   const activeMusicRef = useRef<ActiveMusic | null>(activeMusic);
   activeMusicRef.current = activeMusic;
   const advanceRequestRef = useRef(0);
   const advancingRef = useRef(false);
   const [advancing, setAdvancing] = useState(false);
+  // Repeat keeps the current track on loop instead of advancing the queue.
+  const [repeatTrack, setRepeatTrack] = useState(false);
+  const repeatTrackRef = useRef(false);
+  repeatTrackRef.current = repeatTrack;
+  const [replayToken, setReplayToken] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [sheetAnim] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -604,6 +619,14 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
 
   const playNext = useCallback(() => { void advanceMusic(1); }, [advanceMusic]);
   const playPrevious = useCallback(() => { void advanceMusic(-1); }, [advanceMusic]);
+  // End of a track: loop it when repeat is on, otherwise play the next one.
+  const handleTrackEnded = useCallback(() => {
+    if (repeatTrackRef.current) {
+      setReplayToken((token) => token + 1);
+      return;
+    }
+    playNext();
+  }, [playNext]);
   const stopMusic = useCallback(() => {
     advanceRequestRef.current += 1;
     advancingRef.current = false;
@@ -774,6 +797,19 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
                         {advancing ? <ActivityIndicator size="small" color={colors.textSecondary} /> :
                           <Ionicons name="play-skip-forward" size={22} color={colors.textSecondary} />}
                       </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t("music.repeat_track")}
+                        accessibilityState={{ selected: repeatTrack }}
+                        onPress={() => setRepeatTrack((on) => !on)}
+                        style={styles.skipButton}
+                      >
+                        <Ionicons
+                          name="repeat"
+                          size={20}
+                          color={repeatTrack ? accent : colors.textMuted}
+                        />
+                      </Pressable>
                     </View>
                   </View>
                 </Animated.View>
@@ -781,7 +817,8 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
             ) : null}
             <MusicAudioEngine
               music={activeMusic}
-              onNext={playNext}
+              onEnded={handleTrackEnded}
+              replayToken={replayToken}
               controlsRef={engineControls}
               onPlayback={setPlayback}
             />

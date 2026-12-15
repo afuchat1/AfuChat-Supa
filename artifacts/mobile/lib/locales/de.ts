@@ -514,6 +514,11 @@ const de: LocaleBundle = {
     "and": "und"
   },
   semantic: {
+    "channel.public_label": "Öffentlicher Kanal",
+    "channel.unavailable_title": "Dieser Kanal ist nicht verfügbar",
+    "channel.unavailable_body": "Er ist möglicherweise privat, wurde entfernt oder der Link ist falsch.",
+    "channel.sign_in_cta": "Melde dich an, um diesem Kanal beizutreten",
+    "music.repeat_track": "Diesen Titel wiederholen",
     "navigation.chat": "Chat",
     "navigation.story": "Story",
     "navigation.create": "Erstellen",

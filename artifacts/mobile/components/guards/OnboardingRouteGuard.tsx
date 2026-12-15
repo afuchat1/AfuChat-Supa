@@ -67,12 +67,15 @@ const PUBLIC_GUEST_ROUTES = [
 ];
 
 // Public content pages that search engines, AI agents and shared links open
-// without an account. Creation and management screens stay behind the gate,
-// and `/channel/<id>` is a signed-in chat bridge, so it is not listed here.
+// without an account. Creation and management screens stay behind the gate.
+// `/channel/<id>` is listed because the sitemap publishes every public channel
+// there: a guest gets the read-only public channel page, while the channel
+// creation and management screens stay gated.
 const PUBLIC_CONTENT_ROUTE_PATTERNS = [
   /^\/company\/(?!create$|manage$)[^/]+$/,
   /^\/contact\/[^/]+$/,
   /^\/id\/[^/]+$/,
+  /^\/channel\/(?!create$|intro$|broadcast$)[^/]+$/,
 ];
 
 function isPublicGuestRoute(pathname: string): boolean {

@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import { PublicChannelPostScreen } from "@/components/channel/PublicChannelPostScreen";
-import { currentRedirectTarget, loginRouteWithNext } from "@/lib/authRedirectTarget";
+import { PublicChannelScreen } from "@/components/channel/PublicChannelScreen";
 
 /**
  * Compatibility bridge for old channel links.
@@ -14,6 +14,10 @@ import { currentRedirectTarget, loginRouteWithNext } from "@/lib/authRedirectTar
  * `/channel/<number>` is also the public link for a post in the channel whose
  * handle is literally "channel" — that segment is reserved by this route, so a
  * shared post link must open the public post view instead of the chat bridge.
+ *
+ * The sitemap lists every public channel at `/channel/<id>`, so a visitor
+ * without an account gets the read-only public channel page there instead of
+ * a sign-in redirect. Signed-in users keep landing in the chat.
  */
 export default function ChannelRoute() {
   const params = useLocalSearchParams<Record<string, string>>();
@@ -24,11 +28,8 @@ export default function ChannelRoute() {
   useEffect(() => {
     if (isPostNumber) return;
     if (loading || !id) return;
-    if (!user) {
-      // Keep the channel link so sign-in returns the visitor to this channel.
-      router.replace(loginRouteWithNext(currentRedirectTarget(`/channel/${id}`)) as any);
-      return;
-    }
+    // A visitor without a session stays on the public channel page below.
+    if (!user) return;
 
     // Channels use the same chat screen and cache-first hydration as every
     // other conversation. Forward the caller's route hints (name, avatar,
@@ -42,6 +43,9 @@ export default function ChannelRoute() {
 
   if (isPostNumber) {
     return <PublicChannelPostScreen handle="channel" number={String(id)} />;
+  }
+  if (!loading && !user && id) {
+    return <PublicChannelScreen channelId={String(id)} />;
   }
   return null;
 }
