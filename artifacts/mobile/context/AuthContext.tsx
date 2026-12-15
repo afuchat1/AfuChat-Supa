@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import { Session, User } from "@supabase/supabase-js";
-import { getLiveSupabaseSession, supabase } from "@/lib/supabase";
+import { ensureLiveSession, getLiveSupabaseSession, supabase } from "@/lib/supabase";
 import {
   getStoredAccounts,
   getStoredAccount,
@@ -818,17 +818,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // deliberately fire-and-forget and cannot delay chats or navigation.
             if (isOnline()) {
               if (primaryAccount) {
-                // Pass refresh token explicitly — Supabase's AsyncStorage may have
-                // been cleared by a prior involuntary SIGNED_OUT, so relying on
-                // supabase.auth.refreshSession() with no args can silently fail.
-                supabase.auth
-                  .refreshSession({ refresh_token: primaryAccount.refreshToken })
-                  .then(({ error }) => {
+                // Prefer the session supabase-js persisted: the stored refresh
+                // token can be one rotation behind it, and redeeming a rotated
+                // token answers 400 (refresh_token_already_used) and signs the
+                // user out. ensureLiveSession only falls back to the stored
+                // token when the SDK has no session at all.
+                ensureLiveSession(primaryAccount.refreshToken)
+                  .then((session) => {
                     // On success: TOKEN_REFRESHED fires and replaces the synthetic
                     // session with a real one — no further action needed here.
                   })
-                  .catch((error) => {
-                  });
+                  .catch(() => {});
               } else {
                 // SecureStore was temporarily unavailable (Android Keystore race on
                 // fresh reboot). Retry in 3 s — by then the Keystore is accessible.

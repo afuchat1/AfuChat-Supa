@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
 import { Platform } from "react-native";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, API_BASE_URL } from "./env";
 import { reportNetworkResponse } from "./offlineStore";
@@ -253,6 +254,48 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     ...(isStaticRender ? { transport: StaticRenderWebSocket as any } : {}),
   },
 });
+
+let sessionRecovery: Promise<Session | null> | null = null;
+
+/**
+ * Re-establish the signed-in session after a restart.
+ *
+ * A refresh token rotates every time it is redeemed, so the copy kept in the
+ * app's account list can be one rotation behind the one supabase-js persisted.
+ * Presenting that stale copy to GoTrue answers `400 refresh_token_already_used`
+ * and the user is signed out. Ask the SDK for its own session first, and only
+ * fall back to the stored token when the SDK has none — re-reading once in case
+ * the fallback lost a race with the SDK's automatic refresh.
+ *
+ * Concurrent callers share one attempt, so the app never redeems the same token
+ * twice.
+ */
+export function ensureLiveSession(preferredRefreshToken?: string | null): Promise<Session | null> {
+  if (sessionRecovery) return sessionRecovery;
+
+  sessionRecovery = (async () => {
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data.session) return data.session;
+
+      if (!preferredRefreshToken) return null;
+
+      const { data: refreshed } = await supabase.auth.refreshSession({
+        refresh_token: preferredRefreshToken,
+      });
+      if (refreshed.session) return refreshed.session;
+
+      const { data: retried } = await supabase.auth.getSession();
+      return retried.session ?? null;
+    } catch {
+      return null;
+    } finally {
+      sessionRecovery = null;
+    }
+  })();
+
+  return sessionRecovery;
+}
 
 /**
  * Return the current non-expired Supabase session for background services.

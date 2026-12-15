@@ -45,35 +45,35 @@ export async function deductAcoins(
 ): Promise<{ success: boolean; error?: string; newBalance?: number }> {
   if (amount <= 0) return { success: false, error: "Invalid amount" };
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("acoin")
-    .eq("id", userId)
-    .single();
+  // The debit and its ledger row are written together on the server, so two
+  // taps can never both pass the balance check.
+  const { data, error } = await supabase
+    .rpc("spend_acoin_recorded", {
+      p_amount: amount,
+      p_transaction_type: transactionType,
+      p_metadata: metadata ?? {},
+    })
+    .retry(false);
 
-  if (!profile) return { success: false, error: "Profile not found" };
-  if (profile.acoin < amount) {
-    return { success: false, error: `Insufficient ACoins. You need ${amount} AC but have ${profile.acoin} AC.` };
+  if (error) return { success: false, error: "Failed to deduct ACoins" };
+
+  const result = (data ?? {}) as {
+    success?: boolean;
+    message?: string;
+    new_balance?: number;
+    current_acoin?: number;
+  };
+  if (!result.success) {
+    if (result.current_acoin !== undefined) {
+      return {
+        success: false,
+        error: `Insufficient ACoins. You need ${amount} AC but have ${result.current_acoin} AC.`,
+      };
+    }
+    return { success: false, error: result.message || "Failed to deduct ACoins" };
   }
 
-  const newBalance = profile.acoin - amount;
-
-  const { error: updateErr } = await supabase
-    .from("profiles")
-    .update({ acoin: newBalance })
-    .eq("id", userId);
-
-  if (updateErr) return { success: false, error: "Failed to deduct ACoins" };
-
-  await supabase.from("acoin_transactions").insert({
-    user_id: userId,
-    amount: -amount,
-    transaction_type: transactionType,
-    fee_charged: 0,
-    metadata: { ...metadata, processed_at: new Date().toISOString() },
-  });
-
-  return { success: true, newBalance };
+  return { success: true, newBalance: result.new_balance };
 }
 
 export async function chargeMatchGift(
@@ -296,36 +296,18 @@ export async function convertMatchGiftsToAcoins(
 ): Promise<{ success: boolean; error?: string; credited?: number; fee?: number }> {
   if (messageIds.length === 0) return { success: false, error: "No gifts to convert" };
 
-  const FEE_PERCENT = 5;
-  const grossAC = messageIds.length * MATCH_PRICES.GIFT;
-  const feeAC = Math.ceil(grossAC * (FEE_PERCENT / 100));
-  const netAC = Math.max(1, grossAC - feeAC);
+  // The server verifies each gift really was received in one of this user's
+  // matches and has not already been converted, then credits the wallet.
+  const { data, error } = await supabase
+    .rpc("convert_match_gifts", { p_message_ids: messageIds })
+    .retry(false);
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("acoin")
-    .eq("id", userId)
-    .single();
-
-  if (!profile) return { success: false, error: "Profile not found" };
-
-  const newBalance = (profile.acoin ?? 0) + netAC;
-  const { error } = await supabase.from("profiles").update({ acoin: newBalance }).eq("id", userId);
   if (error) return { success: false, error: "Failed to credit ACoins" };
 
-  await supabase.from("acoin_transactions").insert({
-    user_id: userId,
-    amount: netAC,
-    transaction_type: "match_gift_conversion",
-    fee_charged: feeAC,
-    metadata: {
-      message_ids: messageIds,
-      gift_count: messageIds.length,
-      gross_ac: grossAC,
-      fee_percent: FEE_PERCENT,
-      description: `Converted ${messageIds.length} AfuMatch gift${messageIds.length > 1 ? "s" : ""} to ACoins`,
-    },
-  });
+  const result = (data ?? {}) as { success?: boolean; message?: string; credited?: number; fee?: number };
+  if (!result.success) {
+    return { success: false, error: result.message || "Conversion failed. Try again." };
+  }
 
-  return { success: true, credited: netAC, fee: feeAC };
+  return { success: true, credited: result.credited, fee: result.fee };
 }
