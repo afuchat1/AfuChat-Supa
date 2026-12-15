@@ -43,7 +43,7 @@ BEGIN
     '*/15 * * * *',
     $cron$
       SELECT net.http_post(
-        url := 'https://rhnsjqqtdzlkvqazfcbg.supabase.co/functions/v1/cleanup-expired-stories',
+        url := current_setting('afuchat.api_base_url', true) || '/functions/v1/cleanup-expired-stories',
         headers := '{"Content-Type":"application/json"}'::jsonb,
         body := '{}'::jsonb
       );

@@ -1,5 +1,14 @@
 # AfuChat API gateway — the production backend for AfuChat builds.
 # Supabase remains the database and auth provider behind it.
+#
+# No backend host, project reference or key belongs in this file. The worker
+# reads SUPABASE_URL (and, when present, SUPABASE_PROJECT_REF) from its
+# environment; both are set as worker secrets, never committed:
+#
+#   printf '%s' "$SUPABASE_URL" | npx wrangler secret put SUPABASE_URL
+#
+# A function body that needs a provider credential declares it in
+# `requires` (see src/functions/index.js); its secret is set the same way.
 name = "afuchat-gateway"
 main = "src/index.js"
 compatibility_date = "2026-10-21"
@@ -11,8 +20,6 @@ routes = [
 ]
 
 [vars]
-SUPABASE_URL = "https://rhnsjqqtdzlkvqazfcbg.supabase.co"
-SUPABASE_PROJECT_REF = "rhnsjqqtdzlkvqazfcbg"
 MAX_BODY_BYTES = "8388608"
 MAX_UPLOAD_BYTES = "52428800"
 # Exact origins plus wildcards. Native clients send no Origin and are unaffected.

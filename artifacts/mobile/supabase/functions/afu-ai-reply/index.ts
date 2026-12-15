@@ -55,8 +55,13 @@ function clientAddress(request: Request): string {
   return forwarded.filter(Boolean).pop() || "unknown";
 }
 
-async function chatWithEngagera(messages: unknown[], maxTokens: number, apiKey: string): Promise<string> {
-  const response = await fetch("https://rhnsjqqtdzlkvqazfcbg.supabase.co/functions/v1/chat", {
+async function chatWithEngagera(
+  supabaseUrl: string,
+  messages: unknown[],
+  maxTokens: number,
+  apiKey: string,
+): Promise<string> {
+  const response = await fetch(`${supabaseUrl}/functions/v1/chat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -168,7 +173,7 @@ Deno.serve(async (request) => {
   const maxTokens = Math.min(Math.floor(requestedMax), tokenCeiling);
 
   try {
-    const reply = await chatWithEngagera(messages, maxTokens, apiKey);
+    const reply = await chatWithEngagera(supabaseUrl, messages, maxTokens, apiKey);
 
     // AfuAI conversation turn: save the answer here instead of on the client,
     // so it still lands when the user leaves the chat screen (or the app is

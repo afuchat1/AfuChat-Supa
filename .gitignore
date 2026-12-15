@@ -75,3 +75,6 @@ Thumbs.db
 **/*.p12
 **/*.pem
 **/*.key
+
+# Supabase CLI local state — never commit
+**/supabase/.temp/

@@ -7,6 +7,15 @@ import { reportNetworkResponse } from "./offlineStore";
 export const supabaseUrl = SUPABASE_URL;
 export const supabaseAnonKey = SUPABASE_ANON_KEY;
 
+// Configuration is environment-supplied (see lib/env.ts). Fail with the fix in
+// the message instead of an opaque SDK error, and never fall back to a literal.
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error(
+    "AfuChat is not configured for this build: set EXPO_PUBLIC_SUPABASE_URL and " +
+      "EXPO_PUBLIC_SUPABASE_ANON_KEY in the build environment.",
+  );
+}
+
 // ─── Suppress expected Supabase refresh-token errors ────────────────────────
 // When the app starts with a stale/revoked refresh token in storage, Supabase
 // calls console.error with an AuthApiError before firing SIGNED_OUT via

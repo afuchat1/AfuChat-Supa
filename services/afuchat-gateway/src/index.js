@@ -19,6 +19,9 @@
  *    and responses are marked no-store with hardening headers.
  */
 
+import { LOCAL_FUNCTIONS } from "./functions/index.js";
+import { SECURITY_HEADERS, jsonResponse } from "./lib/http.js";
+
 const ALLOWED_PATH_PREFIXES = ["auth/v1/", "rest/v1/", "storage/v1/", "functions/v1/"];
 
 /** Paths a signed-out client legitimately needs (sign-in, sign-up, OAuth, public files). */
@@ -108,27 +111,12 @@ const FORWARD_RESPONSE_HEADERS = [
   "x-supabase-api-version",
 ];
 
-const SECURITY_HEADERS = {
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "no-referrer",
-  "strict-transport-security": "max-age=31536000; includeSubDomains",
-  "x-afuchat-api": "v1",
-};
-
 const TOKEN_CACHE_TTL_MS = 60_000;
 const TOKEN_CACHE_MAX = 500;
 const tokenCache = new Map();
 
 function json(status, body, extraHeaders) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
-      ...SECURITY_HEADERS,
-      ...extraHeaders,
-    },
-  });
+  return jsonResponse(body, status, extraHeaders);
 }
 
 /**
@@ -165,6 +153,17 @@ function decodeJwtPayload(token) {
 async function sha256(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * The project reference, taken from the configured project URL when it is not
+ * set separately — so the deployment never needs to carry the reference as its
+ * own committed value.
+ */
+function projectRef(env) {
+  if (env.SUPABASE_PROJECT_REF) return env.SUPABASE_PROJECT_REF;
+  const match = String(env.SUPABASE_URL || "").match(/^https?:\/\/([a-z0-9-]+)\.supabase\./i);
+  return match ? match[1] : "";
 }
 
 /** Only a project-scoped anon/publishable key may pass; privileged keys never do. */
@@ -325,7 +324,7 @@ export default {
         ok: true,
         service: "afuchat-api",
         version: "v1",
-        project: env.SUPABASE_PROJECT_REF || null,
+        project: projectRef(env) || null,
         time: new Date().toISOString(),
       }, cors);
     }
@@ -347,7 +346,7 @@ export default {
     }
 
     const apikey = request.headers.get("apikey") || "";
-    if (!acceptableClientKey(apikey, env.SUPABASE_PROJECT_REF)) {
+    if (!acceptableClientKey(apikey, projectRef(env))) {
       return fail(401, "invalid_api_key", "A project anon key is required.", cors);
     }
 
@@ -395,6 +394,32 @@ export default {
           "retry-after": "30",
         });
       }
+    }
+
+    // A function whose body lives in this worker runs here, with no upstream
+    // hop. Its `requires` secrets gate that: while one is missing the call is
+    // forwarded to Supabase exactly as before, so a body can ship before its
+    // credential exists without changing what a client gets.
+    const handler = name !== null ? LOCAL_FUNCTIONS[name] : undefined;
+    if (handler && typeof handler.handle === "function") {
+      const missing = (handler.requires || []).filter((key) => !env[key]);
+      if (missing.length === 0) {
+        const ctx = {
+          cors,
+          apikey,
+          subPath: path.slice(`functions/v1/${name}`.length),
+          search: url.search,
+          session: sessionToken ? { token: sessionToken, userId: sessionClaims?.sub || "" } : null,
+          json: (body, status = 200, extraHeaders = {}) => jsonResponse(body, status, { ...cors, ...extraHeaders }),
+        };
+        try {
+          return await handler.handle(request, env, ctx);
+        } catch (error) {
+          console.error(`[${name}]`, error?.stack || error?.message || error);
+          return fail(502, "function_failed", "That service could not complete the request.", cors);
+        }
+      }
+      console.warn(`[${name}] running on Supabase — worker is missing ${missing.join(", ")}`);
     }
 
     return proxy(request, path, env, { apikey, token: sessionToken, cors });
