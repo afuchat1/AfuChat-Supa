@@ -49,6 +49,11 @@ const PUBLIC_GUEST_ROUTES = [
   "/callback",
   "/oauth",
   "/discover",
+  // AfuMusic is public listening: guests browse the catalog and are asked to
+  // sign in only when they play a track. The app directory is public too, so a
+  // guest can find it; sensitive apps stay behind the gate.
+  "/app/afumusic",
+  "/apps",
   "/post",
   "/p",
   "/article",

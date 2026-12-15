@@ -82,6 +82,13 @@ export type AfuMusicCallbacks = {
 type Props = AfuMusicCallbacks & {
   initialSection?: MusicSection;
   canMonetize?: boolean;
+  /**
+   * Passed only for a visitor without an account. The catalog stays browsable;
+   * playing, saving and publishing ask them to sign in.
+   */
+  onRequireSignIn?: () => void;
+  /** Where a visitor without an account goes back to. */
+  onBack?: () => void;
 };
 
 const INK = "#000000";
@@ -288,6 +295,8 @@ export default function AfuMusicApp({
   onDeleteUpload,
   onOpenWallet,
   onOpenPlans,
+  onRequireSignIn,
+  onBack,
   acoinBalance,
   canMonetize = false,
 }: Props & { acoinBalance?: number }) {
@@ -295,8 +304,12 @@ export default function AfuMusicApp({
   const { colors, accent, isDark } = useTheme();
   const { playMusic } = useGlobalMusicPlayer();
   const handleBack = useCallback(() => {
+    if (onBack) {
+      onBack();
+      return;
+    }
     safeRouter.back("/apps");
-  }, []);
+  }, [onBack]);
   const requestedSection = ["discover", "library", "offline", "studio"].includes(initialSection)
     ? initialSection as MusicSection
     : "discover";
@@ -462,6 +475,10 @@ export default function AfuMusicApp({
   }, [onBrowse, onSearch, section]);
 
   const openTrack = useCallback(async (track: AfuMusicTrack) => {
+    if (onRequireSignIn) {
+      onRequireSignIn();
+      return;
+    }
     const owned = ownedIds.includes(track.id) || track.isOwned || track.price === 0;
     if (!owned) {
       setPurchaseTrack(track);
@@ -478,9 +495,13 @@ export default function AfuMusicApp({
     } catch (error) {
       showAlert("Playback unavailable", error);
     }
-  }, [filteredTracks, onResolveAudio, ownedIds, playMusic]);
+  }, [filteredTracks, onRequireSignIn, onResolveAudio, ownedIds, playMusic]);
 
   const playTrack = useCallback(async (track: AfuMusicTrack) => {
+    if (onRequireSignIn) {
+      onRequireSignIn();
+      return;
+    }
     try {
       await onPlay?.(track);
       const audioUrl = onResolveAudio ? await onResolveAudio(track) : track.audioUrl ?? null;
@@ -493,9 +514,13 @@ export default function AfuMusicApp({
     } catch (error) {
       showAlert("Playback unavailable", error);
     }
-  }, [filteredTracks, onPlay, onResolveAudio, playMusic]);
+  }, [filteredTracks, onPlay, onRequireSignIn, onResolveAudio, playMusic]);
 
   const handleCache = useCallback(async (track: AfuMusicTrack) => {
+    if (onRequireSignIn) {
+      onRequireSignIn();
+      return;
+    }
     try {
       if (cachedIds.includes(track.id)) {
         if (!onRemoveCache) throw new Error("Offline removal is unavailable.");
@@ -515,7 +540,7 @@ export default function AfuMusicApp({
       }
       showAlert("Could not save offline", "Try again when you have a stronger connection.");
     }
-  }, [cachedIds, onCache, onRemoveCache]);
+  }, [cachedIds, onCache, onRemoveCache, onRequireSignIn]);
 
   const handleDeleteUpload = useCallback((track: AfuMusicTrack) => {
     showAlert("Remove this track?", "Listeners will no longer see it in AfuMusic.", [
@@ -871,7 +896,14 @@ export default function AfuMusicApp({
       ) : null}
 
 
-      {loading ? (
+      {onRequireSignIn && section !== "discover" ? (
+        <EmptyState
+          icon="lock-closed-outline"
+          title="Sign in to open your music"
+          message="Create a free account to keep a library, save downloads and publish your own tracks."
+          action={{ label: "Sign in", onPress: onRequireSignIn }}
+        />
+      ) : loading ? (
         <View style={styles.loadingState}>
           <ActivityIndicator size="small" color={accent} />
           <Text style={[styles.loadingLabel, { color: colors.textMuted }]}>Loading your music</Text>

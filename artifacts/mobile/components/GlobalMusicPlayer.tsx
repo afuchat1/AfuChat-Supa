@@ -148,15 +148,15 @@ type ExpoAudioModule = typeof import("expo-audio");
 function MusicAudioEngine({
   music,
   onEnded,
-  replayToken,
+  repeat,
   controlsRef,
   onPlayback,
 }: {
   music: ActiveMusic;
-  /** Called when a track reaches its end: advance, or replay when repeating. */
+  /** Called when a track reaches its end without repeat enabled. */
   onEnded: () => void;
-  /** Bumped to restart the current track from the beginning. */
-  replayToken: number;
+  /** Replays the current track instead of ending it. */
+  repeat: boolean;
   controlsRef: React.MutableRefObject<EngineControls>;
   onPlayback: React.Dispatch<React.SetStateAction<PlaybackState>>;
 }) {
@@ -178,7 +178,7 @@ function MusicAudioEngine({
       music={music}
       audioModule={audioModule}
       onEnded={onEnded}
-      replayToken={replayToken}
+      repeat={repeat}
       controlsRef={controlsRef}
       onPlayback={onPlayback}
     />
@@ -189,14 +189,14 @@ function LoadedMusicEngine({
   music,
   audioModule,
   onEnded,
-  replayToken,
+  repeat,
   controlsRef,
   onPlayback,
 }: {
   music: ActiveMusic;
   audioModule: ExpoAudioModule;
   onEnded: () => void;
-  replayToken: number;
+  repeat: boolean;
   controlsRef: React.MutableRefObject<EngineControls>;
   onPlayback: React.Dispatch<React.SetStateAction<PlaybackState>>;
 }) {
@@ -215,6 +215,10 @@ function LoadedMusicEngine({
   // A listen is recorded once per track load, at the moment audio really
   // starts — never on mount, never on seek.
   const recordedTrackRef = useRef<string | null>(null);
+  // Repeat is read from the live audio callbacks, so toggling it never
+  // restarts the current track.
+  const repeatRef = useRef(repeat);
+  repeatRef.current = repeat;
 
   const patch = useCallback((next: Partial<PlaybackState>) => {
     onPlayback((current) => ({ ...current, ...next }));
@@ -257,6 +261,16 @@ function LoadedMusicEngine({
       if (status.didJustFinish) {
         playingRef.current = false;
         patch({ playing: false });
+        // Replay the same player from the top. Recreating it on every loop
+        // either loses the audio session or stops at the end of the track.
+        if (repeatRef.current) {
+          void audioPlayer.seekTo(0)
+            .then(() => {
+              if (mountedRef.current) audioPlayer.play();
+            })
+            .catch(() => {});
+          return;
+        }
         onEnded();
       }
     };
@@ -299,6 +313,13 @@ function LoadedMusicEngine({
           webAudio.onended = () => {
             if (!mountedRef.current || !webAudio) return;
             playingRef.current = false;
+            // Replaying the element that already played keeps browser autoplay
+            // permission; a freshly created element is blocked on Safari.
+            if (repeatRef.current) {
+              webAudio.currentTime = 0;
+              void webAudio.play().catch(() => patch({ playing: false }));
+              return;
+            }
             patch({
               playing: false,
               position: Number.isFinite(webAudio.duration) ? webAudio.duration * 1000 : 0,
@@ -382,7 +403,6 @@ function LoadedMusicEngine({
     onEnded,
     onPlayback,
     patch,
-    replayToken,
   ]);
 
   const togglePlayback = useCallback(async () => {
@@ -546,9 +566,6 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
   const [advancing, setAdvancing] = useState(false);
   // Repeat keeps the current track on loop instead of advancing the queue.
   const [repeatTrack, setRepeatTrack] = useState(false);
-  const repeatTrackRef = useRef(false);
-  repeatTrackRef.current = repeatTrack;
-  const [replayToken, setReplayToken] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [sheetAnim] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -619,14 +636,6 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
 
   const playNext = useCallback(() => { void advanceMusic(1); }, [advanceMusic]);
   const playPrevious = useCallback(() => { void advanceMusic(-1); }, [advanceMusic]);
-  // End of a track: loop it when repeat is on, otherwise play the next one.
-  const handleTrackEnded = useCallback(() => {
-    if (repeatTrackRef.current) {
-      setReplayToken((token) => token + 1);
-      return;
-    }
-    playNext();
-  }, [playNext]);
   const stopMusic = useCallback(() => {
     advanceRequestRef.current += 1;
     advancingRef.current = false;
@@ -817,8 +826,8 @@ export function GlobalMusicPlayerProvider({ children }: { children: ReactNode })
             ) : null}
             <MusicAudioEngine
               music={activeMusic}
-              onEnded={handleTrackEnded}
-              replayToken={replayToken}
+              onEnded={playNext}
+              repeat={repeatTrack}
               controlsRef={engineControls}
               onPlayback={setPlayback}
             />
