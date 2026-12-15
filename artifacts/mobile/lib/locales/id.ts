@@ -887,8 +887,10 @@ const id: LocaleBundle = {
     "Enter code": "Masukkan kode",
     "Please enter the 6-digit code from your email.": "Silakan masukkan kode 6 digit dari email Anda.",
     "Invalid code": "Kode tidak valid",
-    "The code is incorrect or expired. Try resending.": "Kode salah atau sudah kedaluwarsa. Coba kirim ulang."
-  }
+    "The code is incorrect or expired. Try resending.": "Kode salah atau sudah kedaluwarsa. Coba kirim ulang.",
+    "Your session expired. Please sign in again.": "Sesi Anda telah berakhir. Silakan masuk kembali.",
+    "You were signed out elsewhere. Please sign in again.": "Anda telah keluar di tempat lain. Silakan masuk kembali."
+  },
 };
 
 export default id;

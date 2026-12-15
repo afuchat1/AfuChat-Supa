@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 import AuthContent from "@/components/ui/AuthContent";
+import SessionEndedNotice from "@/components/ui/SessionEndedNotice";
 import * as WebBrowser from "expo-web-browser";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
@@ -769,6 +770,8 @@ export default function SignInScreen() {
             </View>
           )}
 
+          <SessionEndedNotice />
+
           <Text style={[sc.heading, { color: colors.text }]}>{t("Welcome back")}</Text>
           <Text style={[sc.subheading, { color: colors.textSecondary }]}>{t("Sign in to your AfuChat account")}</Text>
 
@@ -841,6 +844,10 @@ export default function SignInScreen() {
             ]}>
             {/* Back */}
             <GlassBackButton onPress={goToLanding} style={sc.backBtn} />
+
+            <View style={{ marginTop: 24 }}>
+              <SessionEndedNotice />
+            </View>
 
             <View style={{ marginTop: 24, marginBottom: 36 }}>
               <Text style={[sc.heading, { color: colors.text }]}>{t("Sign in")}</Text>

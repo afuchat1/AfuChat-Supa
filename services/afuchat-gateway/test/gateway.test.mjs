@@ -95,6 +95,9 @@ globalThis.fetch = async (input, init = {}) => {
     if (parsed.pathname.endsWith("/images/confirm-upload")) {
       return json({ id: "img_1", url: "https://cdn.afuchat.com/cloud/images/img_1.jpg" });
     }
+    if (parsed.pathname.includes("/images/") && method === "DELETE") {
+      return json({ message: "Image moved to trash" });
+    }
     return json({ error: "unmocked afucloud path" }, 404);
   }
   return json({ error: `unmocked host ${parsed.hostname}` }, 500);
@@ -424,6 +427,36 @@ r = await call("/functions/v1/afucloud-images/upload-url", {
   body: { filename: "a.mp4", contentType: "video/mp4" },
 });
 check("25 afucloud-images rejects a non-image", r.status === 400 && calls.length === 0, r);
+
+// ── 26. afucloud-images deletes the replaced image ────────────────────────
+reset();
+r = await call("/functions/v1/afucloud-images/delete-image", {
+  method: "POST",
+  body: { url: "https://cdn.afuchat.com/cloud/images/proj_test/a1b2/img_1.jpg" },
+});
+check(
+  "26 afucloud-images deletes the replaced image",
+  r.status === 200 &&
+    r.body.deleted === true &&
+    calls.some(
+      (c) =>
+        c.method === "DELETE" &&
+        c.path === "/afucloud/v1/projects/proj_test/images/img_1",
+    ),
+  { r, calls: calls.map((c) => `${c.method} ${c.path}`) },
+);
+
+// ── 27. afucloud-images refuses a foreign image url ───────────────────────
+reset();
+r = await call("/functions/v1/afucloud-images/delete-image", {
+  method: "POST",
+  body: { url: "https://storage.example.com/bucket/avatar.jpg" },
+});
+check(
+  "27 afucloud-images refuses an image outside its CDN",
+  r.status === 400 && calls.length === 0,
+  r,
+);
 
 const failed = results.filter((x) => !x.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);

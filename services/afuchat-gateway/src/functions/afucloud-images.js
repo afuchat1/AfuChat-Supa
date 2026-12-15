@@ -30,16 +30,16 @@ const IMAGE_TYPES = new Set([
   "image/heif",
 ]);
 
-async function callProvider(env, path, body) {
+async function callProvider(env, path, body, method = "POST") {
   const projectId = encodeURIComponent(env.AFUCLOUD_PROJECT_ID);
   const url = `${API_BASE}/projects/${projectId}${path}`;
   const init = {
-    method: "POST",
+    method,
     headers: {
       authorization: `Bearer ${env.AFUCLOUD_API_KEY}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify(body),
+    ...(method === "DELETE" ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(15000),
   };
   // AfuCloud answers on api.afuchat.com, the host this worker is routed on: a
@@ -107,6 +107,34 @@ export async function handle(request, env, ctx) {
     }
 
     return ctx.json({ url, imageId });
+  }
+
+  if (action === "delete-image") {
+    const previousUrl = asString(body?.url);
+    // Only images on our own CDN are eligible. The provider call is scoped to
+    // this project's storage, so an id that is not ours simply fails there.
+    const match = previousUrl.match(
+      /^https:\/\/cdn\.afuchat\.com\/cloud\/images\/(?:[^/?#]+\/)*([^/?#]+)$/,
+    );
+    if (!match) {
+      return ctx.json({ error: "That image is not one of ours." }, 400);
+    }
+
+    const imageId = match[1].replace(/\.[a-z0-9]+$/i, "");
+    if (!imageId) return ctx.json({ error: "That image is not one of ours." }, 400);
+
+    const result = await callProvider(
+      env,
+      `/images/${encodeURIComponent(imageId)}`,
+      undefined,
+      "DELETE",
+    );
+    if (!result.ok) {
+      console.warn("[afucloud-images] delete-image failed", result.status);
+      return ctx.json({ error: "The previous image could not be removed." }, 502);
+    }
+
+    return ctx.json({ deleted: true });
   }
 
   return ctx.json({ error: "Unknown action" }, 404);

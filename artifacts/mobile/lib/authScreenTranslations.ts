@@ -50,6 +50,8 @@ const EN: AuthTranslationTable = {
   "Please enter the 6-digit code from your email.": "Please enter the 6-digit code from your email.",
   "Invalid code": "Invalid code",
   "The code is incorrect or expired. Try resending.": "The code is incorrect or expired. Try resending.",
+  "Your session expired. Please sign in again.": "Your session expired. Please sign in again.",
+  "You were signed out elsewhere. Please sign in again.": "You were signed out elsewhere. Please sign in again.",
 };
 
 const SW: AuthTranslationTable = {
@@ -96,6 +98,8 @@ const SW: AuthTranslationTable = {
   "Please enter the 6-digit code from your email.": "Tafadhali weka msimbo wa tarakimu 6 kutoka barua pepe yako.",
   "Invalid code": "Msimbo si sahihi",
   "The code is incorrect or expired. Try resending.": "Msimbo si sahihi au umeisha muda. Jaribu kutuma tena.",
+  "Your session expired. Please sign in again.": "Kikao chako kimeisha muda. Tafadhali ingia tena.",
+  "You were signed out elsewhere. Please sign in again.": "Umetolewa kwenye akaunti mahali pengine. Tafadhali ingia tena.",
 };
 
 const FR: AuthTranslationTable = {
@@ -142,6 +146,8 @@ const FR: AuthTranslationTable = {
   "Please enter the 6-digit code from your email.": "Veuillez saisir le code à 6 chiffres reçu par e-mail.",
   "Invalid code": "Code invalide",
   "The code is incorrect or expired. Try resending.": "Le code est incorrect ou expiré. Essayez de le renvoyer.",
+  "Your session expired. Please sign in again.": "Votre session a expiré. Veuillez vous reconnecter.",
+  "You were signed out elsewhere. Please sign in again.": "Vous avez été déconnecté ailleurs. Veuillez vous reconnecter.",
 };
 
 const ES: AuthTranslationTable = {
@@ -188,6 +194,8 @@ const ES: AuthTranslationTable = {
   "Please enter the 6-digit code from your email.": "Introduce el código de 6 dígitos de tu correo.",
   "Invalid code": "Código no válido",
   "The code is incorrect or expired. Try resending.": "El código es incorrecto o ha caducado. Intenta reenviarlo.",
+  "Your session expired. Please sign in again.": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+  "You were signed out elsewhere. Please sign in again.": "Se cerró tu sesión en otro lugar. Vuelve a iniciar sesión.",
 };
 
 const AR: AuthTranslationTable = {
@@ -234,6 +242,8 @@ const AR: AuthTranslationTable = {
   "Please enter the 6-digit code from your email.": "يرجى إدخال الرمز المكوّن من 6 أرقام من بريدك الإلكتروني.",
   "Invalid code": "رمز غير صالح",
   "The code is incorrect or expired. Try resending.": "الرمز غير صحيح أو منتهي الصلاحية. حاول إعادة إرساله.",
+  "Your session expired. Please sign in again.": "انتهت صلاحية جلستك. يرجى تسجيل الدخول مرة أخرى.",
+  "You were signed out elsewhere. Please sign in again.": "تم تسجيل خروجك من مكان آخر. يرجى تسجيل الدخول مرة أخرى.",
 };
 
 const ZH: AuthTranslationTable = {
@@ -280,6 +290,8 @@ const ZH: AuthTranslationTable = {
   "Please enter the 6-digit code from your email.": "请输入邮件中的 6 位验证码。",
   "Invalid code": "验证码无效",
   "The code is incorrect or expired. Try resending.": "验证码不正确或已过期，请尝试重新发送。",
+  "Your session expired. Please sign in again.": "你的登录状态已过期，请重新登录。",
+  "You were signed out elsewhere. Please sign in again.": "你的账号已在其他地方退出登录，请重新登录。",
 };
 
 const AM: AuthTranslationTable = {
@@ -326,6 +338,8 @@ const AM: AuthTranslationTable = {
   "Please enter the 6-digit code from your email.": "እባክዎ ከኢሜይልዎ የተላከውን ባለ 6 አሃዝ ኮድ ያስገቡ።",
   "Invalid code": "ልክ ያልሆነ ኮድ",
   "The code is incorrect or expired. Try resending.": "ኮዱ ትክክል አይደለም ወይም ጊዜው አልፎበታል። እንደገና ይላኩ።",
+  "Your session expired. Please sign in again.": "የእርስዎ ክፍለ ጊዜ አልቋል። እባክዎ እንደገና ይግቡ።",
+  "You were signed out elsewhere. Please sign in again.": "በሌላ ቦታ ከመለያዎ ወጥተዋል። እባክዎ እንደገና ይግቡ።",
 };
 
 const RW: AuthTranslationTable = {
@@ -372,6 +386,8 @@ const RW: AuthTranslationTable = {
   "Please enter the 6-digit code from your email.": "Nyamuneka andika kode y'imibare 6 yo mu imeyili yawe.",
   "Invalid code": "Kode ntariyo",
   "The code is incorrect or expired. Try resending.": "Kode ntariyo cyangwa yarangiye. Ongera uyikureho.",
+  "Your session expired. Please sign in again.": "Igihe cyawe cyo gukoresha konti cyarangiye. Nyamuneka ongera winjire.",
+  "You were signed out elsewhere. Please sign in again.": "Wasohowe ahandi. Nyamuneka ongera winjire.",
 };
 
 const LG: AuthTranslationTable = {
@@ -418,6 +434,8 @@ const LG: AuthTranslationTable = {
   "Please enter the 6-digit code from your email.": "Nsaba oyingize koodi y'ennamba 6 okuva mu imeeyilo yo.",
   "Invalid code": "Koodi teriimu",
   "The code is incorrect or expired. Try resending.": "Koodi si ntuufu oba ewedde. Ddamu otume.",
+  "Your session expired. Please sign in again.": "Ekiseera kyo eky'okukozesa akawunti kiwedde. Nsaba oyingireyo nate.",
+  "You were signed out elsewhere. Please sign in again.": "Wafulumiziddwa mu akawunti yo mu kifo ekirala. Nsaba oyingireyo nate.",
 };
 
 export const AUTH_SCREEN_TRANSLATIONS: Record<string, AuthTranslationTable> = {

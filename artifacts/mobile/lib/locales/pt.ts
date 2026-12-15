@@ -887,8 +887,10 @@ const pt: LocaleBundle = {
     "Enter code": "Digite o código",
     "Please enter the 6-digit code from your email.": "Digite o código de 6 dígitos do seu e-mail.",
     "Invalid code": "Código inválido",
-    "The code is incorrect or expired. Try resending.": "O código está incorreto ou expirou. Tente reenviar."
-  }
+    "The code is incorrect or expired. Try resending.": "O código está incorreto ou expirou. Tente reenviar.",
+    "Your session expired. Please sign in again.": "Sua sessão expirou. Faça login novamente.",
+    "You were signed out elsewhere. Please sign in again.": "Você foi desconectado em outro local. Faça login novamente."
+  },
 };
 
 export default pt;

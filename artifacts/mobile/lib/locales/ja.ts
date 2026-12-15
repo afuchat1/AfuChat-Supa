@@ -860,6 +860,8 @@ const ja: LocaleBundle = {
     "Please enter the 6-digit code from your email.": "メールに記載の6桁のコードを入力してください。",
     "Invalid code": "無効なコード",
     "The code is incorrect or expired. Try resending.": "コードが正しくないか、期限切れです。再送信をお試しください。",
+    "Your session expired. Please sign in again.": "セッションの有効期限が切れました。もう一度サインインしてください。",
+    "You were signed out elsewhere. Please sign in again.": "別の場所でサインアウトされました。もう一度サインインしてください。",
   },
 };
 

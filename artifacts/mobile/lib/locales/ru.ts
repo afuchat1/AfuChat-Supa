@@ -859,7 +859,9 @@ const ru: LocaleBundle = {
     "Enter code": "Введите код",
     "Please enter the 6-digit code from your email.": "Введите 6-значный код из письма.",
     "Invalid code": "Неверный код",
-    "The code is incorrect or expired. Try resending.": "Код неверный или истёк. Попробуйте отправить его снова."
+    "The code is incorrect or expired. Try resending.": "Код неверный или истёк. Попробуйте отправить его снова.",
+    "Your session expired. Please sign in again.": "Срок действия сеанса истёк. Войдите снова.",
+    "You were signed out elsewhere. Please sign in again.": "Вы вышли из аккаунта в другом месте. Войдите снова."
   },
 };
 

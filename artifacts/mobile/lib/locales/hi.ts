@@ -887,8 +887,10 @@ const hi: LocaleBundle = {
     "Enter code": "कोड दर्ज करें",
     "Please enter the 6-digit code from your email.": "कृपया अपने ईमेल का 6 अंकों का कोड दर्ज करें।",
     "Invalid code": "अमान्य कोड",
-    "The code is incorrect or expired. Try resending.": "कोड गलत है या समाप्त हो गया है। फिर से भेजने की कोशिश करें।"
-  }
+    "The code is incorrect or expired. Try resending.": "कोड गलत है या समाप्त हो गया है। फिर से भेजने की कोशिश करें।",
+    "Your session expired. Please sign in again.": "आपका सत्र समाप्त हो गया है। कृपया फिर से साइन इन करें।",
+    "You were signed out elsewhere. Please sign in again.": "आपको कहीं और से साइन आउट कर दिया गया है। कृपया फिर से साइन इन करें।"
+  },
 };
 
 export default hi;

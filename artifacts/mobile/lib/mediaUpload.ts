@@ -980,6 +980,30 @@ export async function uploadImageToAfuCloud(
   return { publicUrl: confirm.data.url, error: null };
 }
 
+/**
+ * Remove a replaced AfuCloud image so storage is not spent on files nothing
+ * points at any more. Only our own CDN images qualify; the worker re-checks the
+ * project before deleting. Failures are ignored — a stale file is harmless and
+ * must never make replacing a picture fail.
+ */
+export async function deleteAfuCloudImage(imageUrl: string): Promise<void> {
+  if (!imageUrl.startsWith("https://cdn.afuchat.com/cloud/images/")) return;
+  try {
+    const token = await getAccessToken();
+    if (!token) return;
+    await fetchWithTimeout(`${SUPABASE_EDGE_URL}/afucloud-images/delete-image`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(await edgeFnHeaders(token)),
+      },
+      body: JSON.stringify({ url: imageUrl }),
+    });
+  } catch {
+    // Best effort: the new picture is already saved.
+  }
+}
+
 export async function uploadAvatar(userId: string, imageUri: string): Promise<string | null> {
   const result = await uploadAvatarWithError(userId, imageUri);
   if (result.error) console.warn("Avatar upload failed:", result.error);

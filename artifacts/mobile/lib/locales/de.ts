@@ -859,7 +859,9 @@ const de: LocaleBundle = {
     "Enter code": "Code eingeben",
     "Please enter the 6-digit code from your email.": "Bitte gib den 6-stelligen Code aus deiner E-Mail ein.",
     "Invalid code": "Ungültiger Code",
-    "The code is incorrect or expired. Try resending.": "Der Code ist falsch oder abgelaufen. Versuche, ihn erneut zu senden."
+    "The code is incorrect or expired. Try resending.": "Der Code ist falsch oder abgelaufen. Versuche, ihn erneut zu senden.",
+    "Your session expired. Please sign in again.": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+    "You were signed out elsewhere. Please sign in again.": "Du wurdest woanders abgemeldet. Bitte melde dich erneut an."
   },
 };
 

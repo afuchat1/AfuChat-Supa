@@ -859,7 +859,9 @@ const ur: LocaleBundle = {
     "Enter code": "کوڈ درج کریں",
     "Please enter the 6-digit code from your email.": "براہ کرم اپنی ای میل سے موصولہ 6 ہندسوں کا کوڈ درج کریں۔",
     "Invalid code": "غلط کوڈ",
-    "The code is incorrect or expired. Try resending.": "یہ کوڈ غلط ہے یا اس کی میعاد ختم ہو چکی ہے۔ دوبارہ بھیجنے کی کوشش کریں۔"
+    "The code is incorrect or expired. Try resending.": "یہ کوڈ غلط ہے یا اس کی میعاد ختم ہو چکی ہے۔ دوبارہ بھیجنے کی کوشش کریں۔",
+    "Your session expired. Please sign in again.": "آپ کا سیشن ختم ہو گیا ہے۔ براہ کرم دوبارہ سائن ان کریں۔",
+    "You were signed out elsewhere. Please sign in again.": "آپ کو کسی اور جگہ سے سائن آؤٹ کر دیا گیا ہے۔ براہ کرم دوبارہ سائن ان کریں۔"
   },
 };
 
