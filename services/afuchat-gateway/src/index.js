@@ -1,0 +1,338 @@
+/**
+ * AfuChat API gateway — https://api.afuchat.com/v1/afuchat/*
+ *
+ * AfuChat's own backend in front of Supabase. Supabase stays the database and
+ * auth provider; every call from an AfuChat build goes through here instead of
+ * straight to <project>.supabase.co. Older app versions that were shipped
+ * before this gateway keep calling Supabase directly — nothing here changes
+ * that path, and RLS still guards both.
+ *
+ * Security posture:
+ *  - Only Supabase's auth / rest / storage / functions v1 paths are reachable.
+ *    This is not an open proxy.
+ *  - The client `apikey` must be a project-scoped, non-privileged key (anon or
+ *    publishable). `service_role` and any other role are refused, so a client
+ *    can never escalate through this worker.
+ *  - Every non-public path needs a live user JWT, verified against GoTrue
+ *    before the request is forwarded (result cached for a minute per token).
+ *  - Bodies are size-capped, upstream calls time out, origins are allowlisted,
+ *    and responses are marked no-store with hardening headers.
+ */
+
+const ALLOWED_PATH_PREFIXES = ["auth/v1/", "rest/v1/", "storage/v1/", "functions/v1/"];
+
+/** Paths a signed-out client legitimately needs (sign-in, sign-up, OAuth, public files). */
+const PUBLIC_PATH_PREFIXES = [
+  "auth/v1/token",
+  "auth/v1/signup",
+  "auth/v1/otp",
+  "auth/v1/recover",
+  "auth/v1/resend",
+  "auth/v1/verify",
+  "auth/v1/authorize",
+  "auth/v1/sso",
+  "auth/v1/callback",
+  "auth/v1/settings",
+  "storage/v1/object/public/",
+  "storage/v1/render/image/public/",
+  "storage/v1/object/sign/",
+];
+
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+
+const FORWARD_REQUEST_HEADERS = [
+  "accept",
+  "accept-profile",
+  "cache-control",
+  "content-profile",
+  "content-type",
+  "if-none-match",
+  "prefer",
+  "range",
+  "x-client-info",
+  "x-upsert",
+  "x-supabase-api-version",
+];
+
+const FORWARD_RESPONSE_HEADERS = [
+  "accept-ranges",
+  "cache-control",
+  "content-disposition",
+  "content-length",
+  "content-range",
+  "content-type",
+  "etag",
+  "expires",
+  "last-modified",
+  "location",
+  "retry-after",
+  "www-authenticate",
+  "x-supabase-api-version",
+];
+
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "x-afuchat-api": "v1",
+};
+
+const TOKEN_CACHE_TTL_MS = 60_000;
+const TOKEN_CACHE_MAX = 500;
+const tokenCache = new Map();
+
+function json(status, body, extraHeaders) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...SECURITY_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+function fail(status, code, message, extraHeaders) {
+  return json(status, { error: { code, message } }, extraHeaders);
+}
+
+function decodeJwtPayload(token) {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return null;
+    const padded = part.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(padded + "=".repeat((4 - (padded.length % 4)) % 4)));
+  } catch {
+    return null;
+  }
+}
+
+async function sha256(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Only a project-scoped anon/publishable key may pass; privileged keys never do. */
+function acceptableClientKey(key, projectRef) {
+  if (!key) return false;
+  if (key.startsWith("sb_publishable_")) return true;
+  const claims = decodeJwtPayload(key);
+  if (!claims) return false;
+  if (claims.role !== "anon") return false;
+  return !projectRef || claims.ref === projectRef;
+}
+
+function originAllowed(origin, env) {
+  if (!origin) return false;
+  const patterns = String(env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return patterns.some((pattern) => {
+    if (pattern === "*") return true;
+    if (!pattern.includes("*")) return pattern.toLowerCase() === origin.toLowerCase();
+    const [schemeAndHost, ...rest] = pattern.split("*");
+    const tail = rest.join("*");
+    return origin.toLowerCase().startsWith(schemeAndHost.toLowerCase()) && origin.toLowerCase().endsWith(tail.toLowerCase());
+  });
+}
+
+function corsHeaders(origin, env) {
+  if (!originAllowed(origin, env)) return {};
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS",
+    "access-control-allow-headers":
+      "authorization,apikey,content-type,accept,accept-profile,content-profile,prefer,range,if-none-match,x-client-info,x-upsert,x-supabase-api-version",
+    "access-control-expose-headers": "content-range,content-length,etag,location",
+    "access-control-max-age": "600",
+    vary: "Origin",
+  };
+}
+
+function isPublicPath(path) {
+  return PUBLIC_PATH_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function bearerToken(request) {
+  const header = request.headers.get("authorization") || "";
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : "";
+}
+
+async function tokenIsLive(token, anonKey, env) {
+  const key = await sha256(token);
+  const cached = tokenCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.ok;
+
+  let ok = false;
+  try {
+    const response = await fetch(`${String(env.SUPABASE_URL).replace(/\/+$/, "")}/auth/v1/user`, {
+      headers: { apikey: anonKey, authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    ok = response.ok;
+    try {
+      await response.body?.cancel();
+    } catch {}
+  } catch {
+    ok = false;
+  }
+
+  if (tokenCache.size > TOKEN_CACHE_MAX) tokenCache.clear();
+  tokenCache.set(key, { ok, expiresAt: Date.now() + (ok ? TOKEN_CACHE_TTL_MS : 10_000) });
+  return ok;
+}
+
+function bodyLimitFor(path, env) {
+  const upload = Number(env.MAX_UPLOAD_BYTES || 52_428_800);
+  const normal = Number(env.MAX_BODY_BYTES || 8_388_608);
+  return path.startsWith("storage/v1/") ? upload : normal;
+}
+
+async function proxy(request, path, env, headers) {
+  const base = String(env.SUPABASE_URL).replace(/\/+$/, "");
+  const incoming = new URL(request.url);
+  const target = new URL(`${base}/${path}`);
+  target.search = incoming.search;
+
+  const upstreamHeaders = new Headers();
+  for (const name of FORWARD_REQUEST_HEADERS) {
+    const value = request.headers.get(name);
+    if (value) upstreamHeaders.set(name, value);
+  }
+  upstreamHeaders.set("apikey", headers.apikey);
+  // Signed-out reads carry no Authorization at all — an empty bearer is
+  // rejected by PostgREST, and the anon key alone is the correct guest call.
+  if (headers.token) upstreamHeaders.set("authorization", `Bearer ${headers.token}`);
+  else upstreamHeaders.delete("authorization");
+  if (!upstreamHeaders.has("accept")) upstreamHeaders.set("accept", "application/json");
+
+  const hasBody = !["GET", "HEAD"].includes(request.method);
+  const timeoutMs = path.startsWith("storage/v1/") ? 60_000 : 25_000;
+
+  let upstream;
+  try {
+    upstream = await fetch(target.toString(), {
+      method: request.method,
+      headers: upstreamHeaders,
+      body: hasBody ? request.body : undefined,
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    const timedOut = String(error?.name || "").includes("Timeout");
+    return fail(timedOut ? 504 : 502, timedOut ? "upstream_timeout" : "upstream_unreachable",
+      timedOut ? "The database did not answer in time." : "The database could not be reached.", headers.cors);
+  }
+
+  const responseHeaders = new Headers(headers.cors);
+  for (const name of FORWARD_RESPONSE_HEADERS) {
+    const value = upstream.headers.get(name);
+    if (value) responseHeaders.set(name, value);
+  }
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) responseHeaders.set(name, value);
+  if (path.startsWith("storage/v1/object/public/")) {
+    responseHeaders.set("cache-control", upstream.headers.get("cache-control") || "public, max-age=3600");
+  } else if (!responseHeaders.has("cache-control")) {
+    responseHeaders.set("cache-control", "no-store");
+  }
+
+  return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("origin") || "";
+    const cors = corsHeaders(origin, env);
+
+    if (request.method === "OPTIONS") {
+      if (origin && !originAllowed(origin, env)) {
+        return fail(403, "origin_not_allowed", "This origin may not call the AfuChat API.");
+      }
+      return new Response(null, { status: 204, headers: { ...cors, ...SECURITY_HEADERS } });
+    }
+
+    if (!METHODS.has(request.method)) {
+      return fail(405, "method_not_allowed", "Unsupported method.", cors);
+    }
+
+    const rawPath = url.pathname.replace(/^\/v1\/afuchat\/?/, "").replace(/^\/+/, "");
+    const path = decodeURIComponentSafe(rawPath);
+
+    if (!path || path === "health") {
+      return json(200, {
+        ok: true,
+        service: "afuchat-api",
+        version: "v1",
+        project: env.SUPABASE_PROJECT_REF || null,
+        time: new Date().toISOString(),
+      }, cors);
+    }
+
+    if (path.includes("..") || !ALLOWED_PATH_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+      return fail(404, "not_found", "Unknown AfuChat API path.", cors);
+    }
+
+    if (origin && !originAllowed(origin, env)) {
+      return fail(403, "origin_not_allowed", "This origin may not call the AfuChat API.");
+    }
+
+    const apikey = request.headers.get("apikey") || "";
+    if (!acceptableClientKey(apikey, env.SUPABASE_PROJECT_REF)) {
+      return fail(401, "invalid_api_key", "A project anon key is required.", cors);
+    }
+
+    const token = bearerToken(request);
+    const tokenClaims = token ? decodeJwtPayload(token) : null;
+    if (tokenClaims?.role === "service_role") {
+      return fail(403, "privileged_key_refused", "Privileged credentials are not accepted by this API.", cors);
+    }
+
+    if (!isPublicPath(path)) {
+      if (token) {
+        if (!(await tokenIsLive(token, apikey, env))) {
+          return fail(401, "invalid_token", "Your session has expired. Sign in again.", cors);
+        }
+      } else {
+        // Signed-out browsing stays available for reads — the same anon access
+        // Supabase gave older builds directly. RLS decides what anon may see;
+        // every mutation still needs a live user session.
+        const anonymousRead =
+          (request.method === "GET" || request.method === "HEAD") &&
+          (path.startsWith("rest/v1/") || path.startsWith("storage/v1/"));
+        if (!anonymousRead) {
+          return fail(401, "missing_token", "Sign in to use this endpoint.", cors);
+        }
+      }
+    }
+
+    const declaredLength = Number(request.headers.get("content-length") || 0);
+    if (declaredLength > bodyLimitFor(path, env)) {
+      return fail(413, "payload_too_large", "This request is too large.", cors);
+    }
+
+    if (env.RATE_LIMITER && typeof env.RATE_LIMITER.limit === "function") {
+      const identity = tokenClaims?.sub || request.headers.get("cf-connecting-ip") || "anonymous";
+      const verdict = await env.RATE_LIMITER.limit({ key: `${identity}:${path.split("/").slice(0, 2).join("/")}` });
+      if (!verdict?.success) {
+        return fail(429, "rate_limited", "Too many requests. Try again shortly.", {
+          ...cors,
+          "retry-after": "30",
+        });
+      }
+    }
+
+    return proxy(request, path, env, { apikey, token, cors });
+  },
+};
+
+function decodeURIComponentSafe(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}

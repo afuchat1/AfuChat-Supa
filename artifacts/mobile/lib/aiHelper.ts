@@ -1,4 +1,4 @@
-import { SUPABASE_URL as supabaseUrl, SUPABASE_ANON_KEY as supabaseAnonKey } from "./env";
+import { SUPABASE_EDGE_URL as supabaseEdgeUrl, SUPABASE_ANON_KEY as supabaseAnonKey } from "./env";
 import { protectAfuChatBrand } from "./brandName";
 import { supabase } from "@/lib/supabase";
 
@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
  * Used for non-AI edge functions (image generation, audio transcription, etc.).
  */
 function getEdgeFnBase(): string {
-  return `${supabaseUrl}/functions/v1`;
+  return supabaseEdgeUrl;
 }
 
 /** Common auth headers for Supabase edge function calls (anon key — works for verify_jwt:false functions). */

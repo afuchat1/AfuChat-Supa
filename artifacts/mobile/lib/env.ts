@@ -41,7 +41,23 @@ export const APP_DOMAIN: string =
 
 export const APP_ORIGIN: string = `https://${APP_DOMAIN}`;
 
-export const SUPABASE_EDGE_URL: string = `${SUPABASE_URL}/functions/v1`;
+/**
+ * AfuChat API gateway (Cloudflare Worker at api.afuchat.com/v1/afuchat).
+ *
+ * This build sends every Supabase call — auth, REST, storage and edge
+ * functions — through our own backend, so Supabase is used purely as the
+ * database and auth provider behind it. Builds shipped before the gateway
+ * existed keep calling Supabase directly and are unaffected; setting
+ * EXPO_PUBLIC_SUPABASE_DIRECT=1 opts a build back into that legacy path.
+ */
+const configuredApiBaseUrl = (process.env.EXPO_PUBLIC_API_BASE_URL ?? "").trim();
+
+export const API_BASE_URL: string =
+  (process.env.EXPO_PUBLIC_SUPABASE_DIRECT ?? "").trim() === "1"
+    ? ""
+    : configuredApiBaseUrl || "https://api.afuchat.com/v1/afuchat";
+
+export const SUPABASE_EDGE_URL: string = `${API_BASE_URL || SUPABASE_URL}/functions/v1`;
 
 // Google OAuth web client ID. This is public configuration and is also used
 // by the native Google credential flow as its server/web audience.

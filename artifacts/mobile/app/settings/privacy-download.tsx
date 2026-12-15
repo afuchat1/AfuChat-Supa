@@ -14,7 +14,8 @@ import { useTheme } from "@/hooks/useTheme";
 import { showAlert } from "@/lib/alert";
 import { GlassHeader } from "@/components/ui/GlassHeader";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { supabase, supabaseUrl, supabaseAnonKey } from "@/lib/supabase";
+import { supabase, supabaseAnonKey } from "@/lib/supabase";
+import { SUPABASE_EDGE_URL } from "@/lib/env";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   saveAndShareUserDataExport,
@@ -84,7 +85,7 @@ export default function PrivacyDownloadScreen() {
       }
 
       const session = sessionData.session;
-      const functionUrl = `${supabaseUrl.replace(/\/+$/, "")}/functions/v1/export-user-data`;
+      const functionUrl = `${SUPABASE_EDGE_URL}/export-user-data`;
       const response = await fetch(functionUrl, {
         method: "POST",
         headers: {

@@ -7,10 +7,11 @@
  *   pickBestSource      — choose the best rendition for the current device
  */
 import { supabase, supabaseUrl } from "./supabase";
+import { SUPABASE_EDGE_URL } from "./env";
 
 // All video API calls go directly to the Supabase Edge Function.
 // No Express API server needed.
-const EDGE_BASE: string = `${supabaseUrl.replace(/\/+$/, "")}/functions/v1/videos`;
+const EDGE_BASE: string = `${SUPABASE_EDGE_URL}/videos`;
 
 export interface VideoSource {
   codec: "h264" | "av1";

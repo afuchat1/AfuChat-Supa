@@ -30,7 +30,7 @@ import * as SecureStore from "expo-secure-store";
 import { LinearGradient } from "@/components/ui/SafeGradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/lib/supabase";
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/env";
+import { SUPABASE_EDGE_URL, SUPABASE_ANON_KEY } from "@/lib/env";
 import { useAuth } from "@/context/AuthContext";
 import { isExpoGo } from "@/lib/expoEnvironment";
 import { getAuthRedirectUrl } from "@/lib/authRedirect";
@@ -542,7 +542,7 @@ export default function SignInScreen() {
 
   async function resolveToEmail(raw: string): Promise<string | null> {
     try {
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/auth-resolve-identifier`, {
+      const res = await fetch(`${SUPABASE_EDGE_URL}/auth-resolve-identifier`, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
         body: JSON.stringify({ identifier: raw.trim() }),

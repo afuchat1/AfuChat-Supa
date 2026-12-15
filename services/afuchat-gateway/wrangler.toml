@@ -1,0 +1,24 @@
+# AfuChat API gateway — the production backend for AfuChat builds.
+# Supabase remains the database and auth provider behind it.
+name = "afuchat-gateway"
+main = "src/index.js"
+compatibility_date = "2026-10-21"
+workers_dev = false
+
+routes = [
+  { pattern = "api.afuchat.com/v1/afuchat", zone_name = "afuchat.com" },
+  { pattern = "api.afuchat.com/v1/afuchat/*", zone_name = "afuchat.com" },
+]
+
+[vars]
+SUPABASE_URL = "https://rhnsjqqtdzlkvqazfcbg.supabase.co"
+SUPABASE_PROJECT_REF = "rhnsjqqtdzlkvqazfcbg"
+MAX_BODY_BYTES = "8388608"
+MAX_UPLOAD_BYTES = "52428800"
+# Exact origins plus wildcards. Native clients send no Origin and are unaffected.
+ALLOWED_ORIGINS = "https://afuchat.com,https://www.afuchat.com,https://app.afuchat.com,https://afuchat.app,http://localhost:*,http://127.0.0.1:*,https://*.base44-preview.app,https://*.base44.dev,https://*.base44.app"
+
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 600, period = 60 }

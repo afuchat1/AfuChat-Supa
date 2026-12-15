@@ -17,6 +17,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { fetchWithTimeout, supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
+import { SUPABASE_EDGE_URL } from "./env";
 import * as FileSystem from "expo-file-system/legacy";
 import { FileSystemUploadType } from "expo-file-system/legacy";
 import { compressForUpload, withCompressedExtension } from "./mediaCompression";
@@ -41,7 +42,7 @@ export async function cleanupPreparedMediaForUpload(fileUri: string): Promise<vo
 }
 
 function getUploadsBase(): string {
-  return `${supabaseUrl}/functions/v1/uploads`;
+  return `${SUPABASE_EDGE_URL}/uploads`;
 }
 
 function uploadsUrl(action: string): string {
