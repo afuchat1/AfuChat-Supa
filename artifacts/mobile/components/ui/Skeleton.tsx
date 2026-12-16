@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Platform, StyleSheet, View, ViewStyle } from "react-native";
+import { Animated, Dimensions, Platform, StyleSheet, View, ViewStyle } from "react-native";
 import { useTheme } from "../../hooks/useTheme";
+import { PROFILE_COVER_DISPLAY_HEIGHT } from "../../lib/profileCoverCrop";
 
 type SkeletonProps = {
   width: number | string;
@@ -141,104 +142,146 @@ export function ProfileSkeleton() {
   );
 }
 
-// ─── Contact profile skeleton — mirrors contact/[id].tsx layout exactly ───────
+// ─── Public profile skeleton — mirrors ProfileScreen.tsx layout ──────────────
+const SK_SW       = Dimensions.get("window").width;
+const SK_AVATAR   = 80;
+const SK_SHELL    = SK_AVATAR + 6;             // avatar shell incl. its border
+const SK_NAV_BTN  = 40;                        // back / options controls
+const SK_OVERHANG = SK_AVATAR / 2 + 4;         // avatar drop below the cover edge
+const SK_STAT_H   = 50;                        // counters row straddling the seam
+const SK_COVER_H  = PROFILE_COVER_DISPLAY_HEIGHT;
+const SK_GRID_PAD = 12;
+const SK_GRID_GAP = 8;
+const SK_CELL     = Math.floor((SK_SW - SK_GRID_PAD * 2 - SK_GRID_GAP * 2) / 3);
+const SK_CELL_H   = Math.round(SK_CELL * 1.28); // cards are taller than wide
+const SK_TILE_W   = Math.floor((SK_SW - SK_GRID_PAD * 2 - 24 - 16) / 3);
+
 export function ContactProfileSkeleton() {
   const { colors, isDark } = useTheme();
-  const BANNER_H    = 100;
-  const AVATAR_SIZE = 80;
-  const SHELL       = AVATAR_SIZE + 6;           // 86
-  const NEG_TOP     = -(AVATAR_SIZE / 2 + 4);   // -44
-  const RIGHT_PT    = (AVATAR_SIZE / 2 + 4) + 6; // 50
-  const CELL_SIZE   = 110;
-
-  const chipBg = isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.05)";
+  const trendBorder = isDark ? "rgba(255,255,255,0.12)" : "rgba(57,52,163,0.22)";
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
 
-      {/* ── Banner ── */}
-      <Skeleton width="100%" height={BANNER_H} borderRadius={0} />
+      {/* ── Cover with the floating controls and the avatar on its edge ── */}
+      <View style={{ height: SK_COVER_H }}>
+        <Skeleton width="100%" height={SK_COVER_H} borderRadius={0} />
 
-      {/* ── Identity band ── */}
-      <View style={{ flexDirection: "row", alignItems: "flex-start", paddingHorizontal: 14, paddingBottom: 12, gap: 10 }}>
+        <View style={{
+          position: "absolute", top: 12, left: 12, right: 12,
+          flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+        }}>
+          <Skeleton width={SK_NAV_BTN} height={SK_NAV_BTN} borderRadius={SK_NAV_BTN / 2} />
+          <Skeleton width={SK_NAV_BTN} height={SK_NAV_BTN} borderRadius={SK_NAV_BTN / 2} />
+        </View>
 
-        {/* Left col */}
-        <View style={{ flex: 1, gap: 6 }}>
-          {/* Avatar overlapping banner */}
-          <Skeleton
-            width={SHELL} height={SHELL} borderRadius={SHELL / 2}
-            style={{ marginTop: NEG_TOP }}
-          />
-          {/* Display name */}
-          <Skeleton width={130} height={15} borderRadius={5} />
-          {/* Handle */}
-          <Skeleton width={80} height={12} borderRadius={4} />
-          {/* Pill action row: prestige pill + 4 icon circles */}
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-evenly", width: "100%", marginTop: 2 }}>
-            <Skeleton width={68} height={26} borderRadius={13} />
-            {[0, 1, 2, 3].map(i => (
-              <Skeleton key={i} width={36} height={36} borderRadius={18} />
+        <View style={{ position: "absolute", left: 14, bottom: -SK_OVERHANG }}>
+          <Skeleton width={SK_SHELL} height={SK_SHELL} borderRadius={SK_SHELL / 2} />
+        </View>
+
+        {/* Counters share the avatar row and straddle the cover edge */}
+        <View style={{
+          position: "absolute", left: SK_SHELL + 14 + 12, right: 0,
+          top: SK_COVER_H - SK_STAT_H / 2, height: SK_STAT_H,
+          flexDirection: "row", alignItems: "center",
+        }}>
+          {[30, 34, 26].map((numW, i) => (
+            <View key={i} style={{ flex: 1, alignItems: "center", gap: 3 }}>
+              <Skeleton width={numW} height={20} borderRadius={5} />
+              <Skeleton width={i === 0 ? 32 : 46} height={12} borderRadius={4} />
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* ── Identity band: name row, handle, bio, meta, actions ── */}
+      <View style={{ paddingHorizontal: 14, paddingBottom: 12, gap: 8 }}>
+        <View style={{ height: SK_OVERHANG }} />
+
+        {/* Name, verified badge, mutual-avatar stack, gift + storefront chips */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <Skeleton width={126} height={19} borderRadius={6} />
+          <Skeleton width={16} height={16} borderRadius={8} />
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            {[0, 1, 2].map((i) => (
+              <View key={i} style={{ marginLeft: i > 0 ? -7 : 0 }}>
+                <Skeleton width={24} height={24} borderRadius={12} />
+              </View>
             ))}
           </View>
+          <Skeleton width={26} height={26} borderRadius={13} />
+          <Skeleton width={26} height={26} borderRadius={13} />
         </View>
 
-        {/* Right col — Follow button, padded down to sit below banner */}
-        <View style={{ paddingTop: RIGHT_PT }}>
-          <Skeleton width={80} height={30} borderRadius={15} />
+        {/* Handle */}
+        <Skeleton width={78} height={12} borderRadius={4} />
+
+        {/* Bio */}
+        <View style={{ gap: 6, paddingTop: 2 }}>
+          <Skeleton width="94%" height={13} borderRadius={4} />
+          <Skeleton width="71%" height={13} borderRadius={4} />
         </View>
-      </View>
 
-      {/* ── Stats card ── */}
-      <View style={{
-        flexDirection: "row", marginHorizontal: 14, marginBottom: 10,
-        borderRadius: 14, borderWidth: 0.5,
-        borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)",
-        paddingVertical: 12,
-      }}>
-        {["Posts", "Followers", "Following"].map((_, i) => (
-          <React.Fragment key={i}>
-            {i > 0 && (
-              <View style={{ width: 0.5, backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)" }} />
-            )}
-            <View style={{ flex: 1, alignItems: "center", gap: 5 }}>
-              <Skeleton width={36} height={16} borderRadius={5} />
-              <Skeleton width={52} height={11} borderRadius={4} />
-            </View>
-          </React.Fragment>
-        ))}
-      </View>
-
-      {/* ── Bio (2 lines) ── */}
-      <Skeleton width="88%" height={13} borderRadius={4} style={{ marginHorizontal: 14, marginBottom: 5 }} />
-      <Skeleton width="66%" height={13} borderRadius={4} style={{ marginHorizontal: 14, marginBottom: 10 }} />
-
-      {/* ── Meta chips ── */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 14, marginBottom: 10 }}>
-        <View style={{ height: 24, paddingHorizontal: 10, borderRadius: 12, backgroundColor: chipBg, justifyContent: "center" }}>
-          <Skeleton width={70} height={10} borderRadius={4} />
+        {/* Joined / country / website */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 2 }}>
+          <Skeleton width={72} height={12} borderRadius={4} />
+          <Skeleton width={46} height={12} borderRadius={4} />
+          <Skeleton width={60} height={12} borderRadius={4} />
         </View>
-        <View style={{ height: 24, paddingHorizontal: 10, borderRadius: 12, backgroundColor: chipBg, justifyContent: "center" }}>
-          <Skeleton width={55} height={10} borderRadius={4} />
-        </View>
-      </View>
 
-      {/* ── Tab bar: Posts / Articles / Videos ── */}
-      <View style={{ flexDirection: "row", height: 44, borderTopWidth: 0.5, borderBottomWidth: 0.5, borderColor: colors.border }}>
-        {[0, 1, 2].map((i) => (
-          <View key={i} style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 4 }}>
-            <Skeleton width={20} height={20} borderRadius={4} />
-            <Skeleton width={i === 0 ? 32 : i === 1 ? 44 : 36} height={9} borderRadius={3} />
-            {i === 0 && (
-              <View style={{ position: "absolute", bottom: 0, left: "15%", right: "15%", height: 2, borderRadius: 1, backgroundColor: colors.accent, opacity: 0.5 }} />
-            )}
+        {/* Also known as — label + highlighted handle chips */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+          <Skeleton width={58} height={12} borderRadius={4} />
+          <Skeleton width={62} height={20} borderRadius={999} />
+          <Skeleton width={54} height={20} borderRadius={999} />
+        </View>
+
+        {/* Primary actions — two equal pills */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4 }}>
+          <View style={{ flex: 1 }}>
+            <Skeleton width="100%" height={46} borderRadius={999} />
           </View>
+          <View style={{ flex: 1 }}>
+            <Skeleton width="100%" height={46} borderRadius={999} />
+          </View>
+        </View>
+      </View>
+
+      {/* ── Tab pills: Posts / Articles / Videos ── */}
+      <View style={{
+        flexDirection: "row", alignItems: "center", justifyContent: "center",
+        gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10,
+      }}>
+        {[72, 88, 78].map((w, i) => (
+          <Skeleton key={i} width={w} height={29} borderRadius={999} />
         ))}
       </View>
 
-      {/* ── 3-column grid (6 cells) ── */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 2, marginTop: 2 }}>
+      {/* ── Trending card: heading + three portrait picks ── */}
+      <View style={{
+        marginHorizontal: SK_GRID_PAD, marginBottom: 2,
+        borderRadius: 16, borderWidth: 1, borderColor: trendBorder,
+        padding: 12, gap: 10,
+      }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Skeleton width={15} height={15} borderRadius={4} />
+          <Skeleton width={66} height={13} borderRadius={4} />
+        </View>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} width={SK_TILE_W} height={Math.round(SK_TILE_W * 1.2)} borderRadius={12} />
+          ))}
+        </View>
+      </View>
+
+      {/* ── Photo grid — three portrait cards per row ── */}
+      <View style={{
+        flexDirection: "row", flexWrap: "wrap",
+        paddingHorizontal: SK_GRID_PAD, paddingTop: 10,
+        columnGap: SK_GRID_GAP, rowGap: SK_GRID_GAP,
+      }}>
         {[0, 1, 2, 3, 4, 5].map((i) => (
-          <Skeleton key={i} width="32.5%" height={CELL_SIZE} borderRadius={0} />
+          <Skeleton key={i} width={SK_CELL} height={SK_CELL_H} borderRadius={12} />
         ))}
       </View>
     </View>
@@ -455,43 +498,111 @@ export function EventCardSkeleton() {
   );
 }
 
-export function MeTabSkeleton() {
-  const { colors } = useTheme();
+// ─── Me tab skeleton — mirrors the (tabs)/me.tsx hero + section layout ──────
+const ME_COVER_H = PROFILE_COVER_DISPLAY_HEIGHT + 56;
+
+function MenuRowSkeleton({ labelWidth }: { labelWidth: number }) {
   return (
-    <View style={{ flex: 1, backgroundColor: colors.backgroundSecondary, padding: 16, gap: 12 }}>
-      <View style={{ backgroundColor: colors.surface, borderRadius: 16, padding: 16, flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <Skeleton width={68} height={68} borderRadius={34} />
-        <View style={{ flex: 1, gap: 7 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Skeleton width={130} height={17} borderRadius={5} />
-            <Skeleton width={18} height={18} borderRadius={9} />
+    <View style={sk.menuRow}>
+      <Skeleton width={28} height={28} borderRadius={8} />
+      <Skeleton width={labelWidth} height={14} borderRadius={4} />
+      <View style={{ flex: 1 }} />
+      <Skeleton width={15} height={15} borderRadius={4} />
+    </View>
+  );
+}
+
+export function MeTabSkeleton() {
+  const { colors, isDark } = useTheme();
+  const chipBg = isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.05)";
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+
+      {/* ── Hero card: cover, avatar on the edge, identity underneath ── */}
+      <View style={[sk.heroCard, { backgroundColor: colors.cardSurface }]}>
+        <View style={{ height: ME_COVER_H }}>
+          <Skeleton width="100%" height={ME_COVER_H} borderRadius={0} />
+          <View style={{ position: "absolute", top: 12, right: 14 }}>
+            <Skeleton width={34} height={34} borderRadius={17} />
           </View>
-          <Skeleton width={80} height={13} borderRadius={4} />
-          <Skeleton width={100} height={12} borderRadius={4} />
+          <View style={{ position: "absolute", left: 18, bottom: -6 }}>
+            <Skeleton width={86} height={86} borderRadius={43} />
+          </View>
         </View>
-        <Skeleton width={16} height={16} borderRadius={4} />
+
+        <View style={{ minHeight: 78, paddingLeft: 112, paddingRight: 16, paddingVertical: 10, justifyContent: "center", gap: 5 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <Skeleton width={124} height={19} borderRadius={6} />
+            <Skeleton width={17} height={17} borderRadius={9} />
+          </View>
+          <Skeleton width={72} height={13} borderRadius={4} />
+        </View>
+
+        {/* Bio */}
+        <View style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14, gap: 6 }}>
+          <Skeleton width="86%" height={13} borderRadius={4} />
+          <Skeleton width="62%" height={13} borderRadius={4} />
+        </View>
+
+        {/* ACoin bar */}
+        <View style={[sk.acoinBar, { borderTopWidth: 0.5, borderTopColor: colors.border }]}>
+          <Skeleton width={34} height={34} borderRadius={8} />
+          <View style={{ flex: 1, gap: 5 }}>
+            <Skeleton width={116} height={15} borderRadius={4} />
+            <Skeleton width={92} height={11} borderRadius={4} />
+          </View>
+          <Skeleton width={15} height={15} borderRadius={4} />
+        </View>
       </View>
-      <View style={{ backgroundColor: colors.surface, borderRadius: 16, flexDirection: "row", alignItems: "center", paddingVertical: 14 }}>
-        {[["20", "36", "32"], ["20", "36", "44"], ["20", "56", "40"]].map(([iconH, valW, labelW], i) => (
+
+      {/* ── Followers / Following / Posts ── */}
+      <View style={[sk.meStatsRow, { backgroundColor: colors.surface }]}>
+        {[["30", "46"], ["34", "48"], ["26", "38"]].map(([valW, labelW], i) => (
           <React.Fragment key={i}>
-            {i > 0 && <View style={{ width: 1, height: 40, backgroundColor: colors.border }} />}
-            <View style={{ flex: 1, alignItems: "center", gap: 5 }}>
-              <Skeleton width={Number(iconH)} height={Number(iconH)} borderRadius={5} />
-              <Skeleton width={Number(valW)} height={14} borderRadius={4} />
+            {i > 0 && <View style={{ width: 0.5, marginVertical: 4, backgroundColor: colors.border }} />}
+            <View style={{ flex: 1, alignItems: "center", gap: 3 }}>
+              <Skeleton width={Number(valW)} height={18} borderRadius={5} />
               <Skeleton width={Number(labelW)} height={11} borderRadius={4} />
             </View>
           </React.Fragment>
         ))}
       </View>
-      <Skeleton width="100%" height={34} borderRadius={12} />
-      <Skeleton width="100%" height={34} borderRadius={12} />
-      <Skeleton width="100%" height={56} borderRadius={14} />
-      {[140, 110, 130, 120, 150].map((labelW, i) => (
-        <View key={i} style={{ backgroundColor: colors.surface, borderRadius: 14, flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}>
-          <Skeleton width={36} height={36} borderRadius={10} />
-          <Skeleton width={labelW} height={14} borderRadius={4} />
-          <View style={{ flex: 1 }} />
-          <Skeleton width={16} height={16} borderRadius={4} />
+
+      {/* ── Quick actions: edit, profile, QR, digital ID ── */}
+      <View style={[sk.quickRow, { backgroundColor: colors.surface }]}>
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} style={{ flex: 1, alignItems: "center", gap: 7 }}>
+            <Skeleton width={44} height={44} borderRadius={12} />
+            <Skeleton width={40} height={10} borderRadius={4} />
+          </View>
+        ))}
+      </View>
+
+      {/* ── Premium banner ── */}
+      <View style={[sk.premiumBanner, { backgroundColor: isDark ? "#0f1923" : "#1A1208" }]}>
+        <Skeleton width={44} height={44} borderRadius={12} />
+        <View style={{ flex: 1, gap: 6 }}>
+          <Skeleton width={132} height={15} borderRadius={4} />
+          <Skeleton width={96} height={12} borderRadius={4} />
+        </View>
+        <Skeleton width={52} height={24} borderRadius={8} />
+      </View>
+
+      {/* ── Menu sections ── */}
+      {[[132, 116, 108], [120, 104]].map((rows, section) => (
+        <View key={section}>
+          <View style={{ height: 11, width: 88, borderRadius: 4, marginTop: 24, marginBottom: 6, marginLeft: 20, backgroundColor: chipBg }} />
+          <View style={[sk.menuCard, { backgroundColor: colors.cardSurface }]}>
+            {rows.map((w, i) => (
+              <View key={i}>
+                <MenuRowSkeleton labelWidth={w} />
+                {i < rows.length - 1 && (
+                  <View style={{ height: 0.5, marginLeft: 62, backgroundColor: colors.border }} />
+                )}
+              </View>
+            ))}
+          </View>
         </View>
       ))}
     </View>
@@ -665,6 +776,32 @@ export function ReplyListSkeleton() {
 }
 
 const sk = StyleSheet.create({
+  heroCard: {
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    overflow: "hidden",
+  },
+  acoinBar: {
+    flexDirection: "row", alignItems: "center",
+    gap: 10, paddingHorizontal: 20, paddingVertical: 12,
+  },
+  meStatsRow: {
+    flexDirection: "row", paddingVertical: 16, paddingHorizontal: 8,
+    borderRadius: 18, overflow: "hidden",
+  },
+  quickRow: {
+    flexDirection: "row", paddingVertical: 16, paddingHorizontal: 4,
+    borderRadius: 18, overflow: "hidden",
+  },
+  premiumBanner: {
+    padding: 20, flexDirection: "row", alignItems: "center",
+    gap: 14, borderRadius: 18, overflow: "hidden",
+  },
+  menuCard: { borderRadius: 18, overflow: "hidden" },
+  menuRow: {
+    flexDirection: "row", alignItems: "center",
+    paddingHorizontal: 14, paddingVertical: 13, gap: 12,
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
