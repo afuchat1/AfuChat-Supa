@@ -73,7 +73,7 @@ type FullProfile = {
 };
 
 type Counts = { followers: number; following: number; posts: number };
-type GridPost = { id: string; image_url: string | null; article_cover_url: string | null; video_url: string | null; post_type: string | null; content?: string | null; article_title?: string | null };
+type GridPost = { id: string; image_url: string | null; article_cover_url: string | null; video_url: string | null; post_type: string | null; content?: string | null; article_title?: string | null; view_count?: number | null; like_count?: number | null };
 type MutualUser = { id: string; handle: string; avatar_url: string | null };
 type ExpandUser = {
   id: string; display_name: string; handle: string; avatar_url: string | null; bio: string | null;
@@ -315,7 +315,7 @@ export function ProfileScreen({
     }
     setGridLoading(true);
     supabase.from("posts")
-      .select("id,slug,public_number,image_url,article_cover_url,video_url,post_type,content,article_title")
+      .select("id,slug,public_number,image_url,article_cover_url,video_url,post_type,content,article_title,view_count,like_count")
       .eq("author_id", id)
       .or("visibility.eq.public,visibility.eq.followers,visibility.is.null")
       .order("created_at", { ascending: false })
@@ -1229,6 +1229,24 @@ export function ProfileScreen({
                       <Ionicons name="book" size={14} color="#fff" />
                     </View>
                   )}
+
+                  {/* Engagement — only the metrics this post actually has */}
+                  {(item.view_count ?? 0) > 0 || (item.like_count ?? 0) > 0 ? (
+                    <View style={s.gridMetrics}>
+                      {(item.view_count ?? 0) > 0 && (
+                        <View style={s.gridMetric}>
+                          <Ionicons name="eye" size={11} color="#fff" />
+                          <Text style={s.gridMetricText}>{fmtCount(item.view_count ?? 0)}</Text>
+                        </View>
+                      )}
+                      {(item.like_count ?? 0) > 0 && (
+                        <View style={s.gridMetric}>
+                          <Ionicons name="heart" size={11} color="#fff" />
+                          <Text style={s.gridMetricText}>{fmtCount(item.like_count ?? 0)}</Text>
+                        </View>
+                      )}
+                    </View>
+                  ) : null}
                 </TouchableOpacity>
               );
             })}
@@ -1603,6 +1621,16 @@ const s = StyleSheet.create({
   },
   gridCell: { overflow: "hidden", borderRadius: 12 },
   gridPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center" },
+  gridMetrics: {
+    position: "absolute", left: 6, bottom: 6,
+    flexDirection: "row", alignItems: "center", gap: 5,
+  },
+  gridMetric: {
+    flexDirection: "row", alignItems: "center", gap: 3,
+    paddingHorizontal: 6, paddingVertical: 3, borderRadius: 999,
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  gridMetricText: { color: "#fff", fontSize: 10, fontFamily: "Inter_600SemiBold" },
   gridTextCard: {
     flex: 1, padding: 8, justifyContent: "center", alignItems: "flex-start",
   },
