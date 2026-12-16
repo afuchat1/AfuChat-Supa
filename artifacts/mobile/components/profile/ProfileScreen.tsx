@@ -882,7 +882,7 @@ export function ProfileScreen({
             </View>
           )}
 
-          {/* Also known as — the profile's other handles as chips. */}
+          {/* Also known as — the profile's other handles as highlighted chips. */}
           {aliases.length > 0 && (
             <View style={s.aliasesRow}>
               <Ionicons name="at-circle" size={13} color={colors.textMuted} />
@@ -891,13 +891,14 @@ export function ProfileScreen({
                 {[...aliases, profile.handle].map((a) => (
                   <TouchableOpacity
                     key={a}
-                    style={[s.aliasChip, { borderColor: colors.border }]}
+                    style={[s.aliasChip, { backgroundColor: `${accent}1F` }]}
                     activeOpacity={0.7}
                     onPress={() => {
                       Haptics.selectionAsync().catch(() => {});
                       setOwnershipHandle(a);
                     }}>
-                    <Text style={[s.aliasChipText, { color: colors.text }]}>@{a}</Text>
+                    <Ionicons name="at" size={11} color={accent} />
+                    <Text numberOfLines={1} style={[s.aliasChipText, { color: accent }]}>{a}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -1561,12 +1562,15 @@ const s = StyleSheet.create({
   metaInlineItem: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
   metaInlineText: { fontSize: 12.5, fontFamily: "Inter_400Regular" },
 
-  // Also known as — outlined handle chips
+  // Also known as — highlighted handle chips, compact but legible at small sizes
   aliasesRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 2 },
   aliasesLabel: { fontSize: 12.5, fontFamily: "Inter_400Regular" },
-  aliasChips: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
-  aliasChip: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 20, borderWidth: 1 },
-  aliasChipText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  aliasChips: { flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap" },
+  aliasChip: {
+    flexDirection: "row", alignItems: "center", gap: 1,
+    paddingHorizontal: 7.5, paddingVertical: 3, borderRadius: 999,
+  },
+  aliasChipText: { fontSize: 12.5, fontFamily: "Inter_600SemiBold", lineHeight: 16 },
 
   // ── Mutual followers — advanced card ───────────────────────────────────────
   mutualsCard: {
