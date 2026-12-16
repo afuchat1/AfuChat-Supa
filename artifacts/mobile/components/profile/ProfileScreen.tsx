@@ -83,6 +83,9 @@ const { width: SW } = Dimensions.get("window");
 const AVATAR_SIZE = 80;
 // Back and options controls share one size so the header reads as a matched pair.
 const NAV_BTN_SIZE = 40;
+const NAV_ROW_TOP_GAP = 6;      // safe area → controls
+const NAV_TO_AVATAR_GAP = 10;   // controls → avatar
+const AVATAR_RISE = AVATAR_SIZE / 2 + 2; // how far the avatar rises into the cover
 const AVATAR_OFFSET = 16; // how far avatar sticks below banner
 const CELL = Math.floor((SW - 3) / 3);
 
@@ -520,7 +523,12 @@ export function ProfileScreen({
   ];
 
   const isOrg = profile.is_organization_verified || profile.is_business_mode;
-  const coverHeight = Math.max(PROFILE_COVER_DISPLAY_HEIGHT, topInset + 48);
+  // The controls float on the cover, so the cover keeps a clear band for them
+  // above the avatar instead of letting them land on it.
+  const coverHeight = Math.max(
+    PROFILE_COVER_DISPLAY_HEIGHT,
+    topInset + NAV_ROW_TOP_GAP + NAV_BTN_SIZE + NAV_TO_AVATAR_GAP + AVATAR_RISE,
+  );
   const profileNavControls = (
     <>
       <GlassBackButton
@@ -641,12 +649,13 @@ export function ProfileScreen({
 
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
-      {/* The status bar and the header controls sit on the app background, never
-          on the cover, so they always keep the theme's contrast. */}
-      <StatusBar style={isDark ? "light" : "dark"} />
-      {/* Header controls own a fixed row above the cover: they can never land on
-          the banner or the avatar, and stay reachable while the page scrolls. */}
-      <View style={[s.headerBar, { paddingTop: topInset + 6 }]}>{profileNavControls}</View>
+      <StatusBar
+        style={
+          profile.banner_url
+            ? profileStatusTone === "light" ? "dark" : "light"
+            : isDark ? "light" : "dark"
+        }
+      />
       <ScrollView showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
@@ -658,11 +667,14 @@ export function ProfileScreen({
             showTopFade={profileStatusTone === "dark"}
             style={[s.coverWrap, { height: coverHeight }]}
           >
+            <View style={[s.navRow, { top: topInset + NAV_ROW_TOP_GAP }]}>{profileNavControls}</View>
             <View style={s.coverAvatarOnly}>
               {renderProfileAvatar()}
             </View>
           </ProfileCover>
-        ) : null}
+        ) : (
+          <View style={[s.noCoverNavRow, { paddingTop: topInset + NAV_ROW_TOP_GAP }]}>{profileNavControls}</View>
+        )}
 
         {/* Identity remains grouped; actions sit beneath the name/avatar row. */}
         <View style={[s.identityBand, profile.banner_url && s.identityBandWithCover]}>
@@ -1193,8 +1205,13 @@ const s = StyleSheet.create({
 
   // Cover photo (short + rectangular)
   coverWrap: { width: "100%", overflow: "visible", zIndex: 2, elevation: 2 },
-  // Fixed header row above the cover: back on the left, options on the right.
-  headerBar: {
+  // Floating controls on the cover: back on the left, options on the right.
+  navRow: {
+    position: "absolute", left: 12, right: 12,
+    flexDirection: "row", alignItems: "center",
+    justifyContent: "space-between",
+  },
+  noCoverNavRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
