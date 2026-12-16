@@ -123,6 +123,13 @@ function fmtCount(n: number): string {
   return String(n);
 }
 
+// Each post type has its own detail route; the grid and the trending card share it.
+function postDest(item: GridPost) {
+  if (item.post_type === "video")   return { pathname: "/video/[id]",   params: { id: postKey(item) } };
+  if (item.post_type === "article") return { pathname: "/article/[id]", params: { id: postKey(item) } };
+  return { pathname: "/post/[id]", params: { id: postKey(item) } };
+}
+
 function joinedLabel(ts: string | null) {
   if (!ts) return "";
   const d = new Date(ts);
@@ -341,6 +348,13 @@ export function ProfileScreen({
     if (activeTab === "articles") return allGridPosts.filter(p => p.post_type === "article");
     return allGridPosts.filter(p => !p.post_type || p.post_type === "post" || p.post_type === "text");
   }, [allGridPosts, activeTab]);
+
+  // ── Trending picks: the active tab's three strongest posts ────────────────
+  const trendingPicks = React.useMemo(() => {
+    const score = (p: GridPost) =>
+      (p.view_count ?? 0) + (p.like_count ?? 0) * 3 + (p.comment_count ?? 0) * 5;
+    return [...gridPosts].sort((a, b) => score(b) - score(a)).slice(0, 3);
+  }, [gridPosts]);
 
 
   // ── Follow ────────────────────────────────────────────────────────────────
@@ -1172,6 +1186,51 @@ export function ProfileScreen({
         </View>
 
         {/* ════════════════════════════════════════════════════════════════ */}
+        {/* TRENDING — highlighted card with the tab's three strongest posts */}
+        {/* ════════════════════════════════════════════════════════════════ */}
+        {!gridLoading && trendingPicks.length === 3 && (
+          <View style={[
+            s.trendCard,
+            {
+              backgroundColor: isDark ? "rgba(57,52,163,0.28)" : "rgba(57,52,163,0.10)",
+              borderColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(57,52,163,0.22)",
+            },
+          ]}>
+            <View style={s.trendHead}>
+              <Ionicons name="flame" size={15} color={accent} />
+              <Text style={[s.trendTitle, { color: colors.text }]}>Trending</Text>
+            </View>
+            {trendingPicks.map((item, index) => {
+              const thumb = item.article_cover_url || item.image_url;
+              const label = item.article_title || item.content || "Post";
+              const fallbackIcon = item.post_type === "video" ? "videocam" : item.post_type === "article" ? "document-text" : "image";
+              return (
+                <TouchableOpacity key={item.id} style={s.trendRow} activeOpacity={0.75}
+                  onPress={() => router.push(postDest(item) as any)}>
+                  <Text style={[s.trendRank, { color: accent }]}>{index + 1}</Text>
+                  {thumb
+                    ? <Image source={{ uri: thumb }} style={s.trendThumb} contentFit="cover" />
+                    : <View style={[s.trendThumb, s.trendThumbEmpty, { backgroundColor: colors.backgroundSecondary }]}>
+                        <Ionicons name={fallbackIcon as any} size={16} color={colors.textMuted} />
+                      </View>}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[s.trendLabel, { color: colors.text }]} numberOfLines={2}>{label}</Text>
+                    <View style={s.trendStats}>
+                      <Ionicons name="eye" size={10} color={colors.textMuted} />
+                      <Text style={[s.trendStatText, { color: colors.textMuted }]}>{fmtCount(item.view_count ?? 0)}</Text>
+                      <Ionicons name="heart" size={10} color={colors.textMuted} />
+                      <Text style={[s.trendStatText, { color: colors.textMuted }]}>{fmtCount(item.like_count ?? 0)}</Text>
+                      <Ionicons name="chatbubble" size={9} color={colors.textMuted} />
+                      <Text style={[s.trendStatText, { color: colors.textMuted }]}>{fmtCount(item.comment_count ?? 0)}</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {/* ════════════════════════════════════════════════════════════════ */}
         {/* PHOTO GRID                                                       */}
         {/* ════════════════════════════════════════════════════════════════ */}
         {gridLoading ? (
@@ -1199,11 +1258,7 @@ export function ProfileScreen({
                 : isVid
                   ? item.image_url          // video poster frame if available
                   : item.image_url;
-              const dest = isVid
-                ? { pathname: "/video/[id]",   params: { id: postKey(item) } }
-                : isArticle
-                  ? { pathname: "/article/[id]", params: { id: postKey(item) } }
-                  : { pathname: "/post/[id]",    params: { id: postKey(item) } };
+              const dest = postDest(item);
               return (
                 <TouchableOpacity key={item.id}
                   style={[s.gridCell, { width: CELL, height: CELL_H }]}
@@ -1626,6 +1681,21 @@ const s = StyleSheet.create({
     borderWidth: 1,
   },
   tabPillText: { fontSize: 12.5, fontFamily: "Inter_600SemiBold" },
+
+  // Trending picks — highlighted card above the grid
+  trendCard: {
+    marginHorizontal: GRID_PAD, marginBottom: 2,
+    borderRadius: 16, borderWidth: 1, padding: 12, gap: 10,
+  },
+  trendHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  trendTitle: { fontSize: 13.5, fontFamily: "Inter_700Bold" },
+  trendRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  trendRank: { width: 12, textAlign: "center", fontSize: 13, fontFamily: "Inter_700Bold" },
+  trendThumb: { width: 42, height: 42, borderRadius: 10 },
+  trendThumbEmpty: { alignItems: "center", justifyContent: "center" },
+  trendLabel: { fontSize: 12.5, fontFamily: "Inter_600SemiBold", lineHeight: 16 },
+  trendStats: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },
+  trendStatText: { fontSize: 10.5, fontFamily: "Inter_500Medium", marginRight: 4 },
 
   // Grid
   grid: {
