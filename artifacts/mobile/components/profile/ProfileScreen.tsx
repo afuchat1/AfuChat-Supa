@@ -1103,22 +1103,29 @@ export function ProfileScreen({
         {/* ════════════════════════════════════════════════════════════════ */}
         {/* TAB BAR                                                          */}
         {/* ════════════════════════════════════════════════════════════════ */}
-        <View style={[s.tabBar, { borderTopColor: colors.border }]}>
+        <View style={s.tabBar}>
           {TABS.map(tab => {
             const active = activeTab === tab.id;
             return (
               <TouchableOpacity
                 key={tab.id}
-                style={s.tabItem}
+                style={[
+                  s.tabPill,
+                  {
+                    backgroundColor: active ? accent : cardBg,
+                    borderColor: active ? accent : colors.border,
+                  },
+                ]}
                 onPress={() => setActiveTab(tab.id)}
                 activeOpacity={0.8}
                 accessibilityRole="tab"
                 accessibilityLabel={tab.label}
                 accessibilityState={{ selected: active }}
               >
-                <View style={[s.tabIconWrap, active && { backgroundColor: accent }]}>
-                  <Ionicons name={tab.icon as any} size={21} color={active ? "#fff" : colors.textMuted} />
-                </View>
+                <Ionicons name={tab.icon as any} size={13} color={active ? "#fff" : colors.textMuted} />
+                <Text style={[s.tabPillText, { color: active ? "#fff" : colors.text }]} numberOfLines={1}>
+                  {tab.label}
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -1530,17 +1537,27 @@ const s = StyleSheet.create({
     flexShrink: 0,
   },
 
-  // Tab bar — the active tab is a filled shape hanging from the top rule
+  // Tab bar — small rounded pills, the active one filled with the accent
   tabBar: {
     flexDirection: "row",
-    borderTopWidth: 1,
-    marginTop: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 10,
   },
-  tabItem: { flex: 1 },
-  tabIconWrap: {
-    height: 58, alignItems: "center", justifyContent: "center",
-    borderBottomLeftRadius: 32, borderBottomRightRadius: 32,
+  tabPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
   },
+  tabPillText: { fontSize: 12.5, fontFamily: "Inter_600SemiBold" },
 
   // Grid
   grid: { flexDirection: "row", flexWrap: "wrap" },
