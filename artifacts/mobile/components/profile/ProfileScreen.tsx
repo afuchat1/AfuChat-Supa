@@ -97,6 +97,7 @@ const STAT_ROW_H = 50; // counters row height — centred on the cover edge
 const GRID_PAD = 12;  // outer margin of the photo grid
 const GRID_GAP = 8;   // space between grid cards
 const CELL = Math.floor((SW - GRID_PAD * 2 - GRID_GAP * 2) / 3);
+const CELL_H = Math.round(CELL * 1.28); // cards are taller than wide
 
 const MONTHS = ["January","February","March","April","May","June",
                 "July","August","September","October","November","December"];
@@ -1193,13 +1194,13 @@ export function ProfileScreen({
                   : { pathname: "/post/[id]",    params: { id: postKey(item) } };
               return (
                 <TouchableOpacity key={item.id}
-                  style={[s.gridCell, { width: CELL, height: CELL }]}
+                  style={[s.gridCell, { width: CELL, height: CELL_H }]}
                   activeOpacity={0.88}
                   onPress={() => router.push(dest as any)}>
 
                   {/* Thumbnail / fallback */}
                   {thumb
-                    ? <Image source={{ uri: thumb }} style={{ width: CELL, height: CELL }} contentFit="cover" />
+                    ? <Image source={{ uri: thumb }} style={{ width: CELL, height: CELL_H }} contentFit="cover" />
                     : isArticle
                       ? <View style={[s.gridTextCard, { backgroundColor: isDark ? "#1c1c1e" : "#f2f2f7" }]}>
                           <Ionicons name="document-text" size={14} color={accent} style={{ marginBottom: 4 }} />
