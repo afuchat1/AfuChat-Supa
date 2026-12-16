@@ -147,7 +147,9 @@ import { markChatVisited, setActiveChatId, clearActiveChatId } from "@/lib/chatV
 import { isDesktopChatPane } from "@/lib/desktopCanvas";
 import { getProfileCache, setProfileCache } from "@/lib/profileCache";
 import { subscribeToChat, broadcastToUserInbox } from "@/lib/globalMessageEvents";
-import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase, aiRequestHeaders, aiTransformTone, aiFixText, aiEmojifyText } from "@/lib/aiHelper";
+import { askAi, aiGenerateImage, aiSuggestReply, transcribeAudio, getEdgeFnBase, aiRequestHeaders, aiTransformTone, aiFixText, aiEmojifyText, AiQuotaError } from "@/lib/aiHelper";
+import { AiQuotaNotice } from "@/components/ai/AiQuotaNotice";
+import { useAiQuota } from "@/lib/useAiQuota";
 import { buildNavigationContext, ACTION_ROUTES_GUIDE, detectVoiceNavCommand, pickNavConfirmation } from "@/lib/platformKnowledge";
 import { isValidInternalRoute } from "@/lib/routeCatalog";
 import { AFUAI_BOT_ID } from "@/lib/afuAiBot";
@@ -168,7 +170,7 @@ import { GIPHY_API_KEY } from "@/lib/env";
 import { chatActivityLabel, normalizeChatActivity, type ChatActivity } from "@/lib/chatActivity";
 import { BlurView } from "expo-blur";
 import WallpaperOverlay from "@/components/chat/WallpaperOverlay";
-import { getDailyUsage, recordDailyUsage } from "@/lib/featureUsage";
+import { getDailyUsage, recordDailyUsage, syncAiBudget } from "@/lib/featureUsage";
 import { acknowledgeMessagesDelivered } from "@/lib/messageReceipts";
 import { getActivePlanTier, getSubscriptionPrice } from "@/lib/creatorEntitlements";
 import EmojiStickerPicker, {
@@ -872,6 +874,10 @@ async function requestAfuAiChatReply(
     throw new Error(`AI request failed (${response.status})${detail ? `: ${detail.slice(0, 160)}` : ""}`);
   }
   const data = await response.json();
+  // Mirror the server's authoritative AI usage count locally (featureUsage owns
+  // the mirror) so every screen shows the same remaining allowance.
+  if (data?.ai_quota?.used != null) await syncAiBudget(Number(data.ai_quota.used));
+  if (data?.code === "ai_quota_exhausted") throw new AiQuotaError(data.ai_quota ?? null);
   return {
     reply: String(data?.reply ?? "").trim(),
     messageId: typeof data?.message_id === "string" ? data.message_id : null,
@@ -2861,6 +2867,9 @@ function ChatScreen({ chatId }: { chatId: string }) {
   // a chat and leaving never adds an empty conversation to either list.
   const isDraft = id === "draft";
   const { user, session, profile, isPremium, subscription, refreshProfile } = useAuth();
+  // Shared daily AI allowance — drives the near-limit/exhausted notice in the
+  // AfuAI conversation. featureUsage + the server counter stay authoritative.
+  const { budget: aiQuotaBudget, refresh: refreshAiQuota, noticeVisible: aiQuotaNoticeVisible } = useAiQuota();
   const { status: callStatus, isAvailable: callAvailable, startCall: callStart } = useCall();
   const callStartingRef = useRef(false);
   const { openApp } = useSuperApp();
@@ -5928,7 +5937,8 @@ function ChatScreen({ chatId }: { chatId: string }) {
       if (!aiTurn.messageId) {
         void supabase.rpc("insert_afuai_message", { p_chat_id: chatId, p_content: rawReply }).then(undefined, () => {});
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof AiQuotaError) void refreshAiQuota();
       setMessages(prev => [{
         id: `afuai_lens_err_${Date.now()}`,
         chat_id: chatId,
@@ -6880,7 +6890,14 @@ STRICT RULES:
           p_content: rawReply,
         }).then(undefined, () => {});
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof AiQuotaError) {
+        // The server refused the request: today's shared AI allowance is
+        // spent. The mirror was already synced above, so refresh it and let
+        // the quota notice show the exhausted state with the upgrade button.
+        void refreshAiQuota();
+        return;
+      }
       setMessages((prev) => [{
         id: `afuai_err_${Date.now()}`,
         chat_id: chatId,
@@ -10136,6 +10153,9 @@ STRICT RULES:
               }}
               ListHeaderComponent={
                 <>
+                  {isAfuAiDirectChat && aiQuotaNoticeVisible && aiQuotaBudget && (
+                    <AiQuotaNotice budget={aiQuotaBudget} />
+                  )}
                   {(typingUsers.length > 0 || (isAfuAiDirectChat && isAfuAiTyping)) && (
                     <TypingBubble
                       colors={colors}

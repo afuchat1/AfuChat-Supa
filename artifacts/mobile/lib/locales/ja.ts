@@ -85,6 +85,11 @@ const ja: LocaleBundle = {
     "video": "動画",
   },
   phrases: {
+    "{{count}} AI action left today": "今日はあと{{count}}回AIを利用できます",
+    "{{count}} AI actions left today": "今日はあと{{count}}回AIを利用できます",
+    "Upgrade": "アップグレード",
+    "You've used today's AI allowance. It resets tomorrow.": "本日のAI利用枠を使い切りました。明日リセットされます。",
+    "Upgrade for more": "もっと使うにはアップグレード",
     "Showing results containing different words": "異なる語を含む結果を表示しています",
     "AI Overview": "AI 概要",
     "Key Details": "主な詳細",

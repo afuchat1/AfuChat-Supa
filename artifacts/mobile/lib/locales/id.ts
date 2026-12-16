@@ -85,6 +85,11 @@ const id: LocaleBundle = {
     "video": "video"
   },
   phrases: {
+    "{{count}} AI action left today": "Tersisa {{count}} tindakan AI hari ini",
+    "{{count}} AI actions left today": "Tersisa {{count}} tindakan AI hari ini",
+    "Upgrade": "Tingkatkan paket",
+    "You've used today's AI allowance. It resets tomorrow.": "Kuota AI harianmu sudah habis. Kuota akan direset besok.",
+    "Upgrade for more": "Upgrade untuk mendapat lebih banyak",
     "Showing results containing different words": "Menampilkan hasil yang berisi kata yang berbeda",
     "AI Overview": "Ikhtisar AI",
     "Key Details": "Detail utama",

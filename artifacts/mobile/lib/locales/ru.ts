@@ -85,6 +85,11 @@ const ru: LocaleBundle = {
     "video": "видео"
   },
   phrases: {
+    "{{count}} AI action left today": "Осталось {{count}} действие ИИ на сегодня",
+    "{{count}} AI actions left today": "Осталось {{count}} действий ИИ на сегодня",
+    "Upgrade": "Улучшить план",
+    "You've used today's AI allowance. It resets tomorrow.": "Вы израсходовали дневной лимит ИИ. Он обновится завтра.",
+    "Upgrade for more": "Улучшите план, чтобы продолжить",
     "Showing results containing different words": "Показаны результаты, содержащие другие слова",
     "AI Overview": "Обзор ИИ",
     "Key Details": "Ключевые подробности",

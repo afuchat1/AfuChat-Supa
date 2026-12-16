@@ -85,6 +85,11 @@ const pt: LocaleBundle = {
     "video": "vídeo"
   },
   phrases: {
+    "{{count}} AI action left today": "Resta {{count}} ação de IA hoje",
+    "{{count}} AI actions left today": "Restam {{count}} ações de IA hoje",
+    "Upgrade": "Fazer upgrade",
+    "You've used today's AI allowance. It resets tomorrow.": "Você usou toda a sua cota de IA de hoje. Ela será reiniciada amanhã.",
+    "Upgrade for more": "Fazer upgrade para ter mais",
     "Showing results containing different words": "Mostrando resultados com palavras diferentes",
     "AI Overview": "Visão geral da IA",
     "Key Details": "Detalhes principais",

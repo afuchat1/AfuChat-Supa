@@ -85,6 +85,11 @@ const bn: LocaleBundle = {
     "video": "ভিডিও"
   },
   phrases: {
+    "{{count}} AI action left today": "আজ {{count}}টি AI অ্যাকশন বাকি আছে",
+    "{{count}} AI actions left today": "আজ {{count}}টি AI অ্যাকশন বাকি আছে",
+    "Upgrade": "আপগ্রেড করুন",
+    "You've used today's AI allowance. It resets tomorrow.": "আপনি আজকের AI বরাদ্দ ব্যবহার করে ফেলেছেন। এটি কাল রিসেট হবে।",
+    "Upgrade for more": "আরও পেতে আপগ্রেড করুন",
     "Showing results containing different words": "ভিন্ন শব্দ ধারণকারী ফলাফল দেখানো হচ্ছে",
     "AI Overview": "AI ওভারভিউ",
     "Key Details": "মূল বিবরণ",
