@@ -504,8 +504,8 @@ const ME_COVER_H = PROFILE_COVER_DISPLAY_HEIGHT + 56;
 function MenuRowSkeleton({ labelWidth }: { labelWidth: number }) {
   return (
     <View style={sk.menuRow}>
-      <Skeleton width={28} height={28} borderRadius={8} />
-      <Skeleton width={labelWidth} height={14} borderRadius={4} />
+      <Skeleton width={32} height={32} borderRadius={10} />
+      <Skeleton width={labelWidth} height={13} borderRadius={4} />
       <View style={{ flex: 1 }} />
       <Skeleton width={15} height={15} borderRadius={4} />
     </View>
@@ -515,15 +515,17 @@ function MenuRowSkeleton({ labelWidth }: { labelWidth: number }) {
 export function MeTabSkeleton() {
   const { colors, isDark } = useTheme();
   const chipBg = isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.05)";
+  const rule = isDark ? "rgba(255,255,255,0.10)" : "rgba(28,22,12,0.08)";
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
 
-      {/* ── Hero card: cover, avatar on the edge, identity underneath ── */}
+      {/* ── Hero card: cover, avatar on the edge, identity, stats, balance, actions ── */}
       <View style={[sk.heroCard, { backgroundColor: colors.cardSurface }]}>
         <View style={{ height: ME_COVER_H }}>
           <Skeleton width="100%" height={ME_COVER_H} borderRadius={0} />
-          <View style={{ position: "absolute", top: 12, right: 14 }}>
+          <View style={{ position: "absolute", top: 12, right: 14, flexDirection: "row", gap: 8 }}>
+            <Skeleton width={34} height={34} borderRadius={17} />
             <Skeleton width={34} height={34} borderRadius={17} />
           </View>
           <View style={{ position: "absolute", left: 18, bottom: -6 }}>
@@ -545,38 +547,38 @@ export function MeTabSkeleton() {
           <Skeleton width="62%" height={13} borderRadius={4} />
         </View>
 
-        {/* ACoin bar */}
-        <View style={[sk.acoinBar, { borderTopWidth: 0.5, borderTopColor: colors.border }]}>
-          <Skeleton width={34} height={34} borderRadius={8} />
+        {/* Followers / Following / Posts */}
+        <View style={[sk.meStatsRow, { borderTopWidth: 0.5, borderTopColor: rule }]}>
+          {[["30", "46"], ["34", "48"], ["26", "38"]].map(([valW, labelW], i) => (
+            <React.Fragment key={i}>
+              {i > 0 && <View style={{ width: 0.5, height: 22, alignSelf: "center", backgroundColor: rule }} />}
+              <View style={{ flex: 1, alignItems: "center", gap: 2 }}>
+                <Skeleton width={Number(valW)} height={18} borderRadius={5} />
+                <Skeleton width={Number(labelW)} height={11} borderRadius={4} />
+              </View>
+            </React.Fragment>
+          ))}
+        </View>
+
+        {/* ACoin balance */}
+        <View style={[sk.acoinRow, { borderTopWidth: 0.5, borderTopColor: rule }]}>
+          <Skeleton width={30} height={30} borderRadius={15} />
           <View style={{ flex: 1, gap: 5 }}>
-            <Skeleton width={116} height={15} borderRadius={4} />
-            <Skeleton width={92} height={11} borderRadius={4} />
+            <Skeleton width={116} height={14} borderRadius={4} />
+            <Skeleton width={92} height={10} borderRadius={4} />
           </View>
           <Skeleton width={15} height={15} borderRadius={4} />
         </View>
-      </View>
 
-      {/* ── Followers / Following / Posts ── */}
-      <View style={[sk.meStatsRow, { backgroundColor: colors.surface }]}>
-        {[["30", "46"], ["34", "48"], ["26", "38"]].map(([valW, labelW], i) => (
-          <React.Fragment key={i}>
-            {i > 0 && <View style={{ width: 0.5, marginVertical: 4, backgroundColor: colors.border }} />}
-            <View style={{ flex: 1, alignItems: "center", gap: 3 }}>
-              <Skeleton width={Number(valW)} height={18} borderRadius={5} />
-              <Skeleton width={Number(labelW)} height={11} borderRadius={4} />
+        {/* Quick actions: edit, profile, QR, digital ID */}
+        <View style={[sk.quickRow, { borderTopWidth: 0.5, borderTopColor: rule }]}>
+          {[0, 1, 2, 3].map((i) => (
+            <View key={i} style={{ flex: 1, alignItems: "center", gap: 7 }}>
+              <Skeleton width={46} height={46} borderRadius={23} />
+              <Skeleton width={40} height={10} borderRadius={4} />
             </View>
-          </React.Fragment>
-        ))}
-      </View>
-
-      {/* ── Quick actions: edit, profile, QR, digital ID ── */}
-      <View style={[sk.quickRow, { backgroundColor: colors.surface }]}>
-        {[0, 1, 2, 3].map((i) => (
-          <View key={i} style={{ flex: 1, alignItems: "center", gap: 7 }}>
-            <Skeleton width={44} height={44} borderRadius={12} />
-            <Skeleton width={40} height={10} borderRadius={4} />
-          </View>
-        ))}
+          ))}
+        </View>
       </View>
 
       {/* ── Premium banner ── */}
@@ -592,13 +594,13 @@ export function MeTabSkeleton() {
       {/* ── Menu sections ── */}
       {[[132, 116, 108], [120, 104]].map((rows, section) => (
         <View key={section}>
-          <View style={{ height: 11, width: 88, borderRadius: 4, marginTop: 24, marginBottom: 6, marginLeft: 20, backgroundColor: chipBg }} />
+          <View style={{ height: 10, width: 88, borderRadius: 4, marginTop: 26, marginBottom: 8, marginLeft: 20, backgroundColor: chipBg }} />
           <View style={[sk.menuCard, { backgroundColor: colors.cardSurface }]}>
             {rows.map((w, i) => (
               <View key={i}>
                 <MenuRowSkeleton labelWidth={w} />
                 {i < rows.length - 1 && (
-                  <View style={{ height: 0.5, marginLeft: 62, backgroundColor: colors.border }} />
+                  <View style={{ height: 0.5, marginLeft: 60, backgroundColor: rule }} />
                 )}
               </View>
             ))}
@@ -777,30 +779,29 @@ export function ReplyListSkeleton() {
 
 const sk = StyleSheet.create({
   heroCard: {
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
     overflow: "hidden",
   },
-  acoinBar: {
+  acoinRow: {
     flexDirection: "row", alignItems: "center",
     gap: 10, paddingHorizontal: 20, paddingVertical: 12,
   },
   meStatsRow: {
-    flexDirection: "row", paddingVertical: 16, paddingHorizontal: 8,
-    borderRadius: 18, overflow: "hidden",
+    flexDirection: "row", paddingVertical: 14, paddingHorizontal: 8,
   },
   quickRow: {
-    flexDirection: "row", paddingVertical: 16, paddingHorizontal: 4,
-    borderRadius: 18, overflow: "hidden",
+    flexDirection: "row", paddingVertical: 14, paddingHorizontal: 10,
   },
   premiumBanner: {
-    padding: 20, flexDirection: "row", alignItems: "center",
-    gap: 14, borderRadius: 18, overflow: "hidden",
+    marginTop: 14, marginHorizontal: 16,
+    padding: 16, flexDirection: "row", alignItems: "center",
+    gap: 13, borderRadius: 20, overflow: "hidden",
   },
-  menuCard: { borderRadius: 18, overflow: "hidden" },
+  menuCard: { borderRadius: 20, overflow: "hidden", marginHorizontal: 16 },
   menuRow: {
     flexDirection: "row", alignItems: "center",
-    paddingHorizontal: 14, paddingVertical: 13, gap: 12,
+    paddingHorizontal: 16, paddingVertical: 13, gap: 12,
   },
   row: {
     flexDirection: "row",

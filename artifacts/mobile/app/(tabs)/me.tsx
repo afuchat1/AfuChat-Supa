@@ -73,8 +73,8 @@ function MenuItem({ icon, iconColor, label, value, badge, badgeColor, onPress, s
           onPressOut={() => Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 40, bounciness: 4 }).start()}
           activeOpacity={1}
         >
-          <View style={mi.iconWrap}>
-            <Ionicons name={icon as any} size={22} color={colors.text} />
+          <View style={[mi.iconWrap, { backgroundColor: iconColor + "14" }]}>
+            <Ionicons name={icon as any} size={18} color={iconColor} />
           </View>
           <Text style={[mi.label, { color: destructive ? "#FF3B30" : colors.text }]} numberOfLines={1}>{t(label)}</Text>
           <View style={mi.right}>
@@ -94,14 +94,14 @@ function MenuItem({ icon, iconColor, label, value, badge, badgeColor, onPress, s
 }
 
 const mi = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 13, gap: 12 },
-  iconWrap: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
-  label: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium" },
+  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 13, gap: 12 },
+  iconWrap: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  label: { flex: 1, fontSize: 14.5, fontFamily: "Inter_500Medium" },
   right: { flexDirection: "row", alignItems: "center", gap: 6 },
   value: { fontSize: 13, fontFamily: "Inter_400Regular" },
   badge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 20 },
   badgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  sep: { height: 0.5, marginLeft: 62 },
+  sep: { height: 0.5, marginLeft: 60 },
 });
 
 // ─── SectionLabel ────────────────────────────────────────────────────────────
@@ -110,13 +110,13 @@ function SectionLabel({ label, colors, flat, ruleColor }: { label: string; color
   const { t } = useLanguage();
   return (
     <>
-      {flat ? <View style={{ height: 1, backgroundColor: ruleColor ?? colors.border, marginTop: 20, marginHorizontal: 14 }} /> : null}
+      {flat ? <View style={{ height: 1, backgroundColor: ruleColor ?? colors.border, marginTop: 26, marginHorizontal: 16 }} /> : null}
       <Text style={[sl.text, { color: colors.textMuted, marginTop: flat ? 12 : 24 }]}>{t(label).toUpperCase()}</Text>
     </>
   );
 }
 const sl = StyleSheet.create({
-  text: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.7, marginBottom: 6, marginTop: 24, marginLeft: 20 },
+  text: { fontSize: 10.5, fontFamily: "Inter_600SemiBold", letterSpacing: 1.1, marginBottom: 8, marginTop: 26, marginLeft: 20 },
 });
 
 // ─── MenuCard ─────────────────────────────────────────────────────────────────
@@ -136,7 +136,7 @@ function MenuCard({ children, colors, flat }: { children: React.ReactNode; color
   );
 }
 const mc = StyleSheet.create({
-  card: { borderRadius: 18, overflow: "hidden" },
+  card: { borderRadius: 20, overflow: "hidden", marginHorizontal: 16 },
 });
 
 // ─── Profile Completion Bar ───────────────────────────────────────────────────
@@ -146,7 +146,7 @@ type ProfileFields = {
   website_url?: string | null; display_name?: string | null; handle?: string | null;
 };
 
-function ProfileCompletionBar({ profile, isPremium, colors, accent, flat, ruleColor }: { profile: ProfileFields | null; isPremium: boolean; colors: any; accent: string; flat?: boolean; ruleColor?: string }) {
+function ProfileCompletionBar({ profile, isPremium, colors, accent, flat }: { profile: ProfileFields | null; isPremium: boolean; colors: any; accent: string; flat?: boolean }) {
   const fillAnim = useRef(new Animated.Value(0)).current;
   const { t } = useLanguage();
   const checks = [
@@ -163,8 +163,7 @@ function ProfileCompletionBar({ profile, isPremium, colors, accent, flat, ruleCo
   }, [pct]);
   if (score === checks.length) return null;
   return (
-    <View>
-      <SectionLabel label="profile.title" colors={colors} flat={flat} ruleColor={ruleColor} />
+    <View style={{ marginTop: 14 }}>
       <MenuCard colors={colors} flat={flat}>
         <TouchableOpacity style={pc.wrap} onPress={() => router.push("/profile/edit")} activeOpacity={0.8}>
           <View style={pc.topRow}>
@@ -568,18 +567,29 @@ export default function MeScreen() {
               showTopFade={profileStatusTone === "dark"}
               style={[s.heroCover, { height: profileCoverHeight }]}
             >
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Edit profile cover"
-                onPress={() => router.push("/profile/edit")}
-                activeOpacity={0.8}
-                style={[s.coverEditButton, { top: topInset + 12 }]}
-              >
-                <Ionicons name="camera" size={16} color="#fff" />
-              </TouchableOpacity>
+              <View style={[s.coverActions, { top: topInset + 12 }]}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={t("profile.settings")}
+                  onPress={() => router.push("/settings" as any)}
+                  activeOpacity={0.8}
+                  style={s.coverActionBtn}
+                >
+                  <Ionicons name="settings-outline" size={16} color="#fff" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit profile cover"
+                  onPress={() => router.push("/profile/edit")}
+                  activeOpacity={0.8}
+                  style={s.coverActionBtn}
+                >
+                  <Ionicons name="camera" size={16} color="#fff" />
+                </TouchableOpacity>
+              </View>
               {renderProfileAvatar("cover")}
             </ProfileCover>
-            <View style={[s.identityBelowCover, { backgroundColor: isDesktopShell ? "transparent" : colors.background }]}>
+            <View style={s.identityBelowCover}>
               {renderProfileIdentity()}
             </View>
             </>
@@ -589,6 +599,15 @@ export default function MeScreen() {
             <View style={[s.heroTop, s.heroTopNoCover]}>
               {renderProfileAvatar("inline")}
               {renderProfileIdentity()}
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t("profile.settings")}
+                onPress={() => router.push("/settings" as any)}
+                activeOpacity={0.8}
+                style={s.settingsInlineBtn}
+              >
+                <Ionicons name="settings-outline" size={19} color={colors.icon} />
+              </TouchableOpacity>
             </View>
           )}
 
@@ -599,113 +618,112 @@ export default function MeScreen() {
             </Text>
           )}
 
-          {/* ACoin bar */}
+          {/* ── Stats ─────────────────────────────────────────────────────── */}
+          <View style={[s.statsRow, { borderTopColor: ruleColor }]}>
+            {[
+              {
+                label: "profile.followers", count: followerCount,
+                onPress: () => profile?.id && router.push({ pathname: "/followers", params: { userId: profile.id, type: "followers", ownerHandle: profile.handle } } as any),
+              },
+              {
+                label: "profile.following", count: followingCount,
+                onPress: () => profile?.id && router.push({ pathname: "/followers", params: { userId: profile.id, type: "following", ownerHandle: profile.handle } } as any),
+              },
+              {
+                label: "profile.posts", count: postCount,
+                onPress: () => router.push("/my-posts"),
+              },
+            ].map((stat, i) => (
+              <React.Fragment key={stat.label}>
+                {i > 0 && <View style={[s.statDivider, { backgroundColor: ruleColor }]} />}
+                <TouchableOpacity style={s.statCell} onPress={stat.onPress} activeOpacity={0.7}>
+                  <Text style={[s.statValue, { color: colors.text }]}>{formatCompactNumber(stat.count, preferredLang)}</Text>
+                  <Text style={[s.statLabel, { color: colors.textMuted }]}>{t(stat.label)}</Text>
+                </TouchableOpacity>
+              </React.Fragment>
+            ))}
+          </View>
+
+          {/* ── ACoin balance ─────────────────────────────────────────────── */}
           <TouchableOpacity
-            style={[s.acoinBar, { backgroundColor: Colors.gold + "10", borderTopColor: colors.border }]}
+            style={[s.acoinRow, { borderTopColor: ruleColor }]}
             onPress={() => router.push("/prestige")}
             activeOpacity={0.8}
           >
-            <View style={[s.acoinIconWrap, { backgroundColor: Colors.gold + "22" }]}>
+            <View style={[s.acoinIconWrap, { backgroundColor: Colors.gold + "1F" }]}>
               <Text style={s.acoinEmoji}>🪙</Text>
             </View>
             <View style={{ flex: 1 }}>
-                <Text style={[s.acoinBalance, { color: Colors.gold }]}>{formatCompactNumber(acoin, preferredLang)} {t("profile.acoin_balance")}</Text>
-               <Text style={[s.acoinSub, { color: colors.textMuted }]}>{t("profile.activity_unlocks")}</Text>
+              <Text style={[s.acoinBalance, { color: Colors.gold }]}>{formatCompactNumber(acoin, preferredLang)} {t("profile.acoin_balance")}</Text>
+              <Text style={[s.acoinSub, { color: colors.textMuted }]}>{t("profile.activity_unlocks")}</Text>
             </View>
             <Ionicons name="chevron-forward" size={15} color={Colors.gold + "80"} />
           </TouchableOpacity>
-        </View>
 
-        {/* ── Stats Row ───────────────────────────────────────────────────── */}
-        {isDesktopShell ? <View style={{ height: 1, backgroundColor: ruleColor, marginHorizontal: 14 }} /> : null}
-        <View style={[s.statsRow, isDesktopShell ? null : { backgroundColor: colors.surface }]}>
-          {[
-            {
-               label: "profile.followers", count: followerCount,
-              onPress: () => profile?.id && router.push({ pathname: "/followers", params: { userId: profile.id, type: "followers", ownerHandle: profile.handle } } as any),
-            },
-            {
-               label: "profile.following", count: followingCount,
-              onPress: () => profile?.id && router.push({ pathname: "/followers", params: { userId: profile.id, type: "following", ownerHandle: profile.handle } } as any),
-            },
-            {
-               label: "profile.posts", count: postCount,
-              onPress: () => router.push("/my-posts"),
-            },
-          ].map((stat, i) => (
-            <React.Fragment key={stat.label}>
-              {i > 0 && <View style={[s.statDivider, { backgroundColor: colors.border }]} />}
-              <TouchableOpacity style={s.statCell} onPress={stat.onPress} activeOpacity={0.7}>
-                <Text style={[s.statValue, { color: colors.text }]}>{formatCompactNumber(stat.count, preferredLang)}</Text>
-               <Text style={[s.statLabel, { color: colors.textMuted }]}>{t(stat.label)}</Text>
+          {/* ── Quick actions ─────────────────────────────────────────────── */}
+          <View style={[s.quickRow, { borderTopColor: ruleColor }]}>
+            {[
+              { icon: "create", label: "profile.edit_profile", onPress: () => router.push("/profile/edit") },
+              { icon: "person", label: "profile.my_profile", onPress: () => profile?.handle && navigateToProfile(profile.handle, true).catch(() => {}) },
+              { icon: "qr-code", label: "profile.qr_code", onPress: () => router.push("/app/afuqr" as any) },
+              { icon: "card", label: "profile.digital_id", onPress: () => router.push("/digital-id" as any) },
+            ].map((a) => (
+              <TouchableOpacity key={a.label} style={s.quickBtn} onPress={a.onPress} activeOpacity={0.75}>
+                <View style={[s.quickIconWrap, { backgroundColor: accent + "12" }]}>
+                  <Ionicons name={a.icon as any} size={19} color={accent} />
+                </View>
+                <Text style={[s.quickLabel, { color: colors.textSecondary }]} numberOfLines={1}>{t(a.label)}</Text>
               </TouchableOpacity>
-            </React.Fragment>
-          ))}
+            ))}
+          </View>
         </View>
 
         {/* ── Favorite song (only when one is saved) ──────────────────────── */}
         {favoriteTrack ? (
-          <FavoriteSongCard
-            track={favoriteTrack}
-            isOwn
-            onEdit={() => setFavoritePickerOpen(true)}
-          />
+          <View style={{ marginTop: 14, marginHorizontal: 16 }}>
+            <FavoriteSongCard
+              track={favoriteTrack}
+              isOwn
+              onEdit={() => setFavoritePickerOpen(true)}
+            />
+          </View>
         ) : null}
 
-        {/* ── Quick Actions ───────────────────────────────────────────────── */}
-        {isDesktopShell ? <View style={{ height: 1, backgroundColor: ruleColor, marginHorizontal: 14 }} /> : null}
-        <View style={[s.quickRow, isDesktopShell ? null : { backgroundColor: colors.surface }]}>
-          {[
-             { icon: "create",    label: "profile.edit_profile", color: accent, onPress: () => router.push("/profile/edit") },
-             { icon: "person",    label: "profile.my_profile",   color: accent, onPress: () => profile?.handle && navigateToProfile(profile.handle, true).catch(() => {}) },
-             { icon: "qr-code",   label: "profile.qr_code",      color: accent, onPress: () => router.push("/app/afuqr" as any) },
-             { icon: "card",      label: "profile.digital_id",   color: accent, onPress: () => router.push("/digital-id" as any) },
-          ].map((a) => (
-            <TouchableOpacity key={a.label} style={s.quickBtn} onPress={a.onPress} activeOpacity={0.75}>
-              <View style={[s.quickIconWrap, { backgroundColor: a.color + "15" }]}>
-                <Ionicons name={a.icon as any} size={20} color={a.color} />
-              </View>
-               <Text style={[s.quickLabel, { color: colors.textSecondary }]} numberOfLines={1}>{t(a.label)}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        {/* ── Profile Completion ──────────────────────────────────────────── */}
+        <ProfileCompletionBar profile={profile} isPremium={isPremium} colors={colors} accent={accent} flat={isDesktopShell} />
 
-        {/* ── Premium Banner / Card ───────────────────────────────────────── */}
+        {/* ── Premium ─────────────────────────────────────────────────────── */}
         {!isPremium ? (
           <TouchableOpacity
-            style={[s.premiumBanner, { backgroundColor: isDark ? "#0f1923" : "#1A1208" }]}
+            style={[s.premiumBanner, { backgroundColor: isDark ? "#0f1923" : "#1A1208", borderColor: Colors.gold + "33" }]}
             onPress={() => router.push("/premium")}
             activeOpacity={0.88}
           >
             <View style={[s.premiumIconWrap, { backgroundColor: "#FFD60A18" }]}>
-              <Ionicons name="diamond" size={22} color="#FFD60A" />
+              <Ionicons name="diamond" size={20} color="#FFD60A" />
             </View>
             <View style={{ flex: 1 }}>
-               <Text style={s.premiumTitle}>{t("profile.upgrade_to_premium")}</Text>
-               <Text style={s.premiumSub}>{t("profile.verified_perks")}</Text>
+              <Text style={s.premiumTitle}>{t("profile.upgrade_to_premium")}</Text>
+              <Text style={s.premiumSub}>{t("profile.verified_perks")}</Text>
             </View>
             <View style={[s.premiumChip, { backgroundColor: "#FFD60A22" }]}>
-               <Text style={s.premiumChipText}>{t("profile.upgrade")}</Text>
+              <Text style={s.premiumChipText}>{t("profile.upgrade")}</Text>
             </View>
           </TouchableOpacity>
         ) : (
-          <View>
-             <SectionLabel label="profile.subscription" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
+          <View style={{ marginTop: 14 }}>
             <MenuCard colors={colors} flat={isDesktopShell}>
               <MenuItem
                 icon="diamond"
-                iconColor={accent}
-                 label="profile.premium_active"
-                  value={planLabel}
+                iconColor={Colors.gold}
+                label="profile.premium_active"
+                value={planLabel}
                 onPress={() => router.push("/premium")}
                 colors={colors}
               />
             </MenuCard>
           </View>
         )}
-
-        {/* ── Profile Completion ──────────────────────────────────────────── */}
-        <ProfileCompletionBar profile={profile} isPremium={isPremium} colors={colors} accent={accent} flat={isDesktopShell} ruleColor={ruleColor} />
 
         {/* ── My Content ─────────────────────────────────────────────────── */}
         <View>
@@ -757,20 +775,6 @@ export default function MeScreen() {
               iconColor={accent}
                label="profile.achievements"
               onPress={() => router.push("/achievements" as any)}
-              colors={colors}
-            />
-          </MenuCard>
-        </View>
-
-        {/* ── Settings ────────────────────────────────────────────────────── */}
-        <View>
-           <SectionLabel label="profile.app" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
-          <MenuCard colors={colors} flat={isDesktopShell}>
-            <MenuItem
-              icon="settings"
-              iconColor={colors.textMuted}
-               label="profile.settings"
-              onPress={() => router.push("/settings" as any)}
               colors={colors}
             />
           </MenuCard>
@@ -878,21 +882,30 @@ const s = StyleSheet.create({
 
   // Hero
   heroCard: {
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 0,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
     overflow: "hidden",
   },
   heroCover: { width: "100%" },
-  coverEditButton: {
+  coverActions: {
     position: "absolute",
-    top: 12,
     right: 14,
+    flexDirection: "row",
+    gap: 8,
+    zIndex: 3,
+  },
+  coverActionBtn: {
     width: 34,
     height: 34,
     borderRadius: 17,
     backgroundColor: "rgba(0,0,0,0.48)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  settingsInlineBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -931,28 +944,38 @@ const s = StyleSheet.create({
   businessChip: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3, alignSelf: "flex-start", marginTop: 3 },
   businessChipText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
 
-  // ACoin bar
-  acoinBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingVertical: 12 },
-  acoinIconWrap: { width: 34, height: 34, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  acoinEmoji: { fontSize: 18 },
-  acoinBalance: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  acoinSub: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
+  // ACoin balance
+  acoinRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingVertical: 12, borderTopWidth: 0.5 },
+  acoinIconWrap: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  acoinEmoji: { fontSize: 15 },
+  acoinBalance: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  acoinSub: { fontSize: 10.5, fontFamily: "Inter_400Regular", marginTop: 2 },
 
   // Stats
-  statsRow: { flexDirection: "row", paddingVertical: 16, paddingHorizontal: 8, borderRadius: 18, overflow: "hidden" },
-  statCell: { flex: 1, alignItems: "center", gap: 3 },
-  statValue: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  statLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  statDivider: { width: 0.5, marginVertical: 4 },
+  statsRow: { flexDirection: "row", paddingVertical: 14, paddingHorizontal: 8, borderTopWidth: 0.5 },
+  statCell: { flex: 1, alignItems: "center", gap: 2 },
+  statValue: { fontSize: 20, fontFamily: "Inter_700Bold", letterSpacing: -0.2 },
+  statLabel: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  statDivider: { width: 0.5, height: 22, alignSelf: "center" },
 
   // Quick actions
-  quickRow: { flexDirection: "row", paddingVertical: 16, paddingHorizontal: 4, borderRadius: 18, overflow: "hidden" },
+  quickRow: { flexDirection: "row", paddingVertical: 14, paddingHorizontal: 10, borderTopWidth: 0.5 },
   quickBtn: { flex: 1, alignItems: "center", gap: 7 },
-  quickIconWrap: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  quickLabel: { fontSize: 10, fontFamily: "Inter_500Medium", textAlign: "center" },
+  quickIconWrap: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
+  quickLabel: { fontSize: 10.5, fontFamily: "Inter_500Medium", textAlign: "center" },
 
   // Premium banner
-  premiumBanner: { padding: 20, flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 18, overflow: "hidden" },
+  premiumBanner: {
+    marginTop: 14,
+    marginHorizontal: 16,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 13,
+    borderRadius: 20,
+    borderWidth: 0.5,
+    overflow: "hidden",
+  },
   premiumIconWrap: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   premiumTitle: { color: "#FFD60A", fontSize: 15, fontFamily: "Inter_700Bold" },
   premiumSub: { color: "rgba(255,255,255,0.45)", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
