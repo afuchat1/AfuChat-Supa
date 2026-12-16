@@ -87,6 +87,8 @@ const NAV_ROW_TOP_GAP = 6;      // safe area → controls
 const NAV_TO_AVATAR_GAP = 10;   // controls → avatar
 const AVATAR_RISE = AVATAR_SIZE / 2 + 2; // how far the avatar rises into the cover
 const AVATAR_OFFSET = 16; // how far avatar sticks below banner
+const AVATAR_OVERHANG = AVATAR_SIZE / 2 + 4; // avatar drop below the cover edge
+const STAT_ROW_H = 44; // counters row height — centred on the cover edge
 const CELL = Math.floor((SW - 3) / 3);
 
 const MONTHS = ["January","February","March","April","May","June",
@@ -673,9 +675,9 @@ export function ProfileScreen({
         {/* Avatar and the three counters share the top row; name, bio and the
             actions stack underneath. */}
         <View style={[s.identityBand, profile.banner_url && s.identityBandWithCover]}>
-          <View style={s.identityTopRow}>
+          <View style={[s.identityTopRow, profile.banner_url && s.identityTopRowOnCover]}>
             {profile.banner_url ? <View style={s.coverAvatarSpacer} /> : renderProfileAvatar()}
-            <View style={[s.statsRow, profile.banner_url && { marginTop: -(AVATAR_RISE / 2) }]}>
+            <View style={[s.statsRow, profile.banner_url && s.statsRowOnSeam]}>
               {profileStats.map((stat) => {
                 const isExpanded = (stat.label === "Followers" && expandedStat === "followers")
                   || (stat.label === "Following" && expandedStat === "following");
@@ -698,6 +700,108 @@ export function ProfileScreen({
               })}
             </View>
           </View>
+
+          {/* ══════════════════════════════════════════════════════════════ */}
+          {/* INLINE FOLLOWERS / FOLLOWING PANEL                            */}
+          {/* ══════════════════════════════════════════════════════════════ */}
+          {expandedStat && (
+            <View style={[s.expandPanel, { backgroundColor: cardBg, borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)" }]}>
+              {/* Header */}
+              <View style={s.expandHeader}>
+                <Text style={[s.expandTitle, { color: colors.text }]}>
+                  {expandedStat === "followers" ? "Followers" : "Following"}
+                </Text>
+                <Text style={[s.expandCount, { color: colors.textMuted }]}>
+                  {(expandedStat === "followers" ? counts.followers : counts.following).toLocaleString()}
+                </Text>
+                <View style={{ flex: 1 }} />
+                <TouchableOpacity
+                  onPress={() => router.push({ pathname: "/followers", params: { userId: id, type: expandedStat, ownerHandle: profile.handle } } as any)}
+                  style={[s.expandViewAll, { borderColor: accent + "55" }]}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[s.expandViewAllText, { color: accent }]}>View all</Text>
+                  <Ionicons name="chevron-forward" size={12} color={accent} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setExpandedStat(null)}
+                  style={s.expandClose}
+                  hitSlop={8}
+                >
+                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                </TouchableOpacity>
+              </View>
+
+              {/* User cards */}
+              {expandedLoading ? (
+                <View style={s.expandLoadingRow}>
+                  {[1,2,3].map(i => (
+                    <View key={i} style={s.expandSkeletonCard}>
+                      <View style={[s.expandSkeletonAvatar, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)" }]} />
+                      <View style={[s.expandSkeletonLine, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)", width: 52 }]} />
+                      <View style={[s.expandSkeletonLine, { backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)", width: 40, marginTop: 3 }]} />
+                    </View>
+                  ))}
+                </View>
+              ) : expandedUsers.length === 0 ? (
+                <View style={s.expandEmpty}>
+                  <Ionicons name={expandedStat === "followers" ? "people" : "person-add"} size={28} color={colors.textMuted} />
+                  <Text style={[s.expandEmptyText, { color: colors.textMuted }]}>
+                    {expandedStat === "followers" ? "No followers yet" : "Not following anyone yet"}
+                  </Text>
+                </View>
+              ) : (
+                <View style={s.expandCardsRow}>
+                  {expandedUsers.map((eu) => {
+                    const isMe = eu.id === user?.id;
+                    const amFollowing = expandedFollowIds.has(eu.id);
+                    const toggling = expandedToggling === eu.id;
+                    return (
+                      <TouchableOpacity
+                        key={eu.id}
+                        style={[s.expandCard, { backgroundColor: colors.cardSurface, borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)" }]}
+                        activeOpacity={0.75}
+                        onPress={() => {
+                          setExpandedStat(null);
+                          if (isMe) router.push("/(tabs)/me" as any);
+                          else router.push(`/@${eu.handle}` as any);
+                        }}
+                      >
+                        <Avatar uri={eu.avatar_url} name={eu.display_name} size={44} square={!!eu.is_organization_verified} />
+                        <View style={s.expandCardInfo}>
+                          <View style={s.expandCardNameRow}>
+                            <UserName userId={eu.id} name={eu.display_name} style={[s.expandCardName, { color: colors.text }]} numberOfLines={1} />
+                            {eu.is_verified && <Ionicons name="checkmark-circle" size={11} color={accent} />}
+                          </View>
+                          <Text style={[s.expandCardHandle, { color: colors.textSecondary }]} numberOfLines={1}>@{eu.handle}</Text>
+                        </View>
+                        {!isMe && user && (
+                          <TouchableOpacity
+                            style={[
+                              s.expandFollowBtn,
+                              amFollowing
+                                ? { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.border }
+                                : { backgroundColor: accent, borderWidth: 0 },
+                            ]}
+                            onPress={(e) => { e.stopPropagation?.(); handleExpandFollow(eu.id); }}
+                            disabled={toggling}
+                            activeOpacity={0.75}
+                          >
+                            {toggling
+                              ? <ActivityIndicator size="small" color={amFollowing ? colors.textMuted : "#fff"} />
+                              : <Text style={[s.expandFollowBtnText, { color: amFollowing ? colors.text : "#fff" }]}>
+                                  {amFollowing ? "Following" : "Follow"}
+                                </Text>
+                            }
+                          </TouchableOpacity>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          )}
 
           {renderProfileIdentity()}
 
@@ -768,31 +872,33 @@ export function ProfileScreen({
             <View style={s.actionButtonsRow}>
               {isSelf ? (
                 <TouchableOpacity
-                  style={[s.actionBtn, { borderColor: colors.border }]}
+                  style={[s.actionBtn, s.actionBtnQuiet, {
+                    backgroundColor: isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.055)",
+                  }]}
                   onPress={() => router.push("/profile/edit")} activeOpacity={0.85}>
-                  <Ionicons name="create-outline" size={16} color={colors.text} />
+                  <Ionicons name="create-outline" size={17} color={colors.text} />
                   <Text style={[s.actionBtnText, { color: colors.text }]}>Edit</Text>
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
-                  style={[s.actionBtn, { borderColor: followTone }]}
+                  style={[s.actionBtn, { backgroundColor: followTone }]}
                   onPress={handleFollow} activeOpacity={0.85} disabled={followLoading}>
                   {followLoading ? (
-                    <ActivityIndicator size="small" color={followTone} />
+                    <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <>
-                      <Ionicons name={followIcon} size={16} color={followTone} />
-                      <Text style={[s.actionBtnText, { color: followTone }]}>{followLabel}</Text>
+                      <Ionicons name={followIcon} size={17} color="#FFFFFF" />
+                      <Text style={[s.actionBtnText, { color: "#FFFFFF" }]}>{followLabel}</Text>
                     </>
                   )}
                 </TouchableOpacity>
               )}
               <TouchableOpacity
-                style={[s.actionBtn, { borderColor: accent }]}
+                style={[s.actionBtn, { backgroundColor: accent }]}
                 onPress={isSelf ? handleShareProfile : handleMessage}
                 activeOpacity={0.85}>
-                <Ionicons name={isSelf ? "share-outline" : "chatbubble-outline"} size={16} color={accent} />
-                <Text style={[s.actionBtnText, { color: accent }]}>{isSelf ? "Share" : "Message"}</Text>
+                <Ionicons name={isSelf ? "share-outline" : "chatbubble-outline"} size={17} color="#FFFFFF" />
+                <Text style={[s.actionBtnText, { color: "#FFFFFF" }]}>{isSelf ? "Share" : "Message"}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -894,107 +1000,6 @@ export function ProfileScreen({
           onClose={() => setOwnershipHandle(null)}
         />
 
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {/* INLINE FOLLOWERS / FOLLOWING PANEL                            */}
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {expandedStat && (
-          <View style={[s.expandPanel, { backgroundColor: cardBg, borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)" }]}>
-            {/* Header */}
-            <View style={s.expandHeader}>
-              <Text style={[s.expandTitle, { color: colors.text }]}>
-                {expandedStat === "followers" ? "Followers" : "Following"}
-              </Text>
-              <Text style={[s.expandCount, { color: colors.textMuted }]}>
-                {(expandedStat === "followers" ? counts.followers : counts.following).toLocaleString()}
-              </Text>
-              <View style={{ flex: 1 }} />
-              <TouchableOpacity
-                onPress={() => router.push({ pathname: "/followers", params: { userId: id, type: expandedStat, ownerHandle: profile.handle } } as any)}
-                style={[s.expandViewAll, { borderColor: accent + "55" }]}
-                activeOpacity={0.7}
-              >
-                <Text style={[s.expandViewAllText, { color: accent }]}>View all</Text>
-                <Ionicons name="chevron-forward" size={12} color={accent} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setExpandedStat(null)}
-                style={s.expandClose}
-                hitSlop={8}
-              >
-                <Ionicons name="close" size={18} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-
-            {/* User cards */}
-            {expandedLoading ? (
-              <View style={s.expandLoadingRow}>
-                {[1,2,3].map(i => (
-                  <View key={i} style={s.expandSkeletonCard}>
-                    <View style={[s.expandSkeletonAvatar, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)" }]} />
-                    <View style={[s.expandSkeletonLine, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)", width: 52 }]} />
-                    <View style={[s.expandSkeletonLine, { backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)", width: 40, marginTop: 3 }]} />
-                  </View>
-                ))}
-              </View>
-            ) : expandedUsers.length === 0 ? (
-              <View style={s.expandEmpty}>
-                <Ionicons name={expandedStat === "followers" ? "people" : "person-add"} size={28} color={colors.textMuted} />
-                <Text style={[s.expandEmptyText, { color: colors.textMuted }]}>
-                  {expandedStat === "followers" ? "No followers yet" : "Not following anyone yet"}
-                </Text>
-              </View>
-            ) : (
-              <View style={s.expandCardsRow}>
-                {expandedUsers.map((eu) => {
-                  const isMe = eu.id === user?.id;
-                  const amFollowing = expandedFollowIds.has(eu.id);
-                  const toggling = expandedToggling === eu.id;
-                  return (
-                    <TouchableOpacity
-                      key={eu.id}
-                      style={[s.expandCard, { backgroundColor: colors.cardSurface, borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)" }]}
-                      activeOpacity={0.75}
-                      onPress={() => {
-                        setExpandedStat(null);
-                        if (isMe) router.push("/(tabs)/me" as any);
-                        else router.push(`/@${eu.handle}` as any);
-                      }}
-                    >
-                      <Avatar uri={eu.avatar_url} name={eu.display_name} size={44} square={!!eu.is_organization_verified} />
-                      <View style={s.expandCardInfo}>
-                        <View style={s.expandCardNameRow}>
-                          <UserName userId={eu.id} name={eu.display_name} style={[s.expandCardName, { color: colors.text }]} numberOfLines={1} />
-                          {eu.is_verified && <Ionicons name="checkmark-circle" size={11} color={accent} />}
-                        </View>
-                        <Text style={[s.expandCardHandle, { color: colors.textSecondary }]} numberOfLines={1}>@{eu.handle}</Text>
-                      </View>
-                      {!isMe && user && (
-                        <TouchableOpacity
-                          style={[
-                            s.expandFollowBtn,
-                            amFollowing
-                              ? { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.border }
-                              : { backgroundColor: accent, borderWidth: 0 },
-                          ]}
-                          onPress={(e) => { e.stopPropagation?.(); handleExpandFollow(eu.id); }}
-                          disabled={toggling}
-                          activeOpacity={0.75}
-                        >
-                          {toggling
-                            ? <ActivityIndicator size="small" color={amFollowing ? colors.textMuted : "#fff"} />
-                            : <Text style={[s.expandFollowBtnText, { color: amFollowing ? colors.text : "#fff" }]}>
-                                {amFollowing ? "Following" : "Follow"}
-                              </Text>
-                          }
-                        </TouchableOpacity>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        )}
 
         {/* ── Favorite song — only when the profile saved one ──────────── */}
         {favoriteTrack ? (
@@ -1237,23 +1242,43 @@ const s = StyleSheet.create({
     paddingBottom: 12,
     gap: 8,
   },
-  identityBandWithCover: { paddingTop: 8 },
+  identityBandWithCover: { paddingTop: 0 },
   identityTopRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     minHeight: AVATAR_SIZE + 6,
   },
+  // With a cover the row only reserves the avatar's overhang, so the name sits
+  // right under the avatar.
+  identityTopRowOnCover: {
+    minHeight: 0,
+    height: AVATAR_OVERHANG,
+    alignItems: "flex-start",
+    // The counters reach up over the cover, so they paint above it.
+    zIndex: 3,
+    elevation: 3,
+  },
   coverAvatarOnly: {
     position: "absolute",
     left: 14,
-    bottom: -(AVATAR_SIZE / 2 + 4),
+    bottom: -AVATAR_OVERHANG,
     zIndex: 3,
     elevation: 3,
   },
   coverAvatarSpacer: { width: AVATAR_SIZE + 6 },
   // Counters share the avatar row.
   statsRow: { flex: 1, flexDirection: "row", alignItems: "center", minWidth: 0 },
+  // Over a cover they straddle the edge where the cover meets the page.
+  statsRowOnSeam: {
+    position: "absolute",
+    left: AVATAR_SIZE + 6 + 12,
+    right: 0,
+    top: -STAT_ROW_H / 2,
+    height: STAT_ROW_H,
+    flexDirection: "row",
+    alignItems: "center",
+  },
   profileIdentity: { minWidth: 0, gap: 4 },
   nameLine: {
     flexDirection: "row",
@@ -1294,9 +1319,10 @@ const s = StyleSheet.create({
   actionButtonsRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4 },
   actionBtn: {
     flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 7, paddingVertical: 13, borderRadius: 14, borderWidth: 1.5,
+    gap: 8, paddingVertical: 14, borderRadius: 999,
   },
-  actionBtnText: { fontSize: 15.5, fontFamily: "Inter_600SemiBold" },
+  actionBtnQuiet: { borderWidth: 0 },
+  actionBtnText: { fontSize: 15.5, fontFamily: "Inter_700Bold" },
   secondaryActionsRow: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     gap: 10, marginTop: 2,
@@ -1351,8 +1377,8 @@ const s = StyleSheet.create({
 
   // Inline expand panel
   expandPanel: {
-    marginHorizontal: 16,
-    marginBottom: 10,
+    marginTop: 4,
+    marginBottom: 4,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
