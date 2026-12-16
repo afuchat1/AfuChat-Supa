@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/context/LanguageContext";
+import { AiOverviewFollowUp } from "@/components/search/AiOverviewFollowUp";
 
 /**
  * The search "AI Overview" card.
@@ -35,12 +36,21 @@ const VISIBLE_DETAILS = 3;
 
 export function AiOverviewCard({
   insight,
+  query,
+  searchSummary,
   onSuggestion,
   onNavigate,
+  onQuotaSpent,
 }: {
   insight: AiOverviewInsight;
+  /** The search this overview answers; the follow-up thread is scoped to it. */
+  query: string;
+  /** One-line summary of the real search results, grounding follow-up answers. */
+  searchSummary?: string;
   onSuggestion: (term: string) => void;
   onNavigate: (route: string) => void;
+  /** Called after a follow-up spends an AI action, so the allowance refreshes. */
+  onQuotaSpent?: () => void;
 }) {
   const { colors } = useTheme();
   const { t } = useLanguage();
@@ -68,11 +78,13 @@ export function AiOverviewCard({
     return null;
   }
 
-  // The expander only makes sense when there is more content than the visible
-  // slice; short overviews stay fully open, matching the previous card.
-  const hasOverflow = details.length > VISIBLE_DETAILS;
-  const visibleDetails = hasOverflow && !expanded ? details.slice(0, VISIBLE_DETAILS) : details;
-  const showChips = !hasOverflow || expanded;
+  // The overview expands the way Google's does: a long answer collapses to a
+  // few lines and the extra key details stay folded behind "Show more". Short
+  // overviews stay fully open.
+  const answerIsLong = answer.length > 220;
+  const hasOverflow = answerIsLong || details.length > VISIBLE_DETAILS;
+  const collapsed = hasOverflow && !expanded;
+  const visibleDetails = collapsed ? details.slice(0, VISIBLE_DETAILS) : details;
 
   const chipStyle = {
     flexDirection: "row" as const,
@@ -108,7 +120,12 @@ export function AiOverviewCard({
       </View>
 
       {!!answer && (
-        <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20 }}>{answer}</Text>
+        <Text
+          numberOfLines={collapsed && answerIsLong ? 4 : undefined}
+          style={{ color: colors.text, fontSize: 14, lineHeight: 20 }}
+        >
+          {answer}
+        </Text>
       )}
 
       {differentWords.length > 0 && (
@@ -169,7 +186,7 @@ export function AiOverviewCard({
         </TouchableOpacity>
       )}
 
-      {showChips && (destination || suggestions.length > 0) && (
+      {(destination || suggestions.length > 0) && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
           {destination && (
             <TouchableOpacity
@@ -199,6 +216,17 @@ export function AiOverviewCard({
             </TouchableOpacity>
           ))}
         </View>
+      )}
+
+      {!!query.trim() && (
+        <AiOverviewFollowUp
+          key={query.trim()}
+          query={query.trim()}
+          overview={answer}
+          details={details}
+          searchSummary={searchSummary}
+          onQuotaSpent={onQuotaSpent}
+        />
       )}
     </View>
   );

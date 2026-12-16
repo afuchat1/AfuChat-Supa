@@ -3320,16 +3320,27 @@ export function SearchScreen({
     // not this particular query produced an overview.
     const quotaNotice = aiQuotaBudget ? <AiQuotaNotice budget={aiQuotaBudget} /> : null;
     if (!aiInsight) return quotaNotice;
+    // What the results actually contain, so a follow-up question about this
+    // overview is answered from the same real data the overview used.
+    const aiContext = query.trim().length >= 3
+      ? buildAiSearchContext(query, resultsRef.current, footballResultsRef.current, null)
+      : null;
+    const searchSummary = aiContext && aiContext.resultCount > 0
+      ? `total results: ${aiContext.resultCount}; by category: ${aiContext.categoryCounts || "none"}; top results: ${aiContext.topResults.join("; ") || "none"}`
+      : undefined;
     return (
       <View>
         {quotaNotice}
         <AiOverviewCard
           insight={aiInsight}
+          query={query}
+          searchSummary={searchSummary}
           onSuggestion={(term) => {
             setQuery(term);
             performSearch(term, tab, verifiedOnly, sortMode, dateRange, false, undefined, true);
           }}
           onNavigate={(route) => router.push(route as any)}
+          onQuotaSpent={() => { void refreshAiQuota(); }}
         />
       </View>
     );
