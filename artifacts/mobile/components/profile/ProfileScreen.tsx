@@ -37,7 +37,6 @@ import { showAlert } from "@/lib/alert";
 import { showToast } from "@/lib/toast";
 import * as Haptics from "@/lib/haptics";
 import * as Clipboard from "expo-clipboard";
-import { getPrestigeTier } from "@/lib/prestige";
 import { openExternalLink } from "@/lib/openExternalLink";
 import { ProfileCover } from "@/components/profile/ProfileCover";
 import { PROFILE_COVER_DISPLAY_HEIGHT } from "@/lib/profileCoverCrop";
@@ -102,19 +101,6 @@ const CELL_H = Math.round(CELL * 1.28); // cards are taller than wide
 const MONTHS = ["January","February","March","April","May","June",
                 "July","August","September","October","November","December"];
 
-const XP_GRADES: { name: string; min: number; max: number; color: string }[] = [
-  { name: "Rookie",   min: 0,         max: 500,       color: "#8E8E93" },
-  { name: "Starter",  min: 500,       max: 2_000,     color: "#34C759" },
-  { name: "Active",   min: 2_000,     max: 8_000,     color: "#007AFF" },
-  { name: "Achiever", min: 8_000,     max: 25_000,    color: "#5856D6" },
-  { name: "Rising",   min: 25_000,    max: 75_000,    color: "#FF9500" },
-  { name: "Elite",    min: 75_000,    max: 200_000,   color: "#FF3B30" },
-  { name: "Expert",   min: 200_000,   max: 500_000,   color: "#AF52DE" },
-  { name: "Master",   min: 500_000,   max: 1_000_000, color: "#D4A853" },
-  { name: "Legend",   min: 1_000_000, max: 2_500_000, color: "#FF9500" },
-  { name: "Mythic",   min: 2_500_000, max: Infinity,  color: "#FF2D55" },
-];
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function fmtCount(n: number): string {
@@ -134,16 +120,6 @@ function joinedLabel(ts: string | null) {
   if (!ts) return "";
   const d = new Date(ts);
   return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-function xpInfo(xp: number, gradeName: string | null) {
-  const stored = XP_GRADES.find(g => g.name === gradeName);
-  const earned = XP_GRADES.find(g => xp >= g.min && xp < g.max) ?? XP_GRADES[0];
-  // The stored grade can lag behind the XP total, so only trust it while the
-  // XP still falls inside that grade's range.
-  const g = stored && xp >= stored.min && xp < stored.max ? stored : earned;
-  const progress = g.max === Infinity ? 1 : Math.min(1, Math.max(0, (xp - g.min) / (g.max - g.min)));
-  return { grade: g, progress, pct: Math.round(progress * 100) };
 }
 
 function lastSeenLabel(ts: string | null, showOnline: boolean) {
@@ -562,7 +538,6 @@ export function ProfileScreen({
   );
 
   // ── Derived values ────────────────────────────────────────────────────────
-  const prestige = getPrestigeTier(profile.acoin ?? 0);
   const ls = lastSeenLabel(profile.last_seen, profile.show_online_status);
 
   const followState = isFollowing && theyFollowMe ? "friends"
@@ -671,10 +646,6 @@ export function ProfileScreen({
               isOrganizationVerified={profile.is_organization_verified}
               size={16}
             />
-            <View style={[s.prestigePill, { backgroundColor: prestige.color + "1A", borderColor: prestige.color + "44" }]}>
-              <Text style={s.prestigeEmoji}>{prestige.emoji}</Text>
-              <Text numberOfLines={1} style={[s.prestigeText, { color: prestige.color }]}>{prestige.label}</Text>
-            </View>
           </View>
         </View>
         <View style={s.handleRow}>
@@ -1004,25 +975,6 @@ export function ProfileScreen({
             </View>
           )}
 
-          {/* Progress toward the next grade. */}
-          {(() => {
-            const xp = xpInfo(profile.xp ?? 0, profile.current_grade);
-            return (
-              <View style={[s.xpCard, {
-                backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.045)",
-                borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
-              }]}>
-                <Ionicons name="flash" size={14} color="#F5A623" />
-                <Text style={[s.xpLabel, { color: colors.text }]} numberOfLines={1}>
-                  {xp.grade.name} · {fmtCount(profile.xp ?? 0)} XP
-                </Text>
-                <View style={[s.xpTrack, { backgroundColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)" }]}>
-                  <View style={[s.xpFill, { width: `${xp.pct}%`, backgroundColor: "#F5A623" }]} />
-                </View>
-                <Text style={[s.xpPct, { color: colors.textMuted }]}>{xp.pct}%</Text>
-              </View>
-            );
-          })()}
         </View>
 
         {/* ══════════════════════════════════════════════════════════════ */}
@@ -1221,11 +1173,28 @@ export function ProfileScreen({
                     <View style={[s.trendRankBadge, { backgroundColor: accent }]}>
                       <Text style={s.trendRankText}>{index + 1}</Text>
                     </View>
+                    <View style={s.trendFlameBadge}>
+                      <Text style={s.trendFlameText}>🔥</Text>
+                    </View>
                     <View style={s.trendTileStats}>
-                      <Ionicons name="eye" size={9} color="#fff" />
-                      <Text style={s.trendTileStatText}>{fmtCount(item.view_count ?? 0)}</Text>
-                      <Ionicons name="heart" size={9} color="#fff" />
-                      <Text style={s.trendTileStatText}>{fmtCount(item.like_count ?? 0)}</Text>
+                      {(item.view_count ?? 0) > 0 && (
+                        <>
+                          <Ionicons name="eye" size={9} color="#fff" />
+                          <Text style={s.trendTileStatText}>{fmtCount(item.view_count ?? 0)}</Text>
+                        </>
+                      )}
+                      {(item.like_count ?? 0) > 0 && (
+                        <>
+                          <Ionicons name="heart" size={9} color="#fff" />
+                          <Text style={s.trendTileStatText}>{fmtCount(item.like_count ?? 0)}</Text>
+                        </>
+                      )}
+                      {(item.comment_count ?? 0) > 0 && (
+                        <>
+                          <Ionicons name="chatbubble" size={9} color="#fff" />
+                          <Text style={s.trendTileStatText}>{fmtCount(item.comment_count ?? 0)}</Text>
+                        </>
+                      )}
                     </View>
                   </TouchableOpacity>
                 );
@@ -1441,14 +1410,6 @@ const s = StyleSheet.create({
     minWidth: 0,
   },
   displayName: { fontSize: 19, fontFamily: "Inter_700Bold", letterSpacing: -0.2, flexShrink: 1, minWidth: 0, textAlign: "left" },
-  prestigePill: {
-    flexDirection: "row", alignItems: "center", gap: 4,
-    paddingHorizontal: 8, paddingVertical: 3,
-    borderRadius: 20, borderWidth: 1,
-  },
-  prestigeEmoji: { fontSize: 11 },
-  prestigeText: { fontSize: 10.5, fontFamily: "Inter_600SemiBold", flexShrink: 1 },
-
   // Side-by-side primary actions.
   actionButtonsRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4 },
   actionBtn: {
@@ -1461,17 +1422,6 @@ const s = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     gap: 10, marginTop: 2,
   },
-
-  // Grade progress bar
-  xpCard: {
-    flexDirection: "row", alignItems: "center", gap: 8,
-    paddingHorizontal: 12, paddingVertical: 10,
-    borderRadius: 12, borderWidth: 1, marginTop: 4,
-  },
-  xpLabel: { fontSize: 12.5, fontFamily: "Inter_600SemiBold", flexShrink: 0 },
-  xpTrack: { flex: 1, height: 6, borderRadius: 3, overflow: "hidden", minWidth: 36 },
-  xpFill: { height: 6, borderRadius: 3 },
-  xpPct: { fontSize: 11.5, fontFamily: "Inter_600SemiBold", flexShrink: 0 },
 
   handleRow: {
     flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap",
@@ -1709,6 +1659,13 @@ const s = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   trendRankText: { color: "#fff", fontSize: 10, fontFamily: "Inter_700Bold" },
+  trendFlameBadge: {
+    position: "absolute", top: 5, right: 5,
+    width: 16, height: 16, borderRadius: 8,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  trendFlameText: { fontSize: 9 },
   trendTileStats: {
     position: "absolute", bottom: 5, left: 5,
     flexDirection: "row", alignItems: "center", gap: 3,
