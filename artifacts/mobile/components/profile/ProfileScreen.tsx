@@ -489,33 +489,6 @@ export function ProfileScreen({
     showToast("Username copied", { type: "success" });
   }, [profile?.handle, mainPurchased, ownershipFor]);
 
-  // ── Add to device contacts ────────────────────────────────────────────────
-  const handleAddToContacts = useCallback(async () => {
-    try {
-      const Contacts = require("expo-contacts");
-      const { status } = await Contacts.requestPermissionsAsync();
-      if (status !== "granted") {
-        showToast("Contacts permission denied", { type: "error" });
-        return;
-      }
-      const displayName = profile?.display_name ?? "";
-      const parts       = displayName.trim().split(/\s+/);
-      const contact: any = {
-        [Contacts.Fields.FirstName]: parts[0] ?? displayName,
-        [Contacts.Fields.LastName]:  parts.slice(1).join(" ") || undefined,
-        [Contacts.Fields.Note]:      `AfuChat: @${profile?.handle ?? id}`,
-        [Contacts.Fields.UrlAddresses]: [
-          { label: "AfuChat", url: `https://afuchat.com/@${profile?.handle ?? id}` },
-        ],
-      };
-      await Contacts.addContactAsync(contact);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showToast(`${displayName || "Contact"} saved to contacts`, { type: "success" });
-    } catch (e: any) {
-      showToast("Could not save contact", { type: "error" });
-    }
-  }, [profile, id]);
-
   // ── Guard states ──────────────────────────────────────────────────────────
   if (loading && !profile) return (
     <View style={{ flex: 1, backgroundColor: colors.background }}><ContactProfileSkeleton /></View>
@@ -958,7 +931,7 @@ export function ProfileScreen({
             </View>
           )}
 
-          {/* Gift, storefront and add-to-contacts stay one tap away. */}
+          {/* Gift and storefront stay one tap away. */}
           {!isSelf && user && (
             <View style={s.secondaryActionsRow}>
               <TouchableOpacity
@@ -975,11 +948,6 @@ export function ProfileScreen({
                   <Ionicons name="storefront" size={17} color={colors.text} />
                 </TouchableOpacity>
               )}
-              <TouchableOpacity
-                style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
-                onPress={handleAddToContacts} activeOpacity={0.8}>
-                <Ionicons name="person-add" size={17} color={colors.text} />
-              </TouchableOpacity>
             </View>
           )}
 
