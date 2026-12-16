@@ -53,7 +53,16 @@ type FeaturedPlacement = { id: string; listing_id: string; amount: number; ends_
 type OwnedUsername = {
   handle: string;
   owner_id: string;
+  acquired_at: string | null;
+  /** Marketplace purchase that brought this handle in, when there is one. */
+  purchase: { price: number; at: string } | null;
 };
+
+function purchasedOn(item: OwnedUsername): string {
+  const iso = item.purchase?.at ?? item.acquired_at;
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
 
 const HANDLE_RE = /^[a-z0-9_]{1,30}$/;
 const MAX_LISTING_PRICE = 1000;
@@ -247,17 +256,100 @@ function BidSheet({ item, visible, onClose, onDone, colors }: { item: Listing | 
   );
 }
 
-function OwnedCard({ item, colors }: { item: OwnedUsername; colors: any }) {
-  return (
-    <View style={[styles.ownedCard, { backgroundColor: colors.cardSurface }]}>
-      <View style={[styles.ownedMark, { backgroundColor: colors.accent + "16" }]}>
-        <Text style={[styles.ownedAt, { color: colors.accent }]}>@</Text>
+/** Handles bought with ACoin carry the AfuChat diamond instead of the "@" mark. */
+function OwnedMark({ purchased, colors, large = false }: { purchased: boolean; colors: any; large?: boolean }) {
+  if (!purchased) {
+    return (
+      <View style={[styles.ownedMark, large && styles.ownedMarkLarge, { backgroundColor: colors.accent + "16" }]}>
+        <Text style={[styles.ownedAt, large && styles.ownedAtLarge, { color: colors.accent }]}>@</Text>
       </View>
+    );
+  }
+  return (
+    <View
+      style={[
+        styles.ownedMark,
+        large && styles.ownedMarkLarge,
+        styles.ownedDiamond,
+        { backgroundColor: Colors.gold + "1F", borderColor: Colors.gold + "3D" },
+      ]}
+    >
+      <Ionicons name="diamond" size={large ? 25 : 17} color={Colors.gold} />
+      <View style={[styles.ownedSpark, large && styles.ownedSparkLarge]} />
+    </View>
+  );
+}
+
+function OwnedCard({ item, colors, onPress }: { item: OwnedUsername; colors: any; onPress: () => void }) {
+  return (
+    <Pressable
+      testID={`owned-username-${item.handle}`}
+      accessibilityRole="button"
+      accessibilityLabel={`Owned username at ${item.handle}`}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.ownedCard,
+        { backgroundColor: colors.cardSurface, opacity: pressed ? 0.8 : 1 },
+      ]}
+    >
+      <OwnedMark purchased={!!item.purchase} colors={colors} />
       <Text style={[styles.ownedHandle, { color: colors.text }]} numberOfLines={1}>
         @{item.handle}
       </Text>
       <Text style={[styles.ownedCaption, { color: colors.textMuted }]}>Owned by you</Text>
-    </View>
+    </Pressable>
+  );
+}
+
+function OwnedUsernameSheet({
+  item,
+  visible,
+  onClose,
+  onOpenMarketplace,
+  colors,
+}: {
+  item: OwnedUsername | null;
+  visible: boolean;
+  onClose: () => void;
+  onOpenMarketplace: (handle: string) => void;
+  colors: any;
+}) {
+  if (!item) return null;
+  return (
+    <SmartSheet visible={visible} onClose={onClose} peekFraction={0.42} backgroundColor={colors.surface}>
+      <View style={styles.sheet}>
+        <OwnedMark purchased={!!item.purchase} colors={colors} large />
+        <Text style={[styles.sheetTitle, { color: colors.text }]} numberOfLines={1}>@{item.handle}</Text>
+        <View style={[styles.receipt, { backgroundColor: colors.inputBg }]}>
+          <View style={styles.receiptRow}>
+            <Text style={[styles.receiptLabel, { color: colors.textMuted }]}>Price</Text>
+            <Text
+              style={[styles.receiptValue, styles.receiptValueWrap, { color: item.purchase ? Colors.gold : colors.textMuted }]}
+            >
+              {item.purchase ? `${money(item.purchase.price)} ACoin` : "Not bought on the marketplace"}
+            </Text>
+          </View>
+          <View style={styles.receiptRow}>
+            <Text style={[styles.receiptLabel, { color: colors.textMuted }]}>Purchased</Text>
+            <Text style={[styles.receiptValue, { color: colors.text }]}>{purchasedOn(item)}</Text>
+          </View>
+        </View>
+        <Pressable
+          testID={`open-owned-username-marketplace-${item.handle}`}
+          accessibilityRole="link"
+          accessibilityLabel={`Open at ${item.handle} in the marketplace`}
+          onPress={() => onOpenMarketplace(item.handle)}
+          style={[styles.marketLink, { backgroundColor: colors.accent + "12" }]}
+        >
+          <Ionicons name="storefront-outline" size={17} color={colors.accent} />
+          <Text style={[styles.marketLinkText, { color: colors.accent }]} numberOfLines={1}>Open in marketplace</Text>
+          <Ionicons name="chevron-forward" size={15} color={colors.accent} />
+        </Pressable>
+        <Pressable onPress={onClose} style={styles.cancelButton}>
+          <Text style={[styles.cancelText, { color: colors.textMuted }]}>Close</Text>
+        </Pressable>
+      </View>
+    </SmartSheet>
   );
 }
 
@@ -574,6 +666,7 @@ export default function AfuUsernamesApp({ initialTab }: { initialTab?: "market" 
   const [selected, setSelected] = useState<Listing | null>(null);
   const [selectedBid, setSelectedBid] = useState<Listing | null>(null);
   const [selectedFeature, setSelectedFeature] = useState<Listing | null>(null);
+  const [ownedSheet, setOwnedSheet] = useState<OwnedUsername | null>(null);
 
   useLayoutEffect(() => {
     setTab(requestedTab);
@@ -583,6 +676,12 @@ export default function AfuUsernamesApp({ initialTab }: { initialTab?: "market" 
     router.setParams({ section: next === "market" ? undefined : next });
   };
   const [listVisible, setListVisible] = useState(false);
+
+  const openMarketplaceForHandle = (handle: string) => {
+    setOwnedSheet(null);
+    setSearch(handle);
+    selectUsernameTab("market");
+  };
 
   useEffect(() => {
     setBalance(Number(profile?.acoin ?? 0));
@@ -614,12 +713,20 @@ export default function AfuUsernamesApp({ initialTab }: { initialTab?: "market" 
       const term = search.trim().replace(/^@/, "").toLowerCase();
       if (term) query = query.ilike("username", `%${term}%`);
 
-      const [listingResult, ownedResult, featuredResult] = await Promise.all([
+      const [listingResult, ownedResult, featuredResult, purchaseResult] = await Promise.all([
         query,
         user?.id
-          ? supabase.from("owned_usernames").select("handle, owner_id").eq("owner_id", user.id).not("acquired_at", "is", null).order("handle")
+          ? supabase.from("owned_usernames").select("handle, owner_id, acquired_at").eq("owner_id", user.id).not("acquired_at", "is", null).order("handle")
           : Promise.resolve({ data: [], error: null }),
         supabase.from("username_featured_listings").select("id, listing_id, amount, ends_at").gt("ends_at", new Date().toISOString()).order("ends_at", { ascending: false }).limit(12),
+        user?.id
+          ? supabase
+              .from("acoin_transactions")
+              .select("amount, created_at, metadata")
+              .eq("user_id", user.id)
+              .eq("transaction_type", "marketplace_purchase")
+              .order("created_at", { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (listingResult.error) throw listingResult.error;
 
@@ -649,7 +756,23 @@ export default function AfuUsernamesApp({ initialTab }: { initialTab?: "market" 
       } else {
         setFeatured([]);
       }
-      if (!ownedResult.error) setOwned((ownedResult.data || []) as OwnedUsername[]);
+      if (!ownedResult.error) {
+        // Newest ACoin marketplace purchase per handle gives the price and date
+        // shown on the owned username sheet.
+        const purchases = new Map<string, { price: number; at: string }>();
+        for (const row of (purchaseResult.data || []) as Array<{ amount: number; created_at: string; metadata: any }>) {
+          const meta = row.metadata ?? {};
+          if (meta.item_type !== "username" || !meta.username) continue;
+          const key = String(meta.username).toLowerCase();
+          if (!purchases.has(key)) {
+            purchases.set(key, { price: Math.abs(Number(row.amount) || 0), at: row.created_at });
+          }
+        }
+        setOwned(((ownedResult.data || []) as Array<Omit<OwnedUsername, "purchase">>).map((row) => ({
+          ...row,
+          purchase: purchases.get(String(row.handle || "").toLowerCase()) ?? null,
+        })));
+      }
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Could not load the username marketplace.");
     } finally {
@@ -797,7 +920,7 @@ export default function AfuUsernamesApp({ initialTab }: { initialTab?: "market" 
               <Text style={[styles.emptyCopy, { color: colors.textMuted }]}>Usernames you buy will be kept here.</Text>
             </View>
           }
-          renderItem={({ item }) => <OwnedCard item={item} colors={colors} />}
+          renderItem={({ item }) => <OwnedCard item={item} colors={colors} onPress={() => setOwnedSheet(item)} />}
         />
       ) : loading ? (
         <View style={styles.loader}><ActivityIndicator color={colors.accent} /></View>
@@ -887,6 +1010,13 @@ export default function AfuUsernamesApp({ initialTab }: { initialTab?: "market" 
       />
       <BidSheet item={selectedBid} visible={!!selectedBid} onClose={() => setSelectedBid(null)} onDone={() => void load(true)} colors={colors} />
       <FeatureSheet item={selectedFeature} visible={!!selectedFeature} onClose={() => setSelectedFeature(null)} onDone={() => void load(true)} colors={colors} />
+      <OwnedUsernameSheet
+        item={ownedSheet}
+        visible={!!ownedSheet}
+        onClose={() => setOwnedSheet(null)}
+        onOpenMarketplace={openMarketplaceForHandle}
+        colors={colors}
+      />
     </View>
   );
 }
@@ -961,7 +1091,13 @@ const styles = StyleSheet.create({
   ownedColumns: { gap: 10 },
   ownedCard: { flex: 1, minHeight: 125, borderRadius: 15, padding: 14, justifyContent: "space-between" },
   ownedMark: { width: 35, height: 35, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  ownedMarkLarge: { width: 52, height: 52, borderRadius: 16, alignSelf: "center" },
   ownedAt: { fontSize: 19, fontFamily: "Inter_700Bold" },
+  ownedAtLarge: { fontSize: 26 },
+  // The AfuChat diamond for handles bought with ACoin — one clean facet shine.
+  ownedDiamond: { borderWidth: 1 },
+  ownedSpark: { position: "absolute", top: 7, right: 8, width: 4, height: 4, borderRadius: 2, backgroundColor: "#FFFFFF", opacity: 0.95 },
+  ownedSparkLarge: { top: 11, right: 12, width: 5, height: 5, borderRadius: 2.5 },
   ownedHandle: { fontSize: 14, fontFamily: "Inter_600SemiBold", marginTop: 10 },
   ownedCaption: { fontSize: 10, fontFamily: "Inter_400Regular", marginTop: 3 },
   loader: { flex: 1, alignItems: "center", justifyContent: "center" },
@@ -998,6 +1134,9 @@ const styles = StyleSheet.create({
   receiptRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
   receiptLabel: { fontSize: 13, fontFamily: "Inter_400Regular" },
   receiptValue: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  receiptValueWrap: { flexShrink: 1, textAlign: "right" },
+  marketLink: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 9 },
+  marketLinkText: { flex: 1, fontSize: 13.5, fontFamily: "Inter_600SemiBold" },
   warning: { borderRadius: 11, paddingHorizontal: 11, paddingVertical: 9, flexDirection: "row", alignItems: "center", gap: 7 },
   warningText: { flex: 1, fontSize: 12, lineHeight: 17, fontFamily: "Inter_500Medium" },
   cancelButton: { alignItems: "center", paddingVertical: 6 },
