@@ -676,6 +676,7 @@ export function ProfileScreen({
           <ProfileCover
             uri={profile.banner_url}
             fadeToColor={colors.background}
+            fadeSolidInset={STAT_ROW_H / 2 + 4}
             showTopFade={profileStatusTone === "dark"}
             style={[s.coverWrap, { height: coverHeight }]}
           >
@@ -1273,7 +1274,9 @@ const s = StyleSheet.create({
     paddingBottom: 12,
     gap: 8,
   },
-  identityBandWithCover: { paddingTop: 0 },
+  // The cover paints at z-index 2, so the band has to sit above it for the
+  // counters that straddle the cover edge to be visible at all.
+  identityBandWithCover: { paddingTop: 0, zIndex: 3, elevation: 3 },
   identityTopRow: {
     flexDirection: "row",
     alignItems: "center",
