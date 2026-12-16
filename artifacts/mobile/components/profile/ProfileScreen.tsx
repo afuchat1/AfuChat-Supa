@@ -17,6 +17,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
+import { LinearGradient } from "@/components/ui/SafeGradient";
 import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import { StatusBar } from "expo-status-bar";
 import { supabase } from "@/lib/supabase";
@@ -1173,9 +1174,13 @@ export function ProfileScreen({
                     <View style={[s.trendRankBadge, { backgroundColor: accent }]}>
                       <Text style={s.trendRankText}>{index + 1}</Text>
                     </View>
-                    <View style={s.trendFlameBadge}>
-                      <Text style={s.trendFlameText}>🔥</Text>
-                    </View>
+                    <LinearGradient
+                      colors={["#FFB020", "#FF3B30"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={s.trendFlameBadge}>
+                      <Ionicons name="flame" size={11} color="#fff" />
+                    </LinearGradient>
                     <View style={s.trendTileStats}>
                       {(item.view_count ?? 0) > 0 && (
                         <>
@@ -1661,11 +1666,11 @@ const s = StyleSheet.create({
   trendRankText: { color: "#fff", fontSize: 10, fontFamily: "Inter_700Bold" },
   trendFlameBadge: {
     position: "absolute", top: 5, right: 5,
-    width: 16, height: 16, borderRadius: 8,
+    width: 19, height: 19, borderRadius: 10,
     alignItems: "center", justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.45)",
+    shadowColor: "#FF6A00", shadowOpacity: 0.45, shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 }, elevation: 3,
   },
-  trendFlameText: { fontSize: 9 },
   trendTileStats: {
     position: "absolute", bottom: 5, left: 5,
     flexDirection: "row", alignItems: "center", gap: 3,
