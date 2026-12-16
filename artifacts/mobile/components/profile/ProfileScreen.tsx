@@ -94,7 +94,9 @@ const AVATAR_RISE = AVATAR_SIZE / 2 + 2; // how far the avatar rises into the co
 const AVATAR_OFFSET = 16; // how far avatar sticks below banner
 const AVATAR_OVERHANG = AVATAR_SIZE / 2 + 4; // avatar drop below the cover edge
 const STAT_ROW_H = 50; // counters row height — centred on the cover edge
-const CELL = Math.floor((SW - 3) / 3);
+const GRID_PAD = 12;  // outer margin of the photo grid
+const GRID_GAP = 8;   // space between grid cards
+const CELL = Math.floor((SW - GRID_PAD * 2 - GRID_GAP * 2) / 3);
 
 const MONTHS = ["January","February","March","April","May","June",
                 "July","August","September","October","November","December"];
@@ -1589,8 +1591,16 @@ const s = StyleSheet.create({
   tabPillText: { fontSize: 12.5, fontFamily: "Inter_600SemiBold" },
 
   // Grid
-  grid: { flexDirection: "row", flexWrap: "wrap" },
-  gridCell: { overflow: "hidden", borderWidth: 0.5, borderColor: "rgba(128,128,128,0.18)" },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: GRID_PAD,
+    paddingTop: 10,
+    paddingBottom: 20,
+    columnGap: GRID_GAP,
+    rowGap: GRID_GAP,
+  },
+  gridCell: { overflow: "hidden", borderRadius: 12 },
   gridPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center" },
   gridTextCard: {
     flex: 1, padding: 8, justifyContent: "center", alignItems: "flex-start",
