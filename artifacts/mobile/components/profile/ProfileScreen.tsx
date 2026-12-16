@@ -120,7 +120,11 @@ function joinedLabel(ts: string | null) {
 }
 
 function xpInfo(xp: number, gradeName: string | null) {
-  const g = XP_GRADES.find(g => g.name === gradeName) ?? XP_GRADES[0];
+  const stored = XP_GRADES.find(g => g.name === gradeName);
+  const earned = XP_GRADES.find(g => xp >= g.min && xp < g.max) ?? XP_GRADES[0];
+  // The stored grade can lag behind the XP total, so only trust it while the
+  // XP still falls inside that grade's range.
+  const g = stored && xp >= stored.min && xp < stored.max ? stored : earned;
   const progress = g.max === Infinity ? 1 : Math.min(1, Math.max(0, (xp - g.min) / (g.max - g.min)));
   return { grade: g, progress, pct: Math.round(progress * 100) };
 }
@@ -506,10 +510,9 @@ export function ProfileScreen({
   const followState = isFollowing && theyFollowMe ? "friends"
     : !isFollowing && theyFollowMe ? "follow_back"
     : isFollowing ? "following" : "follow";
-  const isFollowFilled = followState === "follow" || followState === "follow_back";
-  const followBg    = followState === "follow" ? accent : followState === "follow_back" ? "#FF9500" : "transparent";
-  const followBrd   = followState === "friends" ? "#34C759" : followState === "following" ? colors.border : followBg;
-  const followTxt   = isFollowFilled ? "#fff" : followState === "friends" ? "#34C759" : colors.text;
+  // One outline treatment for the follow button: green once the two follow each
+  // other, the app accent for every other state.
+  const followTone  = followState === "friends" ? "#34C759" : accent;
   const followLabel = followState === "friends" ? "Friends" : followState === "follow_back" ? "Follow Back"
     : followState === "following" ? "Following" : "Follow";
   const followIcon: any = followState === "friends" ? "heart" : followState === "following" ? "checkmark-circle"
@@ -520,6 +523,16 @@ export function ProfileScreen({
     { id: "posts",    icon: "grid",           label: "Posts"    },
     { id: "articles", icon: "document-text",  label: "Articles" },
     { id: "videos",   icon: "videocam",       label: "Videos"   },
+  ];
+
+  // Posts / Followers / Following share one row beside the avatar.
+  const profileStats = [
+    { label: "Posts", value: counts.posts, expandable: false, locked: false,
+      onPress: () => router.push({ pathname: "/my-posts", params: { userId: id } } as any) },
+    { label: "Followers", value: counts.followers, expandable: true, locked: false,
+      onPress: () => handleExpandStat("followers") },
+    { label: "Following", value: counts.following, expandable: true, locked: profile.is_private,
+      onPress: () => !profile.is_private && handleExpandStat("following") },
   ];
 
   const isOrg = profile.is_organization_verified || profile.is_business_mode;
@@ -584,7 +597,6 @@ export function ProfileScreen({
   const renderProfileIdentity = () => {
     const primaryColor = colors.text;
     const secondaryColor = colors.textSecondary;
-    const inlineFollowText = isFollowFilled ? "#fff" : followTxt;
 
     return (
       <View style={s.profileIdentity}>
@@ -601,31 +613,11 @@ export function ProfileScreen({
               isOrganizationVerified={profile.is_organization_verified}
               size={16}
             />
+            <View style={[s.prestigePill, { backgroundColor: prestige.color + "1A", borderColor: prestige.color + "44" }]}>
+              <Text style={s.prestigeEmoji}>{prestige.emoji}</Text>
+              <Text numberOfLines={1} style={[s.prestigeText, { color: prestige.color }]}>{prestige.label}</Text>
+            </View>
           </View>
-          {!isSelf && user && (
-            <TouchableOpacity
-              style={[
-                s.primaryBtn,
-                s.inlineFollowButton,
-                {
-                  backgroundColor: followBg,
-                  borderColor: followBrd,
-                },
-              ]}
-              onPress={handleFollow}
-              activeOpacity={0.85}
-              disabled={followLoading}
-            >
-              {followLoading ? (
-                <ActivityIndicator size="small" color={inlineFollowText} />
-              ) : (
-                <>
-                  <Ionicons name={followIcon} size={13} color={inlineFollowText} />
-                  <Text style={[s.primaryBtnText, { color: inlineFollowText }]}>{followLabel}</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          )}
         </View>
         <View style={s.handleRow}>
           <TouchableOpacity
@@ -678,19 +670,36 @@ export function ProfileScreen({
           <View style={[s.noCoverNavRow, { paddingTop: navTop }]}>{profileNavControls}</View>
         )}
 
-        {/* Identity remains grouped; actions sit beneath the name/avatar row. */}
+        {/* Avatar and the three counters share the top row; name, bio and the
+            actions stack underneath. */}
         <View style={[s.identityBand, profile.banner_url && s.identityBandWithCover]}>
-          {profile.banner_url ? (
-            <View style={s.identityTopRow}>
-              <View style={s.coverAvatarSpacer} />
-              {renderProfileIdentity()}
+          <View style={s.identityTopRow}>
+            {profile.banner_url ? <View style={s.coverAvatarSpacer} /> : renderProfileAvatar()}
+            <View style={[s.statsRow, profile.banner_url && { marginTop: -(AVATAR_RISE / 2) }]}>
+              {profileStats.map((stat) => {
+                const isExpanded = (stat.label === "Followers" && expandedStat === "followers")
+                  || (stat.label === "Following" && expandedStat === "following");
+                return (
+                  <TouchableOpacity key={stat.label} style={s.statCell} onPress={stat.onPress} activeOpacity={stat.locked ? 1 : 0.65}>
+                    {stat.locked
+                      ? <View style={s.lockedStat}>
+                          <Ionicons name="lock-closed" size={11} color={colors.textMuted} />
+                          <Text style={[s.statNum, { color: colors.textMuted }]}>N/A</Text>
+                        </View>
+                      : <Text style={[s.statNum, { color: isExpanded ? accent : colors.text }]}>{fmtCount(stat.value)}</Text>}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                      <Text style={[s.statLabel, { color: isExpanded ? accent : colors.textMuted }]}>{stat.label}</Text>
+                      {stat.expandable && !stat.locked && (
+                        <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={10} color={isExpanded ? accent : colors.textMuted} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
-          ) : (
-            <View style={s.identityTopRow}>
-              {renderProfileAvatar()}
-              {renderProfileIdentity()}
-            </View>
-          )}
+          </View>
+
+          {renderProfileIdentity()}
 
           {!!profile.bio && (
             <Text style={[s.bio, { color: colors.text }]} numberOfLines={6}>
@@ -698,32 +707,101 @@ export function ProfileScreen({
             </Text>
           )}
 
-          <View style={s.profileActionRow}>
-            <View style={s.identityRight}>
-              {isSelf && (
+          {/* Joined / country / website — one quiet inline row. */}
+          {(profile.created_at || profile.country || profile.website_url) && (
+            <View style={s.metaInlineRow}>
+              {profile.created_at && (
+                <View style={s.metaInlineItem}>
+                  <Ionicons name="calendar" size={12} color={colors.textMuted} />
+                  <Text style={[s.metaInlineText, { color: colors.textMuted }]}>Joined {joinedLabel(profile.created_at)}</Text>
+                </View>
+              )}
+              {profile.country && (
+                <View style={s.metaInlineItem}>
+                  <Ionicons name="location" size={12} color={colors.textMuted} />
+                  <Text style={[s.metaInlineText, { color: colors.textMuted }]}>{profile.country}</Text>
+                </View>
+              )}
+              {!!profile.website_url && (
                 <TouchableOpacity
-                  style={[s.primaryBtn, { backgroundColor: "transparent", borderColor: colors.border }]}
-                  onPress={() => router.push("/profile/edit")} activeOpacity={0.85}>
-                  <Ionicons name="create" size={13} color={colors.text} />
-                  <Text style={[s.primaryBtnText, { color: colors.text }]}>Edit</Text>
+                  style={s.metaInlineItem}
+                  onPress={() => {
+                    const url = /^https?:\/\//i.test(profile.website_url!)
+                      ? profile.website_url!
+                      : `https://${profile.website_url!}`;
+                    openExternalLink(url).catch(() => {});
+                  }}
+                  activeOpacity={0.75}>
+                  <Ionicons name="link" size={12} color={accent} />
+                  <Text style={[s.metaInlineText, { color: accent }]} numberOfLines={1}>
+                    {profile.website_url.replace(/^https?:\/\//, "")}
+                  </Text>
                 </TouchableOpacity>
               )}
             </View>
-          </View>
+          )}
 
-          <View style={s.pillActionRow}>
-              <View style={[s.prestigePill, { backgroundColor: prestige.color + "1A", borderColor: prestige.color + "44" }]}>
-                <Text style={s.prestigeEmoji}>{prestige.emoji}</Text>
-                <Text numberOfLines={1} style={[s.prestigeText, { color: prestige.color }]}>{prestige.label}</Text>
-              </View>
-
-              {!isSelf && user && (
-                <>
+          {/* Also known as — the profile's other handles as chips. */}
+          {aliases.length > 0 && (
+            <View style={s.aliasesRow}>
+              <Ionicons name="at-circle" size={13} color={colors.textMuted} />
+              <Text style={[s.aliasesLabel, { color: colors.textMuted }]}>Also known as:</Text>
+              <View style={s.aliasChips}>
+                {[...aliases, profile.handle].map((a) => (
                   <TouchableOpacity
-                    style={[s.pillIconBtn, { backgroundColor: accent + "18" }]}
-                    onPress={handleMessage} activeOpacity={0.8}>
-                    <Ionicons name="chatbubble" size={17} color={accent} />
+                    key={a}
+                    style={[s.aliasChip, { borderColor: colors.border }]}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setOwnershipHandle(a);
+                    }}>
+                    <Text style={[s.aliasChipText, { color: colors.text }]}>@{a}</Text>
                   </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* Primary actions: follow / friends and message, side by side. */}
+          {(isSelf || user) && (
+            <View style={s.actionButtonsRow}>
+              {isSelf ? (
+                <TouchableOpacity
+                  style={[s.actionBtn, { borderColor: colors.border }]}
+                  onPress={() => router.push("/profile/edit")} activeOpacity={0.85}>
+                  <Ionicons name="create-outline" size={16} color={colors.text} />
+                  <Text style={[s.actionBtnText, { color: colors.text }]}>Edit</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={[s.actionBtn, { borderColor: followTone }]}
+                  onPress={handleFollow} activeOpacity={0.85} disabled={followLoading}>
+                  {followLoading ? (
+                    <ActivityIndicator size="small" color={followTone} />
+                  ) : (
+                    <>
+                      <Ionicons name={followIcon} size={16} color={followTone} />
+                      <Text style={[s.actionBtnText, { color: followTone }]}>{followLabel}</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={[s.actionBtn, { borderColor: accent }]}
+                onPress={isSelf ? handleShareProfile : handleMessage}
+                activeOpacity={0.85}>
+                <Ionicons name={isSelf ? "share-outline" : "chatbubble-outline"} size={16} color={accent} />
+                <Text style={[s.actionBtnText, { color: accent }]}>{isSelf ? "Share" : "Message"}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Gift, storefront and add-to-contacts stay one tap away. */}
+          {(isSelf || user) && (
+            <View style={s.secondaryActionsRow}>
+              {!isSelf && (
+                <>
                   <TouchableOpacity
                     style={[s.pillIconBtn, { backgroundColor: "#FF2D5518" }]}
                     onPress={() => router.push({ pathname: "/app/afugifts", params: { recipientHandle: profile.handle, recipientName: profile.display_name } } as any)}
@@ -740,34 +818,40 @@ export function ProfileScreen({
                   )}
                   <TouchableOpacity
                     style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
-                    onPress={handleShareProfile}
-                    activeOpacity={0.8}>
-                    <Ionicons name="share" size={17} color={colors.text} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
-                    onPress={handleAddToContacts}
-                    activeOpacity={0.8}>
+                    onPress={handleAddToContacts} activeOpacity={0.8}>
                     <Ionicons name="person-add" size={17} color={colors.text} />
                   </TouchableOpacity>
                 </>
               )}
-
               {isSelf && (
-                <>
-                  <TouchableOpacity
-                    style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
-                    onPress={handleShareProfile} activeOpacity={0.8}>
-                    <Ionicons name="share" size={17} color={colors.text} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
-                    onPress={() => router.push("/settings")} activeOpacity={0.8}>
-                    <Ionicons name="settings" size={17} color={colors.text} />
-                  </TouchableOpacity>
-                </>
+                <TouchableOpacity
+                  style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
+                  onPress={() => router.push("/settings")} activeOpacity={0.8}>
+                  <Ionicons name="settings" size={17} color={colors.text} />
+                </TouchableOpacity>
               )}
-          </View>
+            </View>
+          )}
+
+          {/* Progress toward the next grade. */}
+          {(() => {
+            const xp = xpInfo(profile.xp ?? 0, profile.current_grade);
+            return (
+              <View style={[s.xpCard, {
+                backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.045)",
+                borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
+              }]}>
+                <Ionicons name="flash" size={14} color="#F5A623" />
+                <Text style={[s.xpLabel, { color: colors.text }]} numberOfLines={1}>
+                  {xp.grade.name} · {fmtCount(profile.xp ?? 0)} XP
+                </Text>
+                <View style={[s.xpTrack, { backgroundColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)" }]}>
+                  <View style={[s.xpFill, { width: `${xp.pct}%`, backgroundColor: "#F5A623" }]} />
+                </View>
+                <Text style={[s.xpPct, { color: colors.textMuted }]}>{xp.pct}%</Text>
+              </View>
+            );
+          })()}
         </View>
 
         {/* ══════════════════════════════════════════════════════════════ */}
@@ -809,39 +893,6 @@ export function ProfileScreen({
           owner={{ display_name: profile.display_name, avatar_url: profile.avatar_url }}
           onClose={() => setOwnershipHandle(null)}
         />
-
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {/* STATS CARD                                                     */}
-        {/* ══════════════════════════════════════════════════════════════ */}
-        <View style={[s.statsCard, { backgroundColor: cardBg, borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)" }]}>
-          {[
-            { label: "Posts",     value: counts.posts,     expandable: false, onPress: () => router.push({ pathname: "/my-posts", params: { userId: id } } as any) },
-            { label: "Followers", value: counts.followers, expandable: true,  onPress: () => handleExpandStat("followers") },
-            { label: "Following", value: counts.following, expandable: true,  locked: profile.is_private,
-              onPress: () => !profile.is_private && handleExpandStat("following") },
-          ].map((stat, i) => {
-            const isExpanded = (stat.label === "Followers" && expandedStat === "followers") || (stat.label === "Following" && expandedStat === "following");
-            return (
-              <React.Fragment key={stat.label}>
-                {i > 0 && <View style={[s.statDivider, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)" }]} />}
-                <TouchableOpacity style={s.statCell} onPress={stat.onPress} activeOpacity={stat.locked ? 1 : 0.65}>
-                  {stat.locked
-                    ? <View style={s.lockedStat}>
-                        <Ionicons name="lock-closed" size={11} color={colors.textMuted} />
-                        <Text style={[s.statNum, { color: colors.textMuted }]}>N/A</Text>
-                      </View>
-                    : <Text style={[s.statNum, { color: isExpanded ? accent : colors.text }]}>{fmtCount(stat.value)}</Text>}
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                    <Text style={[s.statLabel, { color: isExpanded ? accent : colors.textMuted }]}>{stat.label}</Text>
-                    {stat.expandable && !stat.locked && (
-                      <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={10} color={isExpanded ? accent : colors.textMuted} />
-                    )}
-                  </View>
-                </TouchableOpacity>
-              </React.Fragment>
-            );
-          })}
-        </View>
 
         {/* ══════════════════════════════════════════════════════════════ */}
         {/* INLINE FOLLOWERS / FOLLOWING PANEL                            */}
@@ -942,62 +993,6 @@ export function ProfileScreen({
                 })}
               </View>
             )}
-          </View>
-        )}
-
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {/* META CHIPS                                                     */}
-        {/* ══════════════════════════════════════════════════════════════ */}
-        <View style={s.metaStrip}>
-          {profile.created_at && (
-            <View style={[s.metaChip, { backgroundColor: isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.05)" }]}>
-              <Ionicons name="calendar" size={11} color={colors.textMuted} />
-              <Text style={[s.metaChipText, { color: colors.textMuted }]}>Joined {joinedLabel(profile.created_at)}</Text>
-            </View>
-          )}
-          {profile.country && (
-            <View style={[s.metaChip, { backgroundColor: isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.05)" }]}>
-              <Ionicons name="location" size={11} color={colors.textMuted} />
-              <Text style={[s.metaChipText, { color: colors.textMuted }]}>{profile.country}</Text>
-            </View>
-          )}
-          {!!profile.website_url && (
-            <TouchableOpacity style={[s.metaChip, { backgroundColor: accent + "18" }]}
-              onPress={() => {
-                const url = /^https?:\/\//i.test(profile.website_url!)
-                  ? profile.website_url!
-                  : `https://${profile.website_url!}`;
-                openExternalLink(url).catch(() => {});
-              }}
-              activeOpacity={0.75}>
-              <Ionicons name="link" size={11} color={accent} />
-              <Text style={[s.metaChipText, { color: accent }]} numberOfLines={1}>
-                {profile.website_url.replace(/^https?:\/\//, "")}
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Also known as */}
-        {aliases.length > 0 && (
-          <View style={s.metaRow}>
-            <Ionicons name="at-circle" size={13} color={colors.textMuted} />
-            <Text style={[s.metaBodyText, { color: colors.textMuted }]}>
-              {"Also known as  "}
-              {aliases.map((a, i) => (
-                <Text
-                  key={a}
-                  suppressHighlighting
-                  onPress={() => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setOwnershipHandle(a);
-                  }}
-                  style={{ color: accent, fontFamily: "Inter_600SemiBold" }}
-                >
-                  @{a}{i < aliases.length - 1 ? "  " : ""}
-                </Text>
-              ))}
-            </Text>
           </View>
         )}
 
@@ -1103,14 +1098,22 @@ export function ProfileScreen({
         {/* ════════════════════════════════════════════════════════════════ */}
         {/* TAB BAR                                                          */}
         {/* ════════════════════════════════════════════════════════════════ */}
-        <View style={[s.tabBar, { backgroundColor: cardBg, borderTopColor: colors.border, borderBottomColor: colors.border }]}>
+        <View style={[s.tabBar, { borderTopColor: colors.border }]}>
           {TABS.map(tab => {
             const active = activeTab === tab.id;
             return (
-              <TouchableOpacity key={tab.id} style={s.tabItem} onPress={() => setActiveTab(tab.id)} activeOpacity={0.7}>
-                <Ionicons name={tab.icon as any} size={20} color={active ? accent : colors.textMuted} />
-                <Text style={[s.tabLabel, { color: active ? accent : colors.textMuted }]}>{tab.label}</Text>
-                {active && <View style={[s.tabIndicator, { backgroundColor: accent }]} />}
+              <TouchableOpacity
+                key={tab.id}
+                style={s.tabItem}
+                onPress={() => setActiveTab(tab.id)}
+                activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityLabel={tab.label}
+                accessibilityState={{ selected: active }}
+              >
+                <View style={[s.tabIconWrap, active && { backgroundColor: accent }]}>
+                  <Ionicons name={tab.icon as any} size={21} color={active ? "#fff" : colors.textMuted} />
+                </View>
               </TouchableOpacity>
             );
           })}
@@ -1123,10 +1126,9 @@ export function ProfileScreen({
           <View style={s.gridCenter}><ActivityIndicator color={accent} size="large" /></View>
         ) : gridPosts.length === 0 ? (
           <View style={s.gridCenter}>
-            <View style={[s.emptyIcon, { backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)" }]}>
-              <Ionicons name={activeTab === "videos" ? "videocam" : activeTab === "articles" ? "document-text" : "images"}
-                size={32} color={colors.textMuted} />
-            </View>
+            <Ionicons
+              name={activeTab === "videos" ? "videocam-outline" : activeTab === "articles" ? "document-text-outline" : "images-outline"}
+              size={52} color={colors.textMuted} style={{ marginBottom: 2 }} />
             <Text style={[s.emptyTitle, { color: colors.text }]}>
               {activeTab === "videos" ? "No videos yet" : activeTab === "articles" ? "No articles yet" : "No posts yet"}
             </Text>
@@ -1250,25 +1252,14 @@ const s = StyleSheet.create({
     elevation: 3,
   },
   coverAvatarSpacer: { width: AVATAR_SIZE + 6 },
-  profileIdentity: { flex: 1, minWidth: 0, justifyContent: "center", gap: 4 },
+  // Counters share the avatar row.
+  statsRow: { flex: 1, flexDirection: "row", alignItems: "center", minWidth: 0 },
+  profileIdentity: { minWidth: 0, gap: 4 },
   nameLine: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: 10,
     minWidth: 0,
-  },
-  profileActionRow: {
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  identityRight: {
-    alignItems: "flex-end",
-    justifyContent: "center",
-    flexShrink: 0,
   },
   avatarShell: {
     width: AVATAR_SIZE + 6,
@@ -1290,7 +1281,7 @@ const s = StyleSheet.create({
     gap: 5,
     minWidth: 0,
   },
-  displayName: { fontSize: 17, fontFamily: "Inter_700Bold", letterSpacing: -0.2, flexShrink: 1, minWidth: 0, textAlign: "left" },
+  displayName: { fontSize: 19, fontFamily: "Inter_700Bold", letterSpacing: -0.2, flexShrink: 1, minWidth: 0, textAlign: "left" },
   prestigePill: {
     flexDirection: "row", alignItems: "center", gap: 4,
     paddingHorizontal: 8, paddingVertical: 3,
@@ -1299,13 +1290,28 @@ const s = StyleSheet.create({
   prestigeEmoji: { fontSize: 11 },
   prestigeText: { fontSize: 10.5, fontFamily: "Inter_600SemiBold", flexShrink: 1 },
 
-  primaryBtn: {
-    flexDirection: "row", alignItems: "center", gap: 4,
-    paddingHorizontal: 12, paddingVertical: 7,
-    borderRadius: 20, borderWidth: 1.5,
+  // Side-by-side primary actions.
+  actionButtonsRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4 },
+  actionBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 7, paddingVertical: 13, borderRadius: 14, borderWidth: 1.5,
   },
-  inlineFollowButton: { paddingHorizontal: 9, paddingVertical: 6, flexShrink: 0 },
-  primaryBtnText: { fontSize: 12.5, fontFamily: "Inter_600SemiBold" },
+  actionBtnText: { fontSize: 15.5, fontFamily: "Inter_600SemiBold" },
+  secondaryActionsRow: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 10, marginTop: 2,
+  },
+
+  // Grade progress bar
+  xpCard: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    paddingHorizontal: 12, paddingVertical: 10,
+    borderRadius: 12, borderWidth: 1, marginTop: 4,
+  },
+  xpLabel: { fontSize: 12.5, fontFamily: "Inter_600SemiBold", flexShrink: 0 },
+  xpTrack: { flex: 1, height: 6, borderRadius: 3, overflow: "hidden", minWidth: 36 },
+  xpFill: { height: 6, borderRadius: 3 },
+  xpPct: { fontSize: 11.5, fontFamily: "Inter_600SemiBold", flexShrink: 0 },
 
   handleRow: {
     flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap",
@@ -1337,18 +1343,10 @@ const s = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
 
-  // Stats — flat with hairline borders
-  statsCard: {
-    flexDirection: "row",
-    paddingVertical: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginBottom: 10,
-  },
+  // Stats — plain counters beside the avatar
   statCell: { flex: 1, alignItems: "center", gap: 2 },
-  statNum: { fontSize: 22, fontFamily: "Inter_700Bold", letterSpacing: -0.5 },
+  statNum: { fontSize: 20, fontFamily: "Inter_700Bold", letterSpacing: -0.4 },
   statLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  statDivider: { width: 0.5, marginVertical: 8 },
   lockedStat: { flexDirection: "row", alignItems: "center", gap: 3 },
 
   // Inline expand panel
@@ -1434,24 +1432,24 @@ const s = StyleSheet.create({
 
   // Bio + meta
   bio: {
-    fontSize: 13, fontFamily: "Inter_400Regular",
-    lineHeight: 19, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 14,
+    fontSize: 14.5, fontFamily: "Inter_400Regular",
+    lineHeight: 21, paddingTop: 2,
     minWidth: 0, textAlign: "left",
   },
-  metaStrip: {
-    flexDirection: "row", flexWrap: "wrap", gap: 6,
-    marginHorizontal: 16, marginBottom: 6,
+  // Joined / country / website — inline, no chips
+  metaInlineRow: {
+    flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14,
+    marginTop: 2,
   },
-  metaChip: {
-    flexDirection: "row", alignItems: "center", gap: 4,
-    paddingHorizontal: 9, paddingVertical: 5, borderRadius: 20,
-  },
-  metaChipText: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  metaRow: {
-    flexDirection: "row", alignItems: "center",
-    gap: 5, marginHorizontal: 16, marginBottom: 6, flexWrap: "wrap",
-  },
-  metaBodyText: { fontSize: 13, fontFamily: "Inter_400Regular", flex: 1, minWidth: 0, textAlign: "left" },
+  metaInlineItem: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
+  metaInlineText: { fontSize: 12.5, fontFamily: "Inter_400Regular" },
+
+  // Also known as — outlined handle chips
+  aliasesRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 2 },
+  aliasesLabel: { fontSize: 12.5, fontFamily: "Inter_400Regular" },
+  aliasChips: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  aliasChip: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 20, borderWidth: 1 },
+  aliasChipText: { fontSize: 12, fontFamily: "Inter_500Medium" },
 
   // ── Mutual followers — advanced card ───────────────────────────────────────
   mutualsCard: {
@@ -1499,32 +1497,23 @@ const s = StyleSheet.create({
   },
   mutualSeeAllText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
 
-  // Prestige pill + inline action icons (same row, fills full width of identityLeft)
-  pillActionRow: {
-    flexDirection: "row", alignItems: "center",
-    flexWrap: "nowrap",
-    gap: 4,
-  },
+  // Secondary action icons
   pillIconBtn: {
     width: 36, height: 36, borderRadius: 18,
     alignItems: "center", justifyContent: "center",
     flexShrink: 0,
   },
 
-  // Tab bar
+  // Tab bar — the active tab is a filled shape hanging from the top rule
   tabBar: {
     flexDirection: "row",
-    borderTopWidth: 0.5, borderBottomWidth: 0.5,
-    marginTop: 8,
+    borderTopWidth: 1,
+    marginTop: 10,
   },
-  tabItem: {
-    flex: 1, alignItems: "center", justifyContent: "center",
-    paddingVertical: 9, gap: 2, position: "relative",
-  },
-  tabLabel: { fontSize: 10, fontFamily: "Inter_500Medium" },
-  tabIndicator: {
-    position: "absolute", bottom: 0,
-    left: "15%", right: "15%", height: 2, borderRadius: 2,
+  tabItem: { flex: 1 },
+  tabIconWrap: {
+    height: 58, alignItems: "center", justifyContent: "center",
+    borderBottomLeftRadius: 32, borderBottomRightRadius: 32,
   },
 
   // Grid
@@ -1546,12 +1535,8 @@ const s = StyleSheet.create({
 
   // Empty state
   gridCenter: {
-    alignItems: "center", paddingTop: 48, paddingBottom: 32, gap: 10,
+    alignItems: "center", paddingTop: 44, paddingBottom: 32, gap: 8, paddingHorizontal: 24,
   },
-  emptyIcon: {
-    width: 64, height: 64, borderRadius: 20,
-    alignItems: "center", justifyContent: "center", marginBottom: 4,
-  },
-  emptyTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  emptyBody: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  emptyTitle: { fontSize: 17, fontFamily: "Inter_700Bold", marginTop: 6, textAlign: "center" },
+  emptyBody: { fontSize: 13.5, fontFamily: "Inter_400Regular", textAlign: "center" },
 });
