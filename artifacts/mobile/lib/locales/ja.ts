@@ -85,6 +85,11 @@ const ja: LocaleBundle = {
     "video": "動画",
   },
   phrases: {
+    "Showing results containing different words": "異なる語を含む結果を表示しています",
+    "AI Overview": "AI 概要",
+    "Key Details": "主な詳細",
+    "Show more": "もっと表示",
+    "Show less": "表示を減らす",
     "Group chat": "グループチャット",
     "members": "メンバー",
     "online": "オンライン",

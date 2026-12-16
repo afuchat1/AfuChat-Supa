@@ -85,6 +85,11 @@ const hi: LocaleBundle = {
     "video": "वीडियो"
   },
   phrases: {
+    "Showing results containing different words": "भिन्न शब्दों वाले परिणाम दिखाए जा रहे हैं",
+    "AI Overview": "AI अवलोकन",
+    "Key Details": "मुख्य विवरण",
+    "Show more": "और दिखाएँ",
+    "Show less": "कम दिखाएँ",
     "Group chat": "समूह चैट",
     "members": "सदस्य",
     "online": "ऑनलाइन",

@@ -69,6 +69,7 @@ import VideoPreview from "@/components/ui/VideoPreview";
 import VideoTrimmerModal from "@/components/chat/VideoTrimmerModal";
 import ChatFileAttachmentCard from "@/components/chat/ChatFileAttachmentCard";
 import MessageReactions from "@/components/chat/MessageReactions";
+import { AiMentionText } from "@/components/chat/AiMentionText";
 import { MusicShareCard } from "@/components/music/MusicShareCard";
 import * as Speech from "expo-speech";
 import * as Clipboard from "expo-clipboard";
@@ -1088,7 +1089,14 @@ const AI_EXEC_LABELS: Record<string, string> = {
   follow: "Follow User", unfollow: "Unfollow User",
   subscribe: "Subscribe to Plan", cancel_subscription: "Cancel Subscription",
   convert_nexa: "Convert Currency",
+  open: "Open in AfuChat", search: "Search AfuChat",
 };
+/**
+ * Actions that only change what this user sees. AfuAI runs these itself the
+ * moment it replies — everything else touches money or another account and
+ * still waits for the user to confirm.
+ */
+const AI_FREE_ACTIONS = new Set(["open", "search"]);
 function buildAiExecDesc(actionType: string, params: Record<string, any>): string {
   switch (actionType) {
     case "send_nexa": return `Send ${params.amount || "?"} Nexa to @${params.handle || "?"}${params.message ? `. Message: "${params.message}"` : ""}`;
@@ -1098,6 +1106,8 @@ function buildAiExecDesc(actionType: string, params: Record<string, any>): strin
     case "subscribe": return `Subscribe to ${params.tier ? params.tier.charAt(0).toUpperCase() + params.tier.slice(1) : "?"} plan`;
     case "cancel_subscription": return "Cancel your current premium subscription";
     case "convert_nexa": return `Convert ${params.amount || "?"} Nexa to ACoin`;
+    case "open": return `Open ${params.label || params.route || "in AfuChat"}`;
+    case "search": return `Search AfuChat for "${params.query || params.q || ""}"`;
     default: return `Execute ${actionType}`;
   }
 }
@@ -1207,9 +1217,9 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
           return (
             <View key={i} style={{ flexDirection: "row", gap: 7, paddingLeft: (seg.indent || 0) * 12, marginTop: prev === "text" || prev === "heading" ? 6 : 3 }}>
               <Text style={{ color: Colors.brand, fontSize: fs - 2, lineHeight: fs + 5, marginTop: 1 }}>●</Text>
-              <Text style={{ color: textColor, fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, flex: 1 }}>
-                <AiInlineText text={seg.text} color={textColor} />
-              </Text>
+              <View style={{ flex: 1 }}>
+                <AiMentionText text={seg.text} color={textColor} fontSize={fs} lineHeight={fs + 5} accent={Colors.brand} />
+              </View>
             </View>
           );
         }
@@ -1217,18 +1227,18 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
           return (
             <View key={i} style={{ flexDirection: "row", gap: 7, marginTop: prev === "text" || prev === "heading" ? 6 : 4 }}>
               <Text style={{ color: Colors.brand, fontSize: fs - 1, fontFamily: "Inter_600SemiBold", lineHeight: fs + 5, minWidth: 18 }}>{seg.num}.</Text>
-              <Text style={{ color: textColor, fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, flex: 1 }}>
-                <AiInlineText text={seg.text} color={textColor} />
-              </Text>
+              <View style={{ flex: 1 }}>
+                <AiMentionText text={seg.text} color={textColor} fontSize={fs} lineHeight={fs + 5} accent={Colors.brand} />
+              </View>
             </View>
           );
         }
         if (seg.type === "divider") return <View key={i} style={{ height: 1, backgroundColor: c.border, marginVertical: 6 }} />;
         if (seg.text === "\n") return <View key={i} style={{ height: 6 }} />;
         return (
-          <Text key={i} style={{ color: textColor, fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, marginTop: (prev === "bullet" || prev === "numbered") ? 4 : 0 }}>
-            <AiInlineText text={seg.text} color={textColor} />
-          </Text>
+          <View key={i} style={{ marginTop: (prev === "bullet" || prev === "numbered") ? 4 : 0 }}>
+            <AiMentionText text={seg.text} color={textColor} fontSize={fs} lineHeight={fs + 5} accent={Colors.brand} />
+          </View>
         );
       })}
     </View>
@@ -6144,7 +6154,28 @@ function ChatScreen({ chatId }: { chatId: string }) {
       case "convert_nexa": {
         return { success: false, message: "Nexa conversion is temporarily unavailable while we move it to a server-side transaction." };
       }
-      default: return { success: false, message: `Unknown action: ${ea.actionType}` };
+      case "open": {
+        const route = typeof ea.params.route === "string" ? ea.params.route.trim() : "";
+        if (!route || !isValidInternalRoute(route)) return { success: false, message: "No matching screen" };
+        router.push(route as any);
+        return { success: true, message: `Opened ${ea.params.label || route}` };
+      }
+      case "search": {
+        const query = String(ea.params.query || ea.params.q || "").trim();
+        if (!query) return { success: false, message: "Nothing to search for" };
+        router.push(`/app/afusearch?q=${encodeURIComponent(query)}` as any);
+        return { success: true, message: `Searching for ${query}` };
+      }
+      default: {
+        // Any other action the assistant names is still useful when it carries a
+        // destination — open it instead of failing the whole turn.
+        const route = typeof ea.params.route === "string" ? ea.params.route.trim() : "";
+        if (route && isValidInternalRoute(route)) {
+          router.push(route as any);
+          return { success: true, message: `Opened ${ea.params.label || route}` };
+        }
+        return { success: false, message: "AfuAI can't run this action yet" };
+      }
     }
   }
 
@@ -6707,8 +6738,11 @@ FORMATTING — you can use rich text in your responses:
 SPECIAL TAGS — append these at the end of your response when relevant:
 - [SUGGEST:Follow-up question] — add up to 3 natural follow-up suggestions (e.g. [SUGGEST:What is my Nexa balance?])
 - [ACTION:Button label:/route] — add a tappable in-app navigation button using any valid route from the routes guide above
-- [EXEC:action_type:{"param":"value"}] — in-app action. ONLY use when the user explicitly asks. Explain what you will do in text first, then add the tag.
-  Supported actions:
+- [EXEC:action_type:{"param":"value"}] — in-app action. Explain what you will do in text first, then add the tag.
+  ACTIONS YOU MAY RUN YOURSELF — non-sensitive, they only change what this user sees. Emit one whenever the request calls for it, without asking first:
+  · open: {"route":"/path","label":"Screen name"} — the general-purpose action. Use it for any "take me to / show me / open X" request, with a route from the routes guide above.
+  · search: {"query":"words"} — opens AfuSearch pre-filled with those words.
+  SENSITIVE ACTIONS — only when the user explicitly asks, because they move money, change another account or a subscription:
   · send_nexa: {"handle":"username","amount":100,"message":"optional note"}
   · send_acoin: {"handle":"username","amount":50}
   · follow: {"handle":"username"}
@@ -6751,7 +6785,7 @@ STRICT RULES:
 - NEVER write raw route paths in your text body. If navigation is needed, use [ACTION:...] tags only.
 - When the user asks "how do I [feature]" or "where is [feature]", give clear step-by-step guidance AND add an [ACTION:...] button to navigate there directly.
 - When the user asks about a specific person by name or @handle, always add a [ACTION:View @handle:/@handle] button AND a [ACTION:Search for handle:/app/afusearch?q=handle] button.
-- Only emit [EXEC:...] tags when the user explicitly requests an action. Never act without clear intent.
+- Run a non-sensitive [EXEC:...] action (open, search) whenever it genuinely helps the user get where they asked to go. Emit a sensitive one only when the user explicitly requests it. If no action fits the request, emit none — answer in text and offer the closest [ACTION:...] button instead of a tag that does nothing.
 - [SUGGEST:...] tags should offer meaningful next steps, not repeat the same question.
 - Never be dismissive, preachy, or overly promotional.`;
 
@@ -6827,6 +6861,17 @@ STRICT RULES:
         _aiInvoices: parsed.invoices.length > 0 ? parsed.invoices : undefined,
         _aiExecAction: execAction,
       }, ...prev]);
+      // Non-sensitive actions (opening a screen, starting a search) run on the
+      // spot; the card just reports what happened. Money, follows and
+      // subscriptions keep their confirmation step.
+      if (execAction && AI_FREE_ACTIONS.has(execAction.actionType)) {
+        void executeAfuAiAction(execAction).then((result) => {
+          setMessages((prev) => prev.map((m) => (m.id === replyId ? {
+            ...m,
+            _aiExecAction: { ...execAction, status: result.success ? "success" as const : "failed" as const, result: result.message },
+          } : m)));
+        });
+      }
       // The edge function already stored the reply; only fall back when it
       // could not (e.g. the write itself failed server-side).
       if (!aiTurn.messageId) {

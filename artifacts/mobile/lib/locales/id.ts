@@ -85,6 +85,11 @@ const id: LocaleBundle = {
     "video": "video"
   },
   phrases: {
+    "Showing results containing different words": "Menampilkan hasil yang berisi kata yang berbeda",
+    "AI Overview": "Ikhtisar AI",
+    "Key Details": "Detail utama",
+    "Show more": "Tampilkan lebih banyak",
+    "Show less": "Tampilkan lebih sedikit",
     "Group chat": "Obrolan grup",
     "members": "anggota",
     "online": "daring",

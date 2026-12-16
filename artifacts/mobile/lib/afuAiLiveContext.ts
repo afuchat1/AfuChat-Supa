@@ -8,6 +8,9 @@
  *    and competitions the user follows
  *  - the user's own interest signals, mapped to the AfuChat features that
  *    serve them, so AfuAI can bring those features closer
+ *  - the most-followed accounts on AfuChat and the signed-in user's own
+ *    follower rank, so "who has the most followers?" and "where do I rank?"
+ *    are answered from real data
  *
  * Only public content and the signed-in user's own activity are read. Private
  * accounts, private chats, wallets and other users' account data never enter
@@ -16,6 +19,7 @@
  */
 
 import { supabase } from "@/lib/supabase";
+import { AFUAI_BOT_ID } from "@/lib/afuAiBot";
 import { getFootballData, listFootballFollows } from "@/lib/afuFootball";
 import { listMusicTracks } from "@/lib/afuMusic";
 import { getRankedSearchSuggestions } from "@/lib/searchEngine";
@@ -317,6 +321,141 @@ async function interestSection(profileInterests: string[]): Promise<string> {
   return lines.join("\n");
 }
 
+// ─── Most-followed accounts ──────────────────────────────────────────────────
+
+/**
+ * Follower leaderboard.
+ *
+ * AfuAI is asked "who has the most followers?", "who is the most followed
+ * user?" and "where do I rank by followers?". Search results cannot answer
+ * that, so the ranking is read from the platform's own follower counters.
+ * This block is prepended to every AI turn, so it is kept to about ten lines
+ * and trimmed to a hard character budget.
+ */
+const FOLLOWER_RANK_LIMIT = 10;
+const FOLLOWER_RANK_MAX_CHARS = 800;
+const FOLLOWING_RANK_LIMIT = 3;
+
+type RankedAccount = {
+  handle: string | null;
+  display_name: string | null;
+  follower_count: number | null;
+  following_count: number | null;
+};
+
+/** 12345 → "12,345" without depending on Intl support in every runtime. */
+function groupedNumber(value: unknown): string {
+  const number = Math.max(0, Math.round(Number(value) || 0));
+  return String(number).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+/**
+ * Public accounts only: the same visibility rules the public search RPC and the
+ * user-discovery query already apply (private, hidden-from-search, deleted and
+ * banned accounts excluded), and never the AfuAI bot account, which is not a
+ * person users follow. One `or` group only — PostgREST accepts a single
+ * top-level logic tree per request.
+ */
+function publicAccounts(columns: string, count?: { count: "exact"; head: true }) {
+  return supabase
+    .from("profiles")
+    .select(columns, count)
+    .neq("id", AFUAI_BOT_ID)
+    .eq("is_private", false)
+    .eq("is_banned", false)
+    .eq("account_deleted", false)
+    .or("hide_from_search.is.null,hide_from_search.eq.false")
+    .not("handle", "is", null);
+}
+
+function rankedAccountLine(row: RankedAccount, index: number): string {
+  const handle = clean(row?.handle, 30);
+  if (!handle) return "";
+  const name = clean(row?.display_name, 20);
+  return `${index + 1}. @${handle}${name ? ` — ${name}` : ""} — ${groupedNumber(row?.follower_count)} followers`;
+}
+
+async function followersSection(): Promise<string> {
+  const authResult = await supabase.auth.getUser().catch(() => null);
+  const userId = authResult?.data?.user?.id ?? null;
+
+  const [topResult, followingResult, ownResult] = await Promise.all([
+    publicAccounts("handle, display_name, follower_count")
+      .gt("follower_count", 0)
+      .order("follower_count", { ascending: false })
+      .limit(FOLLOWER_RANK_LIMIT),
+    publicAccounts("handle, following_count")
+      .gt("following_count", 0)
+      .order("following_count", { ascending: false })
+      .limit(FOLLOWING_RANK_LIMIT),
+    userId
+      ? supabase
+        .from("profiles")
+        .select("handle, display_name, follower_count, following_count")
+        .eq("id", userId)
+        .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+
+  if (topResult.error) {
+    console.warn("[AfuAI/live] Follower ranking failed", topResult.error.message);
+    return "The follower ranking could not be loaded. Do not state or guess who has the most followers or following.";
+  }
+
+  const ranked = ((topResult.data ?? []) as unknown as RankedAccount[])
+    .filter((row) => row?.handle);
+  if (!ranked.length) {
+    return "No follower ranking is available right now. Do not state or guess who has the most followers or following.";
+  }
+
+  const own = (ownResult?.data ?? null) as unknown as RankedAccount | null;
+  const ownFollowers = Math.max(0, Math.round(Number(own?.follower_count) || 0));
+  let ownRank: number | null = null;
+  if (own) {
+    try {
+      const { count } = await publicAccounts("id", { count: "exact", head: true })
+        .gt("follower_count", ownFollowers);
+      ownRank = typeof count === "number" ? count + 1 : null;
+    } catch (rankError) {
+      console.warn("[AfuAI/live] Follower rank lookup failed", rankError);
+    }
+  }
+
+  const lead = 'Authoritative for "most followers"/"most followed"/"most following" — never guess; an account not listed is not in the top list:';
+  const rankedLines = ranked
+    .map((row, index) => rankedAccountLine(row, index))
+    .filter(Boolean);
+
+  const followingRows = ((followingResult?.data ?? []) as unknown as RankedAccount[])
+    .filter((row) => row?.handle);
+  if (followingResult?.error) {
+    console.warn("[AfuAI/live] Following ranking failed", followingResult.error.message);
+  }
+  const followingLine = followingRows.length
+    ? `Most following (accounts they follow, not their followers): ${followingRows
+      .map((row) => `@${clean(row.handle, 30)} — ${groupedNumber(row.following_count)}`)
+      .join(" · ")}`
+    : "";
+
+  const ownLine = own
+    ? `This user (@${clean(own.handle, 30) || "no handle"}) — ${groupedNumber(ownFollowers)} followers${ownRank ? ` — rank #${groupedNumber(ownRank)} among public accounts` : ""}`
+    : "";
+
+  // Keep the block inside its budget by dropping ranked rows from the end; the
+  // guidance and the user's own rank are never trimmed.
+  const tail = [followingLine, ownLine].filter(Boolean).join("\n");
+  const budget = FOLLOWER_RANK_MAX_CHARS - lead.length - tail.length - 2;
+  const lines = [lead];
+  let used = 0;
+  for (const line of rankedLines) {
+    if (used + line.length + 1 > budget) break;
+    lines.push(line);
+    used += line.length + 1;
+  }
+  lines.push(tail);
+  return lines.filter(Boolean).join("\n");
+}
+
 // ─── Public API ──────────────────────────────────────────────────────────────
 
 /**
@@ -331,10 +470,14 @@ export async function getAfuAiLiveContext(
 ): Promise<string> {
   if (!force && cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.text;
 
-  const [trending, football, interests] = await Promise.all([
+  const [trending, followers, football, interests] = await Promise.all([
     trendingSection().catch((error) => {
       console.warn("[AfuAI/live] Trending snapshot failed", error?.message || error);
       return "";
+    }),
+    followersSection().catch((error) => {
+      console.warn("[AfuAI/live] Follower ranking failed", error?.message || error);
+      return "The follower ranking could not be loaded. Do not state or guess who has the most followers or following.";
     }),
     footballSection().catch((error) => {
       console.warn("[AfuAI/live] Football snapshot failed", error?.message || error);
@@ -348,6 +491,7 @@ export async function getAfuAiLiveContext(
 
   const text = [
     trending ? `### TRENDING ON AFUCHAT NOW\n${trending}` : "",
+    followers ? `### MOST-FOLLOWED ACCOUNTS (authoritative follower ranking)\n${followers}` : "",
     football ? `### AFUFOOTBALL\n${football}` : "",
     interests ? `### THIS USER'S INTERESTS\n${interests}` : "",
   ]

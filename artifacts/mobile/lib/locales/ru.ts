@@ -85,6 +85,11 @@ const ru: LocaleBundle = {
     "video": "видео"
   },
   phrases: {
+    "Showing results containing different words": "Показаны результаты, содержащие другие слова",
+    "AI Overview": "Обзор ИИ",
+    "Key Details": "Ключевые подробности",
+    "Show more": "Показать больше",
+    "Show less": "Показать меньше",
     "Group chat": "Групповой чат",
     "members": "участники",
     "online": "в сети",

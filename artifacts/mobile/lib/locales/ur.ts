@@ -85,6 +85,11 @@ const ur: LocaleBundle = {
     "video": "ویڈیو"
   },
   phrases: {
+    "Showing results containing different words": "مختلف الفاظ پر مشتمل نتائج دکھائے جا رہے ہیں",
+    "AI Overview": "AI جائزہ",
+    "Key Details": "اہم تفصیلات",
+    "Show more": "مزید دکھائیں",
+    "Show less": "کم دکھائیں",
     "Group chat": "گروپ چیٹ",
     "members": "ممبرز",
     "online": "آن لائن",

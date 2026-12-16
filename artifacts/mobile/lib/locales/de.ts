@@ -85,6 +85,11 @@ const de: LocaleBundle = {
     "video": "Video"
   },
   phrases: {
+    "Showing results containing different words": "Es werden Ergebnisse mit anderen Wörtern angezeigt",
+    "AI Overview": "KI-Übersicht",
+    "Key Details": "Wichtige Details",
+    "Show more": "Mehr anzeigen",
+    "Show less": "Weniger anzeigen",
     "Group chat": "Gruppenchat",
     "members": "Mitglieder",
     "online": "Online",

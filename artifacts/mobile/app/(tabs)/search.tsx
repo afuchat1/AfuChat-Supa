@@ -35,7 +35,8 @@ import { postKey } from "@/lib/postSlug";
 import { getEdgeFnBase, edgeHeadersWithAuth, askAi, AiQuotaError } from "@/lib/aiHelper";
 import { getAiBudget } from "@/lib/featureUsage";
 import { getActivePlanTier } from "@/lib/creatorEntitlements";
-import { SearchAssistantCard } from "@/components/search/SearchAssistantCard";
+import { AiOverviewCard } from "@/components/search/AiOverviewCard";
+import { useLanguage } from "@/context/LanguageContext";
 import { buildNavigationContext, detectNavIntent } from "@/lib/platformKnowledge";
 import { isValidInternalRoute } from "@/lib/routeCatalog";
 import {
@@ -130,8 +131,21 @@ type EventResult   = { id:string; title:string; description:string|null; emoji:s
 type GiftResult    = { id:string; name:string; emoji:string; base_xp_cost:number; rarity:string; description:string|null };
 type MarketResult  = { id:string; kind:"product"|"freelance"|"community"; title:string; desc:string|null; emoji:string|null; image_url:string|null; price:number; badge:string|null; seller_name:string; route:string };
 type JobResult     = { id:string; title:string; job_type:string|null; location:string|null; description:string|null; apply_url:string|null; created_at:string; company_name:string; company_logo:string|null; company_slug:string|null };
-type AiInsight = { summary:string; suggestions:string[]; intent:string; bestCategory:string; keyTerms:string[]; explanation:string; actions:string[]; navigateTo?:string; navigateLabel?:string; directAnswer?:string };
+type AiKeyDetail = { lead: string; detail: string };
+type AiInsight = { summary:string; suggestions:string[]; intent:string; bestCategory:string; keyTerms:string[]; explanation:string; actions:string[]; navigateTo?:string; navigateLabel?:string; directAnswer?:string; keyDetails?:AiKeyDetail[]; differentWords?:string[] };
 type DidYouMeanState = { original: string; suggested: string };
+/**
+ * What the search results actually contain, handed to the search assistant so
+ * its overview is grounded in real platform data instead of guesses. Only the
+ * near-match case carries `originalQuery`.
+ */
+type AiSearchContext = {
+  originalQuery?: string;
+  matchedQuery: string;
+  resultCount: number;
+  categoryCounts: string;
+  topResults: string[];
+};
 type SearchSuggestionItem =
   | { kind: "term"; term: string; score: number; growth: number; engagementRate: number; exactMatch: boolean }
   | { kind: "profile"; profile: SearchProfileSuggestion }
@@ -310,6 +324,71 @@ function findRelatedSearchQuery(query: string, candidates: string[]): string | n
 
 // ─── AI Insight Fetcher ───────────────────────────────────────────────────────
 
+/** Names/counts of what the current search actually returned, for the AI overview. */
+function buildAiSearchContext(
+  matchedQuery: string,
+  results: AllResults,
+  football: FootballSearchResult[],
+  nearMatch: DidYouMeanState | null,
+): AiSearchContext {
+  const counts: string[] = [];
+  const count = (label: string, value: number) => { if (value > 0) counts.push(`${label}: ${value}`); };
+  count("people", results.people.length);
+  count("posts", results.posts.length);
+  count("videos", results.videos.length);
+  count("channels", results.channels.length);
+  count("groups", results.groups.length);
+  count("events", results.events.length);
+  count("gifts", results.gifts.length);
+  count("market", results.market.length);
+  count("jobs", results.jobs.length);
+  count("music", results.music.length);
+  count("football", football.length);
+
+  const top: string[] = [];
+  const push = (line: string) => { if (top.length < 8) top.push(line); };
+  for (const person of results.people.slice(0, 3)) {
+    if (person.kind === "org") {
+      push(`organization page "${person.name}" (@${person.slug})`);
+      continue;
+    }
+    push(`profile ${person.display_name} (@${person.handle}${person.xp ? `, ${formatCompactAmount(person.xp)} XP` : ""})`);
+  }
+  for (const channel of results.channels.slice(0, 2)) {
+    push(`channel "${channel.name}"${channel.handle ? ` (@${channel.handle})` : ""} with ${formatCompactAmount(channel.subscriber_count)} subscribers`);
+  }
+  for (const group of results.groups.slice(0, 2)) {
+    push(`group "${group.name}" with ${formatCompactAmount(group.member_count)} members`);
+  }
+  for (const post of results.posts.slice(0, 3)) {
+    const title = (post.article_title || post.content || "").replace(/\s+/g, " ").trim().slice(0, 70);
+    if (!title) continue;
+    push(`post "${title}" by ${post.author_name || post.author_handle} with ${formatCompactAmount(post.view_count)} views`);
+  }
+  for (const video of results.videos.slice(0, 2)) {
+    const title = (video.content || "").replace(/\s+/g, " ").trim().slice(0, 70);
+    if (!title) continue;
+    push(`video "${title}" by ${video.author_name || video.author_handle} with ${formatCompactAmount(video.view_count)} views`);
+  }
+  for (const event of results.events.slice(0, 2)) push(`event "${event.title}" by ${event.creator_name || event.creator_handle}`);
+  for (const item of results.market.slice(0, 2)) push(`${item.badge} "${item.title}"${item.seller_name ? ` by ${item.seller_name}` : ""}`);
+  for (const job of results.jobs.slice(0, 2)) push(`job "${job.title}" at ${job.company_name}`);
+  for (const track of results.music.slice(0, 2)) push(`music "${track.title}" by ${track.artist || "unknown artist"}`);
+  for (const row of football.slice(0, 3)) push(`football ${row.kind} "${row.name}"`);
+
+  const resultCount =
+    results.people.length + results.posts.length + results.videos.length + results.channels.length
+    + results.groups.length + results.events.length + results.gifts.length + results.market.length
+    + results.jobs.length + results.music.length + football.length;
+  return {
+    originalQuery: nearMatch?.original,
+    matchedQuery,
+    resultCount,
+    categoryCounts: counts.join(", "),
+    topResults: top,
+  };
+}
+
 /** Robustly extract and parse a JSON object from an AI reply that may include markdown fences or prose. */
 function parseAiJson(raw: string): Record<string, any> | null {
   if (!raw) return null;
@@ -326,13 +405,24 @@ function parseAiJson(raw: string): Record<string, any> | null {
   }
 }
 
-async function fetchAiInsight(query: string): Promise<AiInsight | null> {
+async function fetchAiInsight(query: string, context?: AiSearchContext): Promise<AiInsight | null> {
   // Fast path: check for navigation intent locally before hitting AI
   const navIntent = detectNavIntent(query);
 
+  // What the search actually returned, so the overview never invents data.
+  const contextBlock = context
+    ? `
+
+REAL SEARCH DATA for "${context.matchedQuery || query}" — ground every overview claim in it, never invent names, counts or numbers:
+${context.originalQuery ? `- typed words: "${context.originalQuery}" (no exact match found for them)` : ""}
+- total results: ${context.resultCount}
+- results by category: ${context.categoryCounts || "none"}
+- top results: ${context.topResults.length > 0 ? context.topResults.join("; ") : "none"}`
+    : "";
+
   try {
     const raw = await askAi(
-      `Search query: "${query}"`,
+      `Search query: "${query}"${contextBlock}`,
       `You are AfuChat's intelligent search and navigation assistant. Analyze the user's query in context of the AfuChat platform and return a JSON object that helps them find what they need OR navigate directly to the right screen.
 
 ${buildNavigationContext()}
@@ -353,13 +443,15 @@ IMPORTANT — detect the query type:
 3. If the query is a CONTENT SEARCH (looking for users/posts/videos) → set bestCategory and leave navigateTo empty.
 
 Reply ONLY with a single JSON object — no markdown, no code fences, no explanation outside JSON:
-{"summary":"1-2 sentences on what the user wants","intent":"navigation|question|person|content|video|topic|product|service|event|job|gift|community|mixed","bestCategory":"people|posts|videos|channels|events|gifts|market|jobs|all","keyTerms":["term1","term2"],"suggestions":["refined search 1","related search 2"],"explanation":"one sentence on why bestCategory is best","actions":["specific step 1","specific step 2","specific step 3"],"navigateTo":"","navigateLabel":"","directAnswer":""}
+{"summary":"1-2 sentences on what the user wants","intent":"navigation|question|person|content|video|topic|product|service|event|job|gift|community|mixed","bestCategory":"people|posts|videos|channels|events|gifts|market|jobs|all","keyTerms":["term1","term2"],"suggestions":["refined search 1","related search 2"],"explanation":"one sentence on why bestCategory is best","actions":["specific step 1","specific step 2","specific step 3"],"keyDetails":[{"lead":"short bold lead-in","detail":"one concrete sentence grounded in the real search data"}],"differentWords":["matched word"],"navigateTo":"","navigateLabel":"","directAnswer":""}
 
 - navigateTo: exact route path like /app/afupay or /app/afupay?section=airtime (empty string if not a nav query)
 - navigateLabel: short human name for the destination (empty if no nav)
 - directAnswer: concise answer if this is a how-to or feature question (empty if pure content search)
-- actions: 2-3 concrete steps the user should take in AfuChat`,
-      { fast: true, maxTokens: 500, feature: "search" },
+- actions: 2-3 concrete steps the user should take in AfuChat
+- keyDetails: 2-5 entries that summarise what the search actually found (result counts, best category, notable results with their follower/subscriber/view counts). Use ONLY the real search data provided; when no search data is provided, describe what the platform has for these key terms. Leave [] if there is nothing concrete to say.
+- differentWords: when the typed words had no exact match and the results were found for other words, list those matched words (max 4). Otherwise leave [].`,
+      { fast: true, maxTokens: 700, feature: "search" },
     );
     const parsed = parseAiJson(raw);
     if (!parsed) return navIntent ? { summary: `Navigate to ${navIntent.label}`, intent: "navigation", bestCategory: "all", keyTerms: [], suggestions: [], explanation: "", actions: [], navigateTo: navIntent.route, navigateLabel: navIntent.label } : null;
@@ -383,6 +475,16 @@ Reply ONLY with a single JSON object — no markdown, no code fences, no explana
         ? (typeof parsed.navigateLabel === "string" && parsed.navigateLabel ? parsed.navigateLabel : undefined)
         : (destination ? navIntent?.label : undefined),
       directAnswer:  typeof parsed.directAnswer   === "string" && parsed.directAnswer ? parsed.directAnswer : undefined,
+      keyDetails:    Array.isArray(parsed.keyDetails)
+        ? parsed.keyDetails
+            .filter((item: any) => item && typeof item === "object"
+              && typeof item.detail === "string" && item.detail.trim().length > 0)
+            .map((item: any) => ({ lead: typeof item.lead === "string" ? item.lead : "", detail: item.detail }))
+            .slice(0, 6)
+        : [],
+      differentWords: Array.isArray(parsed.differentWords)
+        ? parsed.differentWords.filter((word: any): word is string => typeof word === "string" && word.trim().length > 0).slice(0, 4)
+        : [],
     } as AiInsight;
   } catch (error) {
     // A spent AI allowance is not a failure of search — the caller keeps the
@@ -459,6 +561,7 @@ export function SearchScreen({
 } = {}) {
   const { playMusic, activeMusic } = useGlobalMusicPlayer();
   const { user, subscription } = useAuth();
+  const { t } = useLanguage();
   const { colors: themeColors, isDark: themeIsDark } = useTheme();
   // Shadow the module-level BRAND constant so every reference inside this
   // component (and all its inner functions) uses the user's chosen accent.
@@ -828,7 +931,7 @@ export function SearchScreen({
    * user's shared daily allowance. Signed-out users, and users whose allowance
    * is spent, get plain search results with no assistant card.
    */
-  async function loadAiAssistant(term: string) {
+  async function loadAiAssistant(term: string, context?: AiSearchContext) {
     if (!user || aiBlockedRef.current || term.trim().length < 3) return;
     const tier = getActivePlanTier(subscription) as "free" | "silver" | "gold" | "platinum";
     const budget = await getAiBudget(tier);
@@ -838,7 +941,7 @@ export function SearchScreen({
       return;
     }
     try {
-      const insight = await fetchAiInsight(term.trim());
+      const insight = await fetchAiInsight(term.trim(), context);
       setAiInsight(insight);
     } catch (error) {
       if (error instanceof AiQuotaError) {
@@ -1223,8 +1326,12 @@ export function SearchScreen({
       setFootballResults(footballRows);
       setFootballNotice(providerNotice);
       setLoading(false);
-      if (recordExplicitSubmission && trimmed.length >= 3 && user) {
-        void loadAiAssistant(trimmed);
+      // One AI call per search: the explicit submission, or the corrected
+      // query of a "did you mean" retry (the original search returned nothing
+      // and never reached this line). The context keeps the overview grounded
+      // in what the platform actually returned.
+      if ((recordExplicitSubmission || (fallbackFor && total > 0)) && trimmed.length >= 3 && user) {
+        void loadAiAssistant(trimmed, buildAiSearchContext(trimmed, finalResults, footballRows, fallbackFor ?? null));
       }
       if (fallbackFor) setDidYouMean(total > 0 ? fallbackFor : null);
       if (recordExplicitSubmission && trimmed.length > 0 && publicResultCount > 0 && user) {
@@ -2645,7 +2752,7 @@ export function SearchScreen({
           showsVerticalScrollIndicator={false}
         >
           {(lensResult || lensLoading) && <View style={{ marginBottom: 16 }}><LensCard /></View>}
-          {renderSearchAssistant()}
+          {renderAiOverview()}
           {!!query.trim() && (
             <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>
               No results for <Text style={{ color: colors.text, fontFamily: "Inter_600SemiBold" }}>"{query.trim()}"</Text>
@@ -2702,7 +2809,7 @@ export function SearchScreen({
 
     const tags = trendingHashtags.length > 0
       ? trendingHashtags.slice(0, 8)
-      : (personalizedTags.length > 0 ? personalizedTags : FALLBACK_TAGS).slice(0, 8).map(t => ({ tag: t, count: 0 }));
+      : (personalizedTags.length > 0 ? personalizedTags : FALLBACK_TAGS).slice(0, 8).map((tag) => ({ tag, count: 0 }));
     return (
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: scrollPB + 16 }} showsVerticalScrollIndicator={false}>
         <View style={{ alignItems: "center", paddingTop: 36, paddingHorizontal: 24 }}>
@@ -2749,10 +2856,14 @@ export function SearchScreen({
 
   // ─── Results view ────────────────────────────────────────────────────────────
 
-  function renderSearchAssistant() {
+  /**
+   * The AI Overview sits above the results and replaces the older, flatter
+   * assistant card — the app never shows two AI cards for one search.
+   */
+  function renderAiOverview() {
     if (!aiInsight) return null;
     return (
-      <SearchAssistantCard
+      <AiOverviewCard
         insight={aiInsight}
         onSuggestion={(term) => {
           setQuery(term);
@@ -2784,7 +2895,20 @@ export function SearchScreen({
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: scrollPB }}>
         {didYouMean && (
           <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: isAfuSearch ? 0 : 0.5, borderBottomColor: colors.border }}>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
+            {/* Results-header note: what is listed below matched other words than
+                the ones typed, so the list never looks like exact matches. */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Ionicons name="swap-horizontal-outline" size={13} color={colors.textSecondary} />
+              <Text style={{ color: colors.text, fontSize: 13, fontFamily: "Inter_600SemiBold" }}>
+                {t("Showing results containing different words")}
+              </Text>
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, marginTop: 6 }}>
+              <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 18 }}>"{didYouMean.original}"</Text>
+              <Ionicons name="arrow-forward" size={11} color={colors.textMuted} />
+              <Text style={{ color: BRAND, fontSize: 13, lineHeight: 18, fontFamily: "Inter_600SemiBold" }}>"{didYouMean.suggested}"</Text>
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 8 }}>
               <Text style={{ color: colors.textSecondary, fontSize: 13 }}>No exact match for "{didYouMean.original}". Did you mean</Text>
               <TouchableOpacity
                 accessibilityRole="button"
@@ -2816,7 +2940,7 @@ export function SearchScreen({
 
         {showLens && <LensCard />}
 
-        {renderSearchAssistant()}
+        {renderAiOverview()}
 
         {showImages && (
           <View>
@@ -2973,7 +3097,7 @@ export function SearchScreen({
   function renderDiscovery() {
     const displayTags = trendingHashtags.length > 0
       ? trendingHashtags.slice(0, 10)
-      : (personalizedTags.length > 0 ? personalizedTags : FALLBACK_TAGS).slice(0, 10).map(t => ({ tag: t, count: 0 }));
+      : (personalizedTags.length > 0 ? personalizedTags : FALLBACK_TAGS).slice(0, 10).map((tag) => ({ tag, count: 0 }));
 
     if (isAfuSearch) {
       const feedRows: Array<
@@ -3527,17 +3651,17 @@ export function SearchScreen({
       {hasSearched && !loading && (
         <View style={[ss.tabBar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4, paddingHorizontal: 12 }}>
-            {(isVisualSearchActive ? TABS.filter((item) => item.id === "all" || item.id === "images") : TABS).map((t) => {
-              const active = tab === t.id;
+            {(isVisualSearchActive ? TABS.filter((item) => item.id === "all" || item.id === "images") : TABS).map((tabItem) => {
+              const active = tab === tabItem.id;
               return (
                 <TouchableOpacity
-                  key={t.id}
+                  key={tabItem.id}
                   style={[ss.tabBtn, active && { backgroundColor: BRAND }]}
-                  onPress={() => onTabPress(t.id)}
+                  onPress={() => onTabPress(tabItem.id)}
                   activeOpacity={0.78}
                 >
-                  <Ionicons name={t.icon as any} size={13} color={active ? "#fff" : colors.textMuted} />
-                  <Text style={{ color: active ? "#fff" : colors.textSecondary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>{t.label}</Text>
+                  <Ionicons name={tabItem.icon as any} size={13} color={active ? "#fff" : colors.textMuted} />
+                  <Text style={{ color: active ? "#fff" : colors.textSecondary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>{tabItem.label}</Text>
                 </TouchableOpacity>
               );
             })}

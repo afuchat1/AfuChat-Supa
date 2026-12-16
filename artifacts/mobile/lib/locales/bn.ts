@@ -85,6 +85,11 @@ const bn: LocaleBundle = {
     "video": "ভিডিও"
   },
   phrases: {
+    "Showing results containing different words": "ভিন্ন শব্দ ধারণকারী ফলাফল দেখানো হচ্ছে",
+    "AI Overview": "AI ওভারভিউ",
+    "Key Details": "মূল বিবরণ",
+    "Show more": "আরও দেখান",
+    "Show less": "কম দেখান",
     "Group chat": "গ্রুপ চ্যাট",
     "members": "সদস্য",
     "online": "অনলাইন",
