@@ -1247,13 +1247,13 @@ export function ProfileScreen({
                     <View style={s.gridMetrics}>
                       {(item.view_count ?? 0) > 0 && (
                         <View style={s.gridMetric}>
-                          <Ionicons name="eye" size={11} color="#fff" />
+                          <Ionicons name="eye" size={10} color="#fff" />
                           <Text style={s.gridMetricText}>{fmtCount(item.view_count ?? 0)}</Text>
                         </View>
                       )}
                       {(item.like_count ?? 0) > 0 && (
                         <View style={s.gridMetric}>
-                          <Ionicons name="heart" size={11} color="#fff" />
+                          <Ionicons name="heart" size={10} color="#fff" />
                           <Text style={s.gridMetricText}>{fmtCount(item.like_count ?? 0)}</Text>
                         </View>
                       )}
@@ -1639,16 +1639,15 @@ const s = StyleSheet.create({
   },
   gridCell: { overflow: "hidden", borderRadius: 12 },
   gridPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center" },
+  // One compact pill holds every metric so the row never wraps on narrow cards
   gridMetrics: {
-    position: "absolute", left: 6, right: 6, bottom: 6,
-    flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 5,
-  },
-  gridMetric: {
-    flexDirection: "row", alignItems: "center", gap: 3,
-    paddingHorizontal: 6, paddingVertical: 3, borderRadius: 999,
+    position: "absolute", left: 6, bottom: 6, maxWidth: "94%",
+    flexDirection: "row", alignItems: "center", flexWrap: "nowrap",
+    gap: 6, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999,
     backgroundColor: "rgba(0,0,0,0.5)",
   },
-  gridMetricText: { color: "#fff", fontSize: 10, fontFamily: "Inter_600SemiBold" },
+  gridMetric: { flexDirection: "row", alignItems: "center", gap: 2.5 },
+  gridMetricText: { color: "#fff", fontSize: 9.5, fontFamily: "Inter_600SemiBold" },
   gridTextCard: {
     flex: 1, padding: 8, justifyContent: "center", alignItems: "flex-start",
   },
