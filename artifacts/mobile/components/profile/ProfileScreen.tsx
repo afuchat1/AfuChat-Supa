@@ -523,11 +523,13 @@ export function ProfileScreen({
   ];
 
   const isOrg = profile.is_organization_verified || profile.is_business_mode;
-  // The controls float on the cover, so the cover keeps a clear band for them
-  // above the avatar instead of letting them land on it.
+  // The controls float near the top of the cover. On web nothing of the OS sits
+  // over the page, so they don't need the full safe-area offset there.
+  const navTop = Platform.OS === "web" ? 12 : topInset + NAV_ROW_TOP_GAP;
+  // The cover keeps a clear band for them above the avatar.
   const coverHeight = Math.max(
     PROFILE_COVER_DISPLAY_HEIGHT,
-    topInset + NAV_ROW_TOP_GAP + NAV_BTN_SIZE + NAV_TO_AVATAR_GAP + AVATAR_RISE,
+    navTop + NAV_BTN_SIZE + NAV_TO_AVATAR_GAP + AVATAR_RISE,
   );
   const profileNavControls = (
     <>
@@ -667,13 +669,13 @@ export function ProfileScreen({
             showTopFade={profileStatusTone === "dark"}
             style={[s.coverWrap, { height: coverHeight }]}
           >
-            <View style={[s.navRow, { top: topInset + NAV_ROW_TOP_GAP }]}>{profileNavControls}</View>
+            <View style={[s.navRow, { top: navTop }]}>{profileNavControls}</View>
             <View style={s.coverAvatarOnly}>
               {renderProfileAvatar()}
             </View>
           </ProfileCover>
         ) : (
-          <View style={[s.noCoverNavRow, { paddingTop: topInset + NAV_ROW_TOP_GAP }]}>{profileNavControls}</View>
+          <View style={[s.noCoverNavRow, { paddingTop: navTop }]}>{profileNavControls}</View>
         )}
 
         {/* Identity remains grouped; actions sit beneath the name/avatar row. */}
