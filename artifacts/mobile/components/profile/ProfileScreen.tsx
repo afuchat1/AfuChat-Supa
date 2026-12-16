@@ -23,6 +23,7 @@ import { supabase } from "@/lib/supabase";
 import { postKey } from "@/lib/postSlug";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
+import { useLanguage } from "@/context/LanguageContext";
 import { Avatar } from "@/components/ui/Avatar";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import UserName from "@/components/ui/UserName";
@@ -74,7 +75,11 @@ type FullProfile = {
 type Counts = { followers: number; following: number; posts: number };
 type GridPost = { id: string; image_url: string | null; article_cover_url: string | null; video_url: string | null; post_type: string | null; content?: string | null; article_title?: string | null };
 type MutualUser = { id: string; handle: string; avatar_url: string | null };
-type ExpandUser = { id: string; display_name: string; handle: string; avatar_url: string | null; bio: string | null; is_verified: boolean; is_organization_verified: boolean; acoin: number };
+type ExpandUser = {
+  id: string; display_name: string; handle: string; avatar_url: string | null; bio: string | null;
+  is_verified: boolean; is_organization_verified: boolean; acoin: number;
+  follower_count?: number | null; following_count?: number | null; post_count?: number | null;
+};
 type TabId = "posts" | "articles" | "videos";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -174,6 +179,7 @@ export function ProfileScreen({
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
   const isSelf = user?.id === id;
+  const { t } = useLanguage();
 
   // ── State ─────────────────────────────────────────────────────────────────
   const cached = id ? getProfileCache(id) : null;
@@ -355,7 +361,7 @@ export function ProfileScreen({
 
       const { data: rows } = await supabase
         .from("follows")
-        .select(`${joinCol}, ${profileKey}:profiles!${fkName}(id,display_name,handle,avatar_url,bio,is_verified,is_organization_verified,acoin)`)
+        .select(`${joinCol}, ${profileKey}:profiles!${fkName}(id,display_name,handle,avatar_url,bio,is_verified,is_organization_verified,acoin,follower_count,following_count)`)
         .eq(followCol, id)
         .order("created_at", { ascending: false })
         .limit(6);
@@ -364,7 +370,17 @@ export function ProfileScreen({
         .map((r: any) => r[profileKey])
         .filter(Boolean) as ExpandUser[];
 
-      setExpandedUsers(profiles);
+      // Post counts for the listed people, one lightweight count per profile.
+      if (profiles.length > 0) {
+        const postCounts = await Promise.all(
+          profiles.map((p) =>
+            supabase.from("posts").select("id", { count: "exact", head: true }).eq("author_id", p.id),
+          ),
+        );
+        postCounts.forEach((res, i) => { profiles[i].post_count = res.count ?? 0; });
+      }
+
+      setExpandedUsers([...profiles]);
 
       if (user && profiles.length > 0) {
         const ids = profiles.map((p) => p.id);
@@ -774,6 +790,14 @@ export function ProfileScreen({
                             {eu.is_verified && <Ionicons name="checkmark-circle" size={11} color={accent} />}
                           </View>
                           <Text style={[s.expandCardHandle, { color: colors.textSecondary }]} numberOfLines={1}>@{eu.handle}</Text>
+                          <View style={s.expandCardStats}>
+                            <Text style={[s.expandCardStat, { color: colors.textMuted }]} numberOfLines={1}>
+                              {fmtCount(eu.post_count ?? 0)} {t("profile.posts")}
+                            </Text>
+                            <Text style={[s.expandCardStat, { color: colors.textMuted }]} numberOfLines={1}>
+                              {fmtCount(eu.follower_count ?? 0)} {t("profile.followers")}
+                            </Text>
+                          </View>
                         </View>
                         {!isMe && user && (
                           <TouchableOpacity
@@ -1450,6 +1474,8 @@ const s = StyleSheet.create({
     gap: 6,
   },
   expandCardInfo: { alignItems: "center", width: "100%", gap: 1 },
+  expandCardStats: { alignItems: "center", width: "100%", gap: 1, marginTop: 1 },
+  expandCardStat: { fontSize: 9.5, fontFamily: "Inter_500Medium", textAlign: "center" },
   expandCardNameRow: { flexDirection: "row", alignItems: "center", gap: 3 },
   expandCardName: { fontSize: 12, fontFamily: "Inter_600SemiBold", maxWidth: 68, textAlign: "center" },
   expandCardHandle: { fontSize: 10, fontFamily: "Inter_600SemiBold", textAlign: "center" },
