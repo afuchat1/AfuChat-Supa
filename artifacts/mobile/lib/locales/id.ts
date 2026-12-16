@@ -557,6 +557,9 @@ const id: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "Saluran publik",
+    "profile.followed_by": "Diikuti oleh",
+    "profile.followed_by_sub": "Orang yang Anda ikuti juga mengikuti @{{handle}}",
+    "profile.see_all_followers": "Lihat semua pengikut",
     "compose.min_text_hint": "Tambahkan {{count}} karakter lagi atau lampirkan foto",
     "channel.unavailable_title": "Saluran ini tidak tersedia",
     "channel.unavailable_body": "Mungkin bersifat privat, telah dihapus, atau tautannya salah.",

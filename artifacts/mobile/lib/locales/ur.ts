@@ -529,6 +529,9 @@ const ur: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "عوامی چینل",
+    "profile.followed_by": "کی جانب سے فالو کیا گیا",
+    "profile.followed_by_sub": "آپ جن لوگوں کو فالو کرتے ہیں وہ بھی @{{handle}} کو فالو کرتے ہیں",
+    "profile.see_all_followers": "تمام فالوورز دیکھیں",
     "compose.min_text_hint": "مزید {{count}} حروف شامل کریں یا تصویر منسلک کریں",
     "channel.unavailable_title": "یہ چینل دستیاب نہیں ہے",
     "channel.unavailable_body": "یہ نجی ہو سکتا ہے، حذف ہو چکا ہو، یا لنک غلط ہو۔",

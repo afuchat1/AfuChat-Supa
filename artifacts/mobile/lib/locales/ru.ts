@@ -529,6 +529,9 @@ const ru: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "Публичный канал",
+    "profile.followed_by": "Подписаны",
+    "profile.followed_by_sub": "Люди, на которых вы подписаны, также подписаны на @{{handle}}",
+    "profile.see_all_followers": "Показать всех подписчиков",
     "compose.min_text_hint": "Добавьте ещё {{count}} символов или прикрепите фото",
     "channel.unavailable_title": "Этот канал недоступен",
     "channel.unavailable_body": "Возможно, он приватный, удалён или ссылка неверна.",

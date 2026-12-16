@@ -529,6 +529,9 @@ const bn: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "সর্বজনীন চ্যানেল",
+    "profile.followed_by": "ফলো করেন",
+    "profile.followed_by_sub": "আপনি যাদের ফলো করেন তারাও @{{handle}} কে ফলো করেন",
+    "profile.see_all_followers": "সব ফলোয়ার দেখুন",
     "compose.min_text_hint": "আরও {{count}}টি অক্ষর যোগ করুন বা ছবি সংযুক্ত করুন",
     "channel.unavailable_title": "এই চ্যানেলটি উপলব্ধ নয়",
     "channel.unavailable_body": "এটি ব্যক্তিগত হতে পারে, মুছে ফেলা হয়েছে, বা লিঙ্কটি ভুল হতে পারে।",

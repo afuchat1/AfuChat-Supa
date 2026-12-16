@@ -557,6 +557,9 @@ const pt: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "Canal público",
+    "profile.followed_by": "Seguido por",
+    "profile.followed_by_sub": "Pessoas que você segue também seguem @{{handle}}",
+    "profile.see_all_followers": "Ver todos os seguidores",
     "compose.min_text_hint": "Adicione mais {{count}} caracteres ou anexe uma foto",
     "channel.unavailable_title": "Este canal não está disponível",
     "channel.unavailable_body": "Pode ser privado, ter sido removido ou o link estar incorreto.",

@@ -33,7 +33,6 @@ import { ProfilePrivateView } from "@/app/profile-private";
 import { ContactProfileSkeleton } from "@/components/ui/Skeleton";
 import { getProfileCache, setProfileCache } from "@/lib/profileCache";
 import { findDirectChatId } from "@/lib/directChat";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { showAlert } from "@/lib/alert";
 import { showToast } from "@/lib/toast";
 import * as Haptics from "@/lib/haptics";
@@ -45,6 +44,7 @@ import Colors from "@/constants/colors";
 import { useProfileCoverTone } from "@/hooks/useProfileCoverTone";
 import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
 import { UsernameOwnershipSheet } from "@/components/profile/UsernameOwnershipSheet";
+import { FollowedBySheet } from "@/components/profile/FollowedBySheet";
 import { getFavoriteMusicTrack } from "@/lib/afuMusic";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 
@@ -74,7 +74,7 @@ type FullProfile = {
 
 type Counts = { followers: number; following: number; posts: number };
 type GridPost = { id: string; image_url: string | null; article_cover_url: string | null; video_url: string | null; post_type: string | null; content?: string | null; article_title?: string | null; view_count?: number | null; like_count?: number | null; comment_count?: number | null };
-type MutualUser = { id: string; handle: string; avatar_url: string | null };
+type MutualUser = { id: string; handle: string; avatar_url: string | null; display_name?: string | null };
 type ExpandUser = {
   id: string; display_name: string; handle: string; avatar_url: string | null; bio: string | null;
   is_verified: boolean; is_organization_verified: boolean; acoin: number;
@@ -182,9 +182,7 @@ export function ProfileScreen({
   const [mainPurchased,   setMainPurchased]   = useState(false);
   const [ownershipFor,    setOwnershipFor]    = useState<string | null>(null);
   const [mutuals,         setMutuals]         = useState<MutualUser[]>([]);
-  const [mutualTotal,     setMutualTotal]     = useState(0);
-  const [mutualDismissed, setMutualDismissed] = useState(false);
-  const [mutualExpanded,  setMutualExpanded]  = useState(false);
+  const [followedByOpen,  setFollowedByOpen]  = useState(false);
   const [favoriteTrack,   setFavoriteTrack]   = useState<AfuMusicTrack | null>(null);
   const [allGridPosts,  setAllGridPosts]  = useState<GridPost[]>([]);
   const [gridLoading,   setGridLoading]   = useState(false);
@@ -261,11 +259,9 @@ export function ProfileScreen({
   // ── Load aliases + mutuals ────────────────────────────────────────────────
   useEffect(() => {
     if (!id || loading || typeof profile?.is_private !== "boolean") return;
-    setMutualExpanded(false);
+    setFollowedByOpen(false);
+    setMutuals([]);
     (async () => {
-      const dismissed = await AsyncStorage.getItem(`afu_mutuals_dismissed_${id}`).catch(() => null);
-      setMutualDismissed(dismissed === "1");
-
       const { data: aliasData } = await supabase.from("owned_usernames")
         .select("handle").eq("owner_id", id).limit(8);
       setAliases((aliasData ?? []).map((a: any) => a.handle).filter((h: string) => h !== profile?.handle));
@@ -283,7 +279,6 @@ export function ProfileScreen({
             display_name: m.profiles?.display_name ?? null,
           })).filter((m: MutualUser) => m.handle);
           setMutuals(list);
-          setMutualTotal(list.length);
         }
       }
     })().catch(() => {});
@@ -647,6 +642,28 @@ export function ProfileScreen({
               isOrganizationVerified={profile.is_organization_verified}
               size={16}
             />
+            {/* People you both follow — tiny stack, detail view on tap. */}
+            {!isSelf && mutuals.length > 0 && (
+              <TouchableOpacity
+                style={s.mutualStackBtn}
+                onPress={() => setFollowedByOpen(true)}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel={t("profile.followed_by")}
+              >
+                {mutuals.slice(0, 3).map((m, i) => (
+                  <View
+                    key={m.id}
+                    style={[
+                      s.mutualStackAvatar,
+                      { marginLeft: i > 0 ? -7 : 0, zIndex: 3 - i, borderColor: colors.background },
+                    ]}
+                  >
+                    <Avatar uri={m.avatar_url} name={m.handle} size={20} />
+                  </View>
+                ))}
+              </TouchableOpacity>
+            )}
           </View>
         </View>
         <View style={s.handleRow}>
@@ -1019,6 +1036,14 @@ export function ProfileScreen({
           onClose={() => setOwnershipHandle(null)}
         />
 
+        <FollowedBySheet
+          visible={followedByOpen}
+          onClose={() => setFollowedByOpen(false)}
+          users={mutuals}
+          ownerId={id ?? ""}
+          ownerHandle={profile.handle}
+        />
+
 
         {/* ── Favorite song — only when the profile saved one ──────────── */}
         {favoriteTrack ? (
@@ -1029,95 +1054,6 @@ export function ProfileScreen({
             onOpenTrack={() => router.push("/app/afumusic" as any)}
           />
         ) : null}
-
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {/* MUTUAL FOLLOWERS — advanced social-proof card                 */}
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {!isSelf && mutuals.length > 0 && !mutualDismissed && (
-          <View style={[s.mutualsCard, {
-            backgroundColor: cardBg,
-            borderColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.08)",
-          }]}>
-            {/* ── Header row ── */}
-            <View style={s.mutualsHeader}>
-              {/* Stacked avatars */}
-              <View style={s.mutualsAvatars}>
-                {mutuals.slice(0, 5).map((m, i) => (
-                  <View key={m.id} style={[s.mutualAvatar, { marginLeft: i > 0 ? -10 : 0, zIndex: 10 - i }]}>
-                    <Avatar uri={m.avatar_url} name={m.handle} size={28} />
-                  </View>
-                ))}
-                {mutualTotal > 5 && (
-                  <View style={[s.mutualMoreBadge, { backgroundColor: accent, marginLeft: -10, zIndex: 0 }]}>
-                    <Text style={s.mutualMoreText}>+{mutualTotal - 5}</Text>
-                  </View>
-                )}
-              </View>
-
-              {/* Label */}
-              <View style={{ flex: 1, minWidth: 0, paddingLeft: 10 }}>
-                <Text style={[s.mutualsTitle, { color: colors.text }]} numberOfLines={2}>
-                  {(() => {
-                    const names = mutuals.slice(0, 2).map(m => `@${m.handle}`);
-                    if (mutualTotal === 1) return names[0];
-                    if (mutualTotal === 2) return `${names[0]} & ${names[1]}`;
-                    return `${names.join(", ")} & ${mutualTotal - 2} more`;
-                  })()}
-                </Text>
-                <Text style={[s.mutualsSubtitle, { color: colors.textMuted }]}>
-                  {mutualTotal === 1 ? "follows this person too" : `follow this person`}
-                </Text>
-              </View>
-
-              {/* Controls */}
-              <View style={s.mutualsControls}>
-                <TouchableOpacity
-                  style={[s.mutualsExpandBtn, { backgroundColor: accent + "18" }]}
-                  onPress={() => setMutualExpanded(v => !v)}
-                  activeOpacity={0.7}>
-                  <Ionicons name={mutualExpanded ? "chevron-up" : "chevron-down"} size={13} color={accent} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[s.mutualsDismissBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)" }]}
-                  onPress={async () => {
-                    setMutualDismissed(true);
-                    await AsyncStorage.setItem(`afu_mutuals_dismissed_${id}`, "1");
-                  }}
-                  activeOpacity={0.7}>
-                  <Ionicons name="close" size={13} color={colors.textMuted} />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* ── Expanded list ── */}
-            {mutualExpanded && (
-              <View style={[s.mutualsExpanded, { borderTopColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)" }]}>
-                {mutuals.map((m) => (
-                  <TouchableOpacity
-                    key={m.id}
-                    style={s.mutualRow}
-                    onPress={() => router.push(`/@${m.handle}` as any)}
-                    activeOpacity={0.7}>
-                    <Avatar uri={m.avatar_url} name={m.handle} size={34} />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <UserName userId={m.id} name={(m as any).display_name || `@${m.handle}`} style={[s.mutualRowName, { color: colors.text }]} numberOfLines={1} />
-                      <Text style={[s.mutualRowHandle, { color: colors.textSecondary }]}>@{m.handle}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={13} color={colors.textMuted} />
-                  </TouchableOpacity>
-                ))}
-                <TouchableOpacity
-                  style={[s.mutualSeeAll, { borderTopColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)" }]}
-                  onPress={() => router.push({ pathname: "/followers", params: { userId: id, type: "followers", ownerHandle: profile.handle } } as any)}
-                  activeOpacity={0.7}>
-                  <Text style={[s.mutualSeeAllText, { color: accent }]}>See all followers →</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-        )}
-
-
 
         {/* ════════════════════════════════════════════════════════════════ */}
         {/* TAB BAR                                                          */}
@@ -1572,51 +1508,12 @@ const s = StyleSheet.create({
   },
   aliasChipText: { fontSize: 12.5, fontFamily: "Inter_600SemiBold", lineHeight: 16 },
 
-  // ── Mutual followers — advanced card ───────────────────────────────────────
-  mutualsCard: {
-    marginHorizontal: 16, marginBottom: 10,
-    borderRadius: 16, borderWidth: 1,
-    overflow: "hidden",
+  // ── Mutual followers — tiny avatar stack beside the name ──────────────────
+  mutualStackBtn: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
+  mutualStackAvatar: {
+    width: 24, height: 24, borderRadius: 12, borderWidth: 1.5,
+    overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
-  mutualsHeader: {
-    flexDirection: "row", alignItems: "center",
-    paddingHorizontal: 14, paddingVertical: 12,
-    gap: 2,
-  },
-  mutualsAvatars: { flexDirection: "row", alignItems: "center" },
-  mutualAvatar: { borderRadius: 14, overflow: "hidden" },
-  mutualMoreBadge: {
-    width: 28, height: 28, borderRadius: 14,
-    alignItems: "center", justifyContent: "center",
-    zIndex: 0,
-  },
-  mutualMoreText: { fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff" },
-  mutualsTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", lineHeight: 17, minWidth: 0, textAlign: "left" },
-  mutualsSubtitle: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1, textAlign: "left" },
-  mutualsControls: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: 6 },
-  mutualsExpandBtn: {
-    width: 28, height: 28, borderRadius: 14,
-    alignItems: "center", justifyContent: "center",
-  },
-  mutualsDismissBtn: {
-    width: 28, height: 28, borderRadius: 14,
-    alignItems: "center", justifyContent: "center",
-  },
-  mutualsExpanded: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  mutualRow: {
-    flexDirection: "row", alignItems: "center",
-    paddingHorizontal: 14, paddingVertical: 10, gap: 10,
-  },
-  mutualRowName: { fontSize: 13, fontFamily: "Inter_600SemiBold", minWidth: 0, textAlign: "left" },
-  mutualRowHandle: { fontSize: 11, fontFamily: "Inter_600SemiBold", textAlign: "left" },
-  mutualSeeAll: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14, paddingVertical: 11,
-    alignItems: "center",
-  },
-  mutualSeeAllText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
 
   // Secondary action icons
   pillIconBtn: {

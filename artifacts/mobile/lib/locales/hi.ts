@@ -557,6 +557,9 @@ const hi: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "सार्वजनिक चैनल",
+    "profile.followed_by": "फ़ॉलो करते हैं",
+    "profile.followed_by_sub": "जिन्हें आप फ़ॉलो करते हैं वे भी @{{handle}} को फ़ॉलो करते हैं",
+    "profile.see_all_followers": "सभी फ़ॉलोअर देखें",
     "compose.min_text_hint": "{{count}} और अक्षर जोड़ें या फ़ोटो संलग्न करें",
     "channel.unavailable_title": "यह चैनल उपलब्ध नहीं है",
     "channel.unavailable_body": "यह निजी हो सकता है, हटा दिया गया हो, या लिंक गलत हो सकता है।",

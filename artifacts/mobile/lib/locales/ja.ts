@@ -529,6 +529,9 @@ const ja: LocaleBundle = {
   },
   semantic: {
     "channel.public_label": "公開チャンネル",
+    "profile.followed_by": "フォローされています",
+    "profile.followed_by_sub": "あなたがフォローしている人も @{{handle}} をフォローしています",
+    "profile.see_all_followers": "フォロワーをすべて見る",
     "compose.min_text_hint": "あと{{count}}文字入力するか写真を添付してください",
     "channel.unavailable_title": "このチャンネルは利用できません",
     "channel.unavailable_body": "非公開、削除済み、またはリンクが正しくない可能性があります。",
