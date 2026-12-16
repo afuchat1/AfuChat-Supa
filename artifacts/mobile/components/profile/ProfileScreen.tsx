@@ -17,6 +17,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
+import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import { StatusBar } from "expo-status-bar";
 import { supabase } from "@/lib/supabase";
 import { postKey } from "@/lib/postSlug";
@@ -80,6 +81,8 @@ type TabId = "posts" | "articles" | "videos";
 
 const { width: SW } = Dimensions.get("window");
 const AVATAR_SIZE = 80;
+// Back and options controls share one size so the header reads as a matched pair.
+const NAV_BTN_SIZE = 40;
 const AVATAR_OFFSET = 16; // how far avatar sticks below banner
 const CELL = Math.floor((SW - 3) / 3);
 
@@ -521,24 +524,25 @@ export function ProfileScreen({
   const profileNavControls = (
     <>
       <GlassBackButton
-        style={s.navBtn}
+        size={NAV_BTN_SIZE}
         onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)/discover" as any)}
       />
       {!isSelf && (
-        <TouchableOpacity
-          style={[
-            s.navBtn,
-            !profile.banner_url && { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
-          ]}
-          onPress={() => showAlert(profile.display_name, undefined, [
-            { text: "Report", style: "destructive", onPress: () => {} },
-            { text: "Block",  style: "destructive", onPress: () => {} },
-            { text: "Cancel", style: "cancel" },
-          ])}
-          hitSlop={{ top: 8, left: 10, right: 8, bottom: 8 }}
-        >
-          <Ionicons name="ellipsis-horizontal" size={20} color={profile.banner_url ? "#fff" : colors.text} />
-        </TouchableOpacity>
+        <FloatingGlassSurface style={s.navBtn} contentStyle={s.navBtnContent}>
+          <TouchableOpacity
+            style={s.navBtnPress}
+            onPress={() => showAlert(profile.display_name, undefined, [
+              { text: "Report", style: "destructive", onPress: () => {} },
+              { text: "Block",  style: "destructive", onPress: () => {} },
+              { text: "Cancel", style: "cancel" },
+            ])}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            hitSlop={{ top: 8, left: 10, right: 8, bottom: 8 }}
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color={isDark ? "#FFFFFF" : "#000000"} />
+          </TouchableOpacity>
+        </FloatingGlassSurface>
       )}
     </>
   );
@@ -1207,10 +1211,11 @@ const s = StyleSheet.create({
     paddingBottom: 8,
   },
   navBtn: {
-    width: 32, height: 32, borderRadius: 16,
-    alignItems: "center", justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.35)",
+    width: NAV_BTN_SIZE, height: NAV_BTN_SIZE, borderRadius: NAV_BTN_SIZE / 2,
+    flexShrink: 0,
   },
+  navBtnContent: { flex: 1 },
+  navBtnPress: { flex: 1, alignItems: "center", justifyContent: "center" },
 
   // Identity and actions follow the same hierarchy with or without a cover.
   identityBand: {
