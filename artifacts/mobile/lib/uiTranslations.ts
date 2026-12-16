@@ -171,6 +171,7 @@ const TABLES = withLocales("phrases", {
   sw: {
     "{{count}} AI action left today": "Tendo {{count}} la AI limebaki leo",
     "{{count}} AI actions left today": "Matendo {{count}} ya AI yamebaki leo",
+    "{{used}} of {{limit}} AI actions used today": "{{used}} kati ya {{limit}} matendo ya AI yametumika leo",
     "Upgrade": "Pandisha",
     "You've used today's AI allowance. It resets tomorrow.": "Umetumia kiasi chako cha AI cha leo. Kitarejewa kesho.",
     "Upgrade for more": "Pandisha upate zaidi",
@@ -450,6 +451,7 @@ const TABLES = withLocales("phrases", {
   fr: {
     "{{count}} AI action left today": "Il reste {{count}} action IA aujourd’hui",
     "{{count}} AI actions left today": "Il reste {{count}} actions IA aujourd’hui",
+    "{{used}} of {{limit}} AI actions used today": "{{used}} sur {{limit}} actions IA utilisées aujourd'hui",
     "Upgrade": "Passer à l’offre supérieure",
     "You've used today's AI allowance. It resets tomorrow.": "Vous avez utilisé votre quota IA du jour. Il sera réinitialisé demain.",
     "Upgrade for more": "Passer à l’offre supérieure",
@@ -728,6 +730,7 @@ const TABLES = withLocales("phrases", {
   es: {
     "{{count}} AI action left today": "Te queda {{count}} acción de IA hoy",
     "{{count}} AI actions left today": "Te quedan {{count}} acciones de IA hoy",
+    "{{used}} of {{limit}} AI actions used today": "{{used}} de {{limit}} acciones de IA usadas hoy",
     "Upgrade": "Mejorar plan",
     "You've used today's AI allowance. It resets tomorrow.": "Ya has usado tu cuota de IA de hoy. Se reiniciará mañana.",
     "Upgrade for more": "Mejora para tener más",
@@ -1006,6 +1009,7 @@ const TABLES = withLocales("phrases", {
   ar: {
     "{{count}} AI action left today": "باقي {{count}} إجراء ذكاء اصطناعي اليوم",
     "{{count}} AI actions left today": "باقي {{count}} إجراءات ذكاء اصطناعي اليوم",
+    "{{used}} of {{limit}} AI actions used today": "{{used}} من {{limit}} إجراءات ذكاء اصطناعي مستخدمة اليوم",
     "Upgrade": "ترقية",
     "You've used today's AI allowance. It resets tomorrow.": "لقد استخدمت مخصص الذكاء الاصطناعي لليوم. سيتم تجديده غدًا.",
     "Upgrade for more": "ترقية للحصول على المزيد",
@@ -1284,6 +1288,7 @@ const TABLES = withLocales("phrases", {
   zh: {
     "{{count}} AI action left today": "今天还剩 {{count}} 次 AI 操作",
     "{{count}} AI actions left today": "今天还剩 {{count}} 次 AI 操作",
+    "{{used}} of {{limit}} AI actions used today": "今天已使用 {{used}}/{{limit}} 次 AI 操作",
     "Upgrade": "升级",
     "You've used today's AI allowance. It resets tomorrow.": "你已用完今天的 AI 额度，明天会重置。",
     "Upgrade for more": "升级以获取更多",
@@ -1587,6 +1592,7 @@ const TABLES = withLocales("phrases", {
   am: {
     "{{count}} AI action left today": "{{count}} የAI ተግባር ቀርቷል ለዛሬ",
     "{{count}} AI actions left today": "{{count}} የAI ተግባራት ቀርተዋል ለዛሬ",
+    "{{used}} of {{limit}} AI actions used today": "{{used}} ከ{{limit}} የAI ተግባራት ዛሬ ተጠቅመዋል",
     "Upgrade": "ያሻሽሉ",
     "You've used today's AI allowance. It resets tomorrow.": "የዛሬውን የAI መጠን ተጠቅመዋል። ነገ ይታደሳል።",
     "Upgrade for more": "ለተጨማሪ ያሻሽሉ",
@@ -1866,6 +1872,7 @@ const TABLES = withLocales("phrases", {
   rw: {
     "{{count}} AI action left today": "{{count}} igikorwa cya AI kisigaye uyu munsi",
     "{{count}} AI actions left today": "{{count}} ibikorwa bya AI bisigaye uyu munsi",
+    "{{used}} of {{limit}} AI actions used today": "{{used}} muri {{limit}} ibikorwa bya AI byakoreshejwe uyu munsi",
     "Upgrade": "Kongera urwego",
     "You've used today's AI allowance. It resets tomorrow.": "Warakoreshije umubare wawe wa AI w'uyu munsi wose. Uzawugarurwa ejo.",
     "Upgrade for more": "Kongera urwego kugira ngo ubone byinshi",
@@ -2145,6 +2152,7 @@ const TABLES = withLocales("phrases", {
   lg: {
     "{{count}} AI action left today": "{{count}} kikolwa kya AI kye kisigadde leero",
     "{{count}} AI actions left today": "{{count}} bikolwa bya AI bye bisigadde leero",
+    "{{used}} of {{limit}} AI actions used today": "{{used}} ku {{limit}} bikolwa bya AI ebikozeseddwa leero",
     "Upgrade": "Yongera ku pulani",
     "You've used today's AI allowance. It resets tomorrow.": "Okozesezza ebiragiro byo bya AI bya leero. Birija bizzawo nkya.",
     "Upgrade for more": "Yongera ku pulani okufuna ebisingawo",

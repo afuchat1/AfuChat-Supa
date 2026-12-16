@@ -36,6 +36,7 @@ import { getEdgeFnBase, edgeHeadersWithAuth, askAi, AiQuotaError } from "@/lib/a
 import { getAiBudget } from "@/lib/featureUsage";
 import { getActivePlanTier } from "@/lib/creatorEntitlements";
 import { AiOverviewCard } from "@/components/search/AiOverviewCard";
+import { AiOverviewLockedCard } from "@/components/search/AiOverviewLockedCard";
 import { AiQuotaNotice } from "@/components/ai/AiQuotaNotice";
 import { useAiQuota } from "@/lib/useAiQuota";
 import { useLanguage } from "@/context/LanguageContext";
@@ -874,6 +875,10 @@ export function SearchScreen({
   // The shared daily AI allowance: the search assistant draws from it, and the
   // notice warns before it runs out and offers the upgrade once it has.
   const { budget: aiQuotaBudget, refresh: refreshAiQuota } = useAiQuota();
+  // A spent allowance keeps the overview in place — blurred and locked — rather
+  // than dropping the assistant out of the results.
+  const aiAllowanceSpent =
+    !!aiQuotaBudget && Number.isFinite(aiQuotaBudget.limit) && aiQuotaBudget.remaining <= 0;
   const { t } = useLanguage();
   const { colors: themeColors, isDark: themeIsDark } = useTheme();
   // Shadow the module-level BRAND constant so every reference inside this
@@ -3266,6 +3271,10 @@ export function SearchScreen({
       : (personalizedTags.length > 0 ? personalizedTags : FALLBACK_TAGS).slice(0, 8).map((tag) => ({ tag, count: 0 }));
     return (
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: scrollPB + 16 }} showsVerticalScrollIndicator={false}>
+        {/* Even a search that matched nothing keeps the assistant: its overview
+            explains what the platform does have, or stays locked with the
+            usage once the allowance is spent. */}
+        {renderAiOverview()}
         <View style={{ alignItems: "center", paddingTop: 36, paddingHorizontal: 24 }}>
           {/* Icon cluster */}
           <View style={{ marginBottom: 20, alignItems: "center", justifyContent: "center" }}>
@@ -3319,6 +3328,11 @@ export function SearchScreen({
     // actions run low and offers the upgrade once they are spent, whether or
     // not this particular query produced an overview.
     const quotaNotice = aiQuotaBudget ? <AiQuotaNotice budget={aiQuotaBudget} /> : null;
+    // The allowance is spent: show the overview locked and blurred, with the
+    // usage that spent it, instead of showing no assistant at all.
+    if (aiAllowanceSpent && aiQuotaBudget) {
+      return <AiOverviewLockedCard budget={aiQuotaBudget} />;
+    }
     if (!aiInsight) return quotaNotice;
     // What the results actually contain, so a follow-up question about this
     // overview is answered from the same real data the overview used.
@@ -4020,8 +4034,9 @@ export function SearchScreen({
           <Ionicons name="arrow-forward-outline" size={16} color={colors.textMuted} />
         </TouchableOpacity>
         {/* The assistant answers while the user is still typing — before Enter
-            and before any suggestion is tapped. */}
-        {aiInsight ? renderAiOverview() : null}
+            and before any suggestion is tapped. A spent allowance still shows
+            its locked overview here. */}
+        {aiInsight || aiAllowanceSpent ? renderAiOverview() : null}
         {suggestions.map(renderSuggestionRow)}
       </ScrollView>
     );

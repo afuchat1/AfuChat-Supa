@@ -87,6 +87,7 @@ const id: LocaleBundle = {
   phrases: {
     "{{count}} AI action left today": "Tersisa {{count}} tindakan AI hari ini",
     "{{count}} AI actions left today": "Tersisa {{count}} tindakan AI hari ini",
+    "{{used}} of {{limit}} AI actions used today": "{{used}} dari {{limit}} aksi AI terpakai hari ini",
     "Upgrade": "Tingkatkan paket",
     "You've used today's AI allowance. It resets tomorrow.": "Kuota AI harianmu sudah habis. Kuota akan direset besok.",
     "Upgrade for more": "Upgrade untuk mendapat lebih banyak",

@@ -87,6 +87,7 @@ const hi: LocaleBundle = {
   phrases: {
     "{{count}} AI action left today": "आज {{count}} AI कार्य बचा है",
     "{{count}} AI actions left today": "आज {{count}} AI कार्य बचे हैं",
+    "{{used}} of {{limit}} AI actions used today": "आज {{limit}} में से {{used}} AI क्रियाएँ उपयोग हुईं",
     "Upgrade": "अपग्रेड करें",
     "You've used today's AI allowance. It resets tomorrow.": "आपने आज का AI कोटा खत्म कर दिया है। कल यह रीसेट हो जाएगा।",
     "Upgrade for more": "और पाने के लिए अपग्रेड करें",

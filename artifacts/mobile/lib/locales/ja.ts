@@ -87,6 +87,7 @@ const ja: LocaleBundle = {
   phrases: {
     "{{count}} AI action left today": "今日はあと{{count}}回AIを利用できます",
     "{{count}} AI actions left today": "今日はあと{{count}}回AIを利用できます",
+    "{{used}} of {{limit}} AI actions used today": "本日{{limit}}回中{{used}}回のAI操作を使用済み",
     "Upgrade": "アップグレード",
     "You've used today's AI allowance. It resets tomorrow.": "本日のAI利用枠を使い切りました。明日リセットされます。",
     "Upgrade for more": "もっと使うにはアップグレード",

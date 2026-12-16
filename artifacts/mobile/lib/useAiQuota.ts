@@ -37,11 +37,26 @@ export function useAiQuota(): {
       return;
     }
     try {
-      // Seed the mirror from the server's own counter first, so a fresh device
-      // never shows a full allowance the server will refuse.
+      // The server's own counter is authoritative, so the screen reports
+      // exactly what it will grant: seed the mirror with it and show its
+      // used/limit/remaining rather than a device-local guess.
       const { data } = await supabase.rpc("get_ai_quota");
-      const used = (data as { used?: number } | null)?.used;
-      if (used != null) await syncAiBudget(Number(used));
+      const server = data as
+        | { used?: number; limit?: number; remaining?: number; allowed?: boolean }
+        | null;
+      if (server && server.used != null && server.limit != null) {
+        const used = Number(server.used);
+        const limit = Number(server.limit);
+        await syncAiBudget(used);
+        setBudget({
+          used,
+          limit,
+          remaining: Number(server.remaining ?? Math.max(0, limit - used)),
+          allowed: server.allowed !== false,
+          tier,
+        });
+        return;
+      }
     } catch {
       // Offline or the RPC is unavailable: fall back to the local mirror.
     }

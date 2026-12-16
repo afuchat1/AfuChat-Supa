@@ -87,6 +87,7 @@ const ru: LocaleBundle = {
   phrases: {
     "{{count}} AI action left today": "Осталось {{count}} действие ИИ на сегодня",
     "{{count}} AI actions left today": "Осталось {{count}} действий ИИ на сегодня",
+    "{{used}} of {{limit}} AI actions used today": "Сегодня использовано {{used}} из {{limit}} действий ИИ",
     "Upgrade": "Улучшить план",
     "You've used today's AI allowance. It resets tomorrow.": "Вы израсходовали дневной лимит ИИ. Он обновится завтра.",
     "Upgrade for more": "Улучшите план, чтобы продолжить",
