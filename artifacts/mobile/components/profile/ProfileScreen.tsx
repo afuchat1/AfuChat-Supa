@@ -360,6 +360,13 @@ export function ProfileScreen({
       .slice(0, 3);
   }, [gridPosts]);
 
+  // ── Grid: everything the Trending row is not already highlighting ─────────
+  const visibleGridPosts = React.useMemo(() => {
+    if (trendingPicks.length !== 3) return gridPosts;
+    const picked = new Set(trendingPicks.map(p => p.id));
+    return gridPosts.filter(p => !picked.has(p.id));
+  }, [gridPosts, trendingPicks]);
+
 
   // ── Follow ────────────────────────────────────────────────────────────────
   const handleFollow = useCallback(async () => {
@@ -1232,7 +1239,8 @@ export function ProfileScreen({
         {/* ════════════════════════════════════════════════════════════════ */}
         {gridLoading ? (
           <View style={s.gridCenter}><ActivityIndicator color={accent} size="large" /></View>
-        ) : gridPosts.length === 0 ? (
+        ) : visibleGridPosts.length === 0 ? (
+          trendingPicks.length === 3 ? null : (
           <View style={s.gridCenter}>
             <Ionicons
               name={activeTab === "videos" ? "videocam-outline" : activeTab === "articles" ? "document-text-outline" : "images-outline"}
@@ -1244,9 +1252,10 @@ export function ProfileScreen({
               {isSelf ? "Share something to get started" : "Nothing posted here yet"}
             </Text>
           </View>
+          )
         ) : (
           <View style={s.grid}>
-            {gridPosts.map(item => {
+            {visibleGridPosts.map(item => {
               const isVid     = item.post_type === "video";
               const isArticle = item.post_type === "article";
               // pick the best thumbnail for each post type
