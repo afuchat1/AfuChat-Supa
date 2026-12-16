@@ -349,11 +349,15 @@ export function ProfileScreen({
     return allGridPosts.filter(p => !p.post_type || p.post_type === "post" || p.post_type === "text");
   }, [allGridPosts, activeTab]);
 
-  // ── Trending picks: the active tab's three strongest posts ────────────────
+  // ── Trending picks: the tab's three strongest posts that have an image ────
+  // Text-only posts are never highlighted — the card is a row of artwork.
   const trendingPicks = React.useMemo(() => {
     const score = (p: GridPost) =>
       (p.view_count ?? 0) + (p.like_count ?? 0) * 3 + (p.comment_count ?? 0) * 5;
-    return [...gridPosts].sort((a, b) => score(b) - score(a)).slice(0, 3);
+    return gridPosts
+      .filter(p => !!(p.article_cover_url || p.image_url))
+      .sort((a, b) => score(b) - score(a))
+      .slice(0, 3);
   }, [gridPosts]);
 
 
@@ -1200,33 +1204,26 @@ export function ProfileScreen({
               <Ionicons name="flame" size={15} color={accent} />
               <Text style={[s.trendTitle, { color: colors.text }]}>Trending</Text>
             </View>
-            {trendingPicks.map((item, index) => {
-              const thumb = item.article_cover_url || item.image_url;
-              const label = item.article_title || item.content || "Post";
-              const fallbackIcon = item.post_type === "video" ? "videocam" : item.post_type === "article" ? "document-text" : "image";
-              return (
-                <TouchableOpacity key={item.id} style={s.trendRow} activeOpacity={0.75}
-                  onPress={() => router.push(postDest(item) as any)}>
-                  <Text style={[s.trendRank, { color: accent }]}>{index + 1}</Text>
-                  {thumb
-                    ? <Image source={{ uri: thumb }} style={s.trendThumb} contentFit="cover" />
-                    : <View style={[s.trendThumb, s.trendThumbEmpty, { backgroundColor: colors.backgroundSecondary }]}>
-                        <Ionicons name={fallbackIcon as any} size={16} color={colors.textMuted} />
-                      </View>}
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={[s.trendLabel, { color: colors.text }]} numberOfLines={2}>{label}</Text>
-                    <View style={s.trendStats}>
-                      <Ionicons name="eye" size={10} color={colors.textMuted} />
-                      <Text style={[s.trendStatText, { color: colors.textMuted }]}>{fmtCount(item.view_count ?? 0)}</Text>
-                      <Ionicons name="heart" size={10} color={colors.textMuted} />
-                      <Text style={[s.trendStatText, { color: colors.textMuted }]}>{fmtCount(item.like_count ?? 0)}</Text>
-                      <Ionicons name="chatbubble" size={9} color={colors.textMuted} />
-                      <Text style={[s.trendStatText, { color: colors.textMuted }]}>{fmtCount(item.comment_count ?? 0)}</Text>
+            <View style={s.trendGrid}>
+              {trendingPicks.map((item, index) => {
+                const thumb = item.article_cover_url || item.image_url;
+                return (
+                  <TouchableOpacity key={item.id} style={s.trendTile} activeOpacity={0.8}
+                    onPress={() => router.push(postDest(item) as any)}>
+                    <Image source={{ uri: thumb! }} style={s.trendTileImg} contentFit="cover" />
+                    <View style={[s.trendRankBadge, { backgroundColor: accent }]}>
+                      <Text style={s.trendRankText}>{index + 1}</Text>
                     </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
+                    <View style={s.trendTileStats}>
+                      <Ionicons name="eye" size={9} color="#fff" />
+                      <Text style={s.trendTileStatText}>{fmtCount(item.view_count ?? 0)}</Text>
+                      <Ionicons name="heart" size={9} color="#fff" />
+                      <Text style={s.trendTileStatText}>{fmtCount(item.like_count ?? 0)}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
         )}
 
@@ -1689,13 +1686,27 @@ const s = StyleSheet.create({
   },
   trendHead: { flexDirection: "row", alignItems: "center", gap: 6 },
   trendTitle: { fontSize: 13.5, fontFamily: "Inter_700Bold" },
-  trendRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  trendRank: { width: 12, textAlign: "center", fontSize: 13, fontFamily: "Inter_700Bold" },
-  trendThumb: { width: 42, height: 42, borderRadius: 10 },
-  trendThumbEmpty: { alignItems: "center", justifyContent: "center" },
-  trendLabel: { fontSize: 12.5, fontFamily: "Inter_600SemiBold", lineHeight: 16 },
-  trendStats: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },
-  trendStatText: { fontSize: 10.5, fontFamily: "Inter_500Medium", marginRight: 4 },
+  // The picks sit in one horizontal row of equal, portrait image cards.
+  trendGrid: { flexDirection: "row", gap: 8 },
+  trendTile: {
+    flexBasis: 0, flexGrow: 1, flexShrink: 1,
+    aspectRatio: 1 / 1.2, borderRadius: 12, overflow: "hidden",
+    backgroundColor: "rgba(0,0,0,0.06)",
+  },
+  trendTileImg: { width: "100%", height: "100%" },
+  trendRankBadge: {
+    position: "absolute", top: 5, left: 5,
+    width: 16, height: 16, borderRadius: 8,
+    alignItems: "center", justifyContent: "center",
+  },
+  trendRankText: { color: "#fff", fontSize: 10, fontFamily: "Inter_700Bold" },
+  trendTileStats: {
+    position: "absolute", bottom: 5, left: 5,
+    flexDirection: "row", alignItems: "center", gap: 3,
+    paddingHorizontal: 6, paddingVertical: 2,
+    borderRadius: 999, backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  trendTileStatText: { color: "#fff", fontSize: 9.5, fontFamily: "Inter_600SemiBold", marginRight: 3 },
 
   // Grid
   grid: {
