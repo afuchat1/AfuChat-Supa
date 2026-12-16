@@ -641,13 +641,12 @@ export function ProfileScreen({
 
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
-      <StatusBar
-        style={
-          profile.banner_url
-            ? profileStatusTone === "light" ? "dark" : "light"
-            : isDark ? "light" : "dark"
-        }
-      />
+      {/* The status bar and the header controls sit on the app background, never
+          on the cover, so they always keep the theme's contrast. */}
+      <StatusBar style={isDark ? "light" : "dark"} />
+      {/* Header controls own a fixed row above the cover: they can never land on
+          the banner or the avatar, and stay reachable while the page scrolls. */}
+      <View style={[s.headerBar, { paddingTop: topInset + 6 }]}>{profileNavControls}</View>
       <ScrollView showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
@@ -659,14 +658,11 @@ export function ProfileScreen({
             showTopFade={profileStatusTone === "dark"}
             style={[s.coverWrap, { height: coverHeight }]}
           >
-            <View style={[s.navRow, { top: topInset + 6 }]}>{profileNavControls}</View>
             <View style={s.coverAvatarOnly}>
               {renderProfileAvatar()}
             </View>
           </ProfileCover>
-        ) : (
-          <View style={[s.noCoverNavRow, { paddingTop: topInset + 6 }]}>{profileNavControls}</View>
-        )}
+        ) : null}
 
         {/* Identity remains grouped; actions sit beneath the name/avatar row. */}
         <View style={[s.identityBand, profile.banner_url && s.identityBandWithCover]}>
@@ -1197,13 +1193,8 @@ const s = StyleSheet.create({
 
   // Cover photo (short + rectangular)
   coverWrap: { width: "100%", overflow: "visible", zIndex: 2, elevation: 2 },
-  // Floating back button inside cover
-  navRow: {
-    position: "absolute", left: 12, right: 12,
-    flexDirection: "row", alignItems: "center",
-    justifyContent: "space-between",
-  },
-  noCoverNavRow: {
+  // Fixed header row above the cover: back on the left, options on the right.
+  headerBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
