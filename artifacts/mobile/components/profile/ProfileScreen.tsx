@@ -959,38 +959,27 @@ export function ProfileScreen({
           )}
 
           {/* Gift, storefront and add-to-contacts stay one tap away. */}
-          {(isSelf || user) && (
+          {!isSelf && user && (
             <View style={s.secondaryActionsRow}>
-              {!isSelf && (
-                <>
-                  <TouchableOpacity
-                    style={[s.pillIconBtn, { backgroundColor: "#FF2D5518" }]}
-                    onPress={() => router.push({ pathname: "/app/afugifts", params: { recipientHandle: profile.handle, recipientName: profile.display_name } } as any)}
-                    activeOpacity={0.8}>
-                    <Ionicons name="gift" size={17} color="#FF2D55" />
-                  </TouchableOpacity>
-                  {isOrg && (
-                    <TouchableOpacity
-                      style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
-                      onPress={() => router.push({ pathname: "/app/afumarket", params: { section: "storefront", userId: id } } as any)}
-                      activeOpacity={0.8}>
-                      <Ionicons name="storefront" size={17} color={colors.text} />
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity
-                    style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
-                    onPress={handleAddToContacts} activeOpacity={0.8}>
-                    <Ionicons name="person-add" size={17} color={colors.text} />
-                  </TouchableOpacity>
-                </>
-              )}
-              {isSelf && (
+              <TouchableOpacity
+                style={[s.pillIconBtn, { backgroundColor: "#FF2D5518" }]}
+                onPress={() => router.push({ pathname: "/app/afugifts", params: { recipientHandle: profile.handle, recipientName: profile.display_name } } as any)}
+                activeOpacity={0.8}>
+                <Ionicons name="gift" size={17} color="#FF2D55" />
+              </TouchableOpacity>
+              {isOrg && (
                 <TouchableOpacity
                   style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
-                  onPress={() => router.push("/settings")} activeOpacity={0.8}>
-                  <Ionicons name="settings" size={17} color={colors.text} />
+                  onPress={() => router.push({ pathname: "/app/afumarket", params: { section: "storefront", userId: id } } as any)}
+                  activeOpacity={0.8}>
+                  <Ionicons name="storefront" size={17} color={colors.text} />
                 </TouchableOpacity>
               )}
+              <TouchableOpacity
+                style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
+                onPress={handleAddToContacts} activeOpacity={0.8}>
+                <Ionicons name="person-add" size={17} color={colors.text} />
+              </TouchableOpacity>
             </View>
           )}
 
