@@ -637,6 +637,28 @@ export function ProfileScreen({
                 ))}
               </TouchableOpacity>
             )}
+            {/* Gift and storefront sit pinned beside the name, so a long name
+                truncates instead of pushing them out of the row. */}
+            {!isSelf && user && (
+              <>
+                <TouchableOpacity
+                  style={[s.nameIconBtn, { backgroundColor: "#FF2D5518" }]}
+                  onPress={() => router.push({ pathname: "/app/afugifts", params: { recipientHandle: profile.handle, recipientName: profile.display_name } } as any)}
+                  activeOpacity={0.8}
+                  accessibilityRole="button">
+                  <Ionicons name="gift" size={13} color="#FF2D55" />
+                </TouchableOpacity>
+                {isOrg && (
+                  <TouchableOpacity
+                    style={[s.nameIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
+                    onPress={() => router.push({ pathname: "/app/afumarket", params: { section: "storefront", userId: id } } as any)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button">
+                    <Ionicons name="storefront" size={13} color={colors.text} />
+                  </TouchableOpacity>
+                )}
+              </>
+            )}
           </View>
         </View>
         <View style={s.handleRow}>
@@ -928,26 +950,6 @@ export function ProfileScreen({
                 <Ionicons name={isSelf ? "share-outline" : "chatbubble-outline"} size={17} color="#FFFFFF" />
                 <Text style={[s.actionBtnText, { color: "#FFFFFF" }]}>{isSelf ? "Share" : "Message"}</Text>
               </TouchableOpacity>
-            </View>
-          )}
-
-          {/* Gift and storefront stay one tap away. */}
-          {!isSelf && user && (
-            <View style={s.secondaryActionsRow}>
-              <TouchableOpacity
-                style={[s.pillIconBtn, { backgroundColor: "#FF2D5518" }]}
-                onPress={() => router.push({ pathname: "/app/afugifts", params: { recipientHandle: profile.handle, recipientName: profile.display_name } } as any)}
-                activeOpacity={0.8}>
-                <Ionicons name="gift" size={17} color="#FF2D55" />
-              </TouchableOpacity>
-              {isOrg && (
-                <TouchableOpacity
-                  style={[s.pillIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)" }]}
-                  onPress={() => router.push({ pathname: "/app/afumarket", params: { section: "storefront", userId: id } } as any)}
-                  activeOpacity={0.8}>
-                  <Ionicons name="storefront" size={17} color={colors.text} />
-                </TouchableOpacity>
-              )}
             </View>
           )}
 
@@ -1317,9 +1319,11 @@ const s = StyleSheet.create({
   },
   actionBtnQuiet: { borderWidth: 0 },
   actionBtnText: { fontSize: 15.5, fontFamily: "Inter_700Bold" },
-  secondaryActionsRow: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 10, marginTop: 2,
+  // Gift / storefront chips pinned beside the name.
+  nameIconBtn: {
+    width: 26, height: 26, borderRadius: 13,
+    alignItems: "center", justifyContent: "center",
+    flexShrink: 0,
   },
 
   handleRow: {
@@ -1472,12 +1476,6 @@ const s = StyleSheet.create({
     overflow: "hidden", alignItems: "center", justifyContent: "center",
   },
 
-  // Secondary action icons
-  pillIconBtn: {
-    width: 36, height: 36, borderRadius: 18,
-    alignItems: "center", justifyContent: "center",
-    flexShrink: 0,
-  },
 
   // Tab bar — small rounded pills, the active one filled with the accent
   tabBar: {
