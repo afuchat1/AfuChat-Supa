@@ -88,7 +88,7 @@ const NAV_TO_AVATAR_GAP = 10;   // controls → avatar
 const AVATAR_RISE = AVATAR_SIZE / 2 + 2; // how far the avatar rises into the cover
 const AVATAR_OFFSET = 16; // how far avatar sticks below banner
 const AVATAR_OVERHANG = AVATAR_SIZE / 2 + 4; // avatar drop below the cover edge
-const STAT_ROW_H = 44; // counters row height — centred on the cover edge
+const STAT_ROW_H = 50; // counters row height — centred on the cover edge
 const CELL = Math.floor((SW - 3) / 3);
 
 const MONTHS = ["January","February","March","April","May","June",
@@ -690,7 +690,7 @@ export function ProfileScreen({
                         </View>
                       : <Text style={[s.statNum, { color: isExpanded ? accent : colors.text }]}>{fmtCount(stat.value)}</Text>}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                      <Text style={[s.statLabel, { color: isExpanded ? accent : colors.textMuted }]}>{stat.label}</Text>
+                      <Text style={[s.statLabel, { color: isExpanded ? accent : colors.text }]}>{stat.label}</Text>
                       {stat.expandable && !stat.locked && (
                         <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={10} color={isExpanded ? accent : colors.textMuted} />
                       )}
@@ -1370,9 +1370,9 @@ const s = StyleSheet.create({
   },
 
   // Stats — plain counters beside the avatar
-  statCell: { flex: 1, alignItems: "center", gap: 2 },
-  statNum: { fontSize: 20, fontFamily: "Inter_700Bold", letterSpacing: -0.4 },
-  statLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  statCell: { flex: 1, alignItems: "center", gap: 3 },
+  statNum: { fontSize: 23, fontFamily: "Inter_700Bold", letterSpacing: -0.5 },
+  statLabel: { fontSize: 12.5, fontFamily: "Inter_700Bold", letterSpacing: 0.1 },
   lockedStat: { flexDirection: "row", alignItems: "center", gap: 3 },
 
   // Inline expand panel
