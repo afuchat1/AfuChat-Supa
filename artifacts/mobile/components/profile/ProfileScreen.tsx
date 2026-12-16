@@ -73,7 +73,7 @@ type FullProfile = {
 };
 
 type Counts = { followers: number; following: number; posts: number };
-type GridPost = { id: string; image_url: string | null; article_cover_url: string | null; video_url: string | null; post_type: string | null; content?: string | null; article_title?: string | null; view_count?: number | null; like_count?: number | null };
+type GridPost = { id: string; image_url: string | null; article_cover_url: string | null; video_url: string | null; post_type: string | null; content?: string | null; article_title?: string | null; view_count?: number | null; like_count?: number | null; comment_count?: number | null };
 type MutualUser = { id: string; handle: string; avatar_url: string | null };
 type ExpandUser = {
   id: string; display_name: string; handle: string; avatar_url: string | null; bio: string | null;
@@ -320,7 +320,19 @@ export function ProfileScreen({
       .or("visibility.eq.public,visibility.eq.followers,visibility.is.null")
       .order("created_at", { ascending: false })
       .limit(90)
-      .then(({ data }) => { setAllGridPosts((data as GridPost[]) ?? []); setGridLoading(false); }, () => { setAllGridPosts([]); setGridLoading(false); });
+      .then(async ({ data }) => {
+        const posts = (data as GridPost[]) ?? [];
+        setAllGridPosts(posts);
+        setGridLoading(false);
+        // Comment counts come from post_replies; tally them for the loaded posts.
+        if (posts.length === 0) return;
+        const { data: replyRows } = await supabase
+          .from("post_replies").select("post_id").in("post_id", posts.map(p => p.id));
+        if (!replyRows) return;
+        const counts: Record<string, number> = {};
+        for (const r of replyRows as any[]) counts[r.post_id] = (counts[r.post_id] ?? 0) + 1;
+        setAllGridPosts(prev => prev.map(p => ({ ...p, comment_count: counts[p.id] ?? 0 })));
+      }, () => { setAllGridPosts([]); setGridLoading(false); });
   }, [id, loading, profile?.is_private, isFollowing, isSelf]);
 
   // ── Derive visible posts for the active tab (instant, no network) ─────────
@@ -1231,7 +1243,7 @@ export function ProfileScreen({
                   )}
 
                   {/* Engagement — only the metrics this post actually has */}
-                  {(item.view_count ?? 0) > 0 || (item.like_count ?? 0) > 0 ? (
+                  {(item.view_count ?? 0) > 0 || (item.like_count ?? 0) > 0 || (item.comment_count ?? 0) > 0 ? (
                     <View style={s.gridMetrics}>
                       {(item.view_count ?? 0) > 0 && (
                         <View style={s.gridMetric}>
@@ -1243,6 +1255,12 @@ export function ProfileScreen({
                         <View style={s.gridMetric}>
                           <Ionicons name="heart" size={11} color="#fff" />
                           <Text style={s.gridMetricText}>{fmtCount(item.like_count ?? 0)}</Text>
+                        </View>
+                      )}
+                      {(item.comment_count ?? 0) > 0 && (
+                        <View style={s.gridMetric}>
+                          <Ionicons name="chatbubble" size={10} color="#fff" />
+                          <Text style={s.gridMetricText}>{fmtCount(item.comment_count ?? 0)}</Text>
                         </View>
                       )}
                     </View>
@@ -1622,8 +1640,8 @@ const s = StyleSheet.create({
   gridCell: { overflow: "hidden", borderRadius: 12 },
   gridPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center" },
   gridMetrics: {
-    position: "absolute", left: 6, bottom: 6,
-    flexDirection: "row", alignItems: "center", gap: 5,
+    position: "absolute", left: 6, right: 6, bottom: 6,
+    flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 5,
   },
   gridMetric: {
     flexDirection: "row", alignItems: "center", gap: 3,
