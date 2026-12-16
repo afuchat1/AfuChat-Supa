@@ -15,7 +15,7 @@ import { AppState, BackHandler, Linking, LogBox, Platform, Pressable, ScrollView
 import { runAfterIdle } from "@/lib/runAfterIdle";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
-import { router, Stack, useGlobalSearchParams, usePathname, useRootNavigationState } from "expo-router";
+import { router, Stack, useGlobalSearchParams, usePathname, useRootNavigationState, useSegments } from "expo-router";
 import {
   DarkTheme as RouterDarkTheme,
   DefaultTheme as RouterDefaultTheme,
@@ -333,6 +333,7 @@ function GlobalBottomNav() {
 function GlobalMusicDock() {
   const { session, user } = useAuth();
   const pathname = usePathname();
+  const segments = useSegments();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isDesktop = Platform.OS === "web" && width >= 980;
@@ -348,11 +349,18 @@ function GlobalMusicDock() {
       appNavVisible ||
       pathname.startsWith("/file-manager"));
 
+  // Public profiles (/@handle and the legacy /contact/<id> link) never carry
+  // the shell player.
+  const onPublicProfile =
+    segments[0] === "[handle]" ||
+    (segments[0] === "contact" && segments[1] === "[id]");
+
   // The chat composer renders the bar inside its own input container, AfuSearch
   // renders it under its search field, and full-screen surfaces (video feed,
   // story viewer/camera, calls) own the whole screen, so the shell never
   // overlays them.
   const ownsMusicBar =
+    onPublicProfile ||
     ["/chat/", "/video/", "/stories/", "/call/"].some((prefix) => pathname.startsWith(prefix)) ||
     pathname.startsWith("/app/afusearch");
   if (ownsMusicBar) return null;
