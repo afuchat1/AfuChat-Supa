@@ -26,6 +26,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/context/LanguageContext";
 import { Avatar } from "@/components/ui/Avatar";
+import { AvatarViewer } from "@/components/ui/AvatarViewer";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import UserName from "@/components/ui/UserName";
 import { ProfileNotFoundView } from "@/app/profile-not-found";
@@ -45,7 +46,8 @@ import { useProfileCoverTone } from "@/hooks/useProfileCoverTone";
 import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
 import { UsernameOwnershipSheet } from "@/components/profile/UsernameOwnershipSheet";
 import { FollowedBySheet } from "@/components/profile/FollowedBySheet";
-import { AvatarCharacter, RARITY_COLORS, fetchEquippedCharacter } from "@/lib/avatarStudio";
+import { EMPTY_FIGURE, RARITY_COLORS, WornFigure, fetchWornFigure } from "@/lib/avatarStudio";
+import { ProfileAvatar } from "@/components/avatar/ProfileAvatar";
 import { getFavoriteMusicTrack } from "@/lib/afuMusic";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 
@@ -185,7 +187,7 @@ export function ProfileScreen({
   const [mutuals,         setMutuals]         = useState<MutualUser[]>([]);
   const [followedByOpen,  setFollowedByOpen]  = useState(false);
   const [favoriteTrack,   setFavoriteTrack]   = useState<AfuMusicTrack | null>(null);
-  const [avatarStatus,    setAvatarStatus]    = useState<AvatarCharacter | null>(null);
+  const [wornFigure,      setWornFigure]      = useState<WornFigure>(EMPTY_FIGURE);
   const [allGridPosts,  setAllGridPosts]  = useState<GridPost[]>([]);
   const [gridLoading,   setGridLoading]   = useState(false);
   const [activeTab,         setActiveTab]         = useState<TabId>("posts");
@@ -258,16 +260,17 @@ export function ProfileScreen({
     return () => { active = false; };
   }, [favoriteVisible, id]);
 
-  // ── Worn figurine — the rank is a public status symbol ───────────────────
+  // ── Worn figurine — the profile picture and a public status symbol ───────
   useEffect(() => {
     let active = true;
-    setAvatarStatus(null);
+    setWornFigure(EMPTY_FIGURE);
     if (!id || loading) return;
-    fetchEquippedCharacter(id)
-      .then((character) => { if (active) setAvatarStatus(character); })
+    fetchWornFigure(id)
+      .then((figure) => { if (active) setWornFigure(figure); })
       .catch(() => {});
     return () => { active = false; };
   }, [id, loading]);
+  const avatarStatus = wornFigure.character;
 
   // ── Load aliases + mutuals ────────────────────────────────────────────────
   useEffect(() => {
@@ -597,7 +600,8 @@ export function ProfileScreen({
         },
       ]}
     >
-      <Avatar
+      <ProfileAvatar
+        figure={wornFigure}
         uri={profile.avatar_url}
         name={profile.display_name}
         size={AVATAR_SIZE}
@@ -988,37 +992,15 @@ export function ProfileScreen({
         </View>
 
         {/* ══════════════════════════════════════════════════════════════ */}
-        {/* AVATAR FULLSCREEN MODAL                                       */}
+        {/* AVATAR FULLSCREEN VIEWER                                      */}
         {/* ══════════════════════════════════════════════════════════════ */}
-        <Modal
+        <AvatarViewer
           visible={avatarModalVisible}
-          transparent
-          animationType="none"
-          onRequestClose={() => setAvatarModalVisible(false)}>
-          <TouchableOpacity
-            style={s.avatarModalBg}
-            activeOpacity={1}
-            onPress={() => setAvatarModalVisible(false)}>
-            {profile.avatar_url ? (
-              <Image
-                source={{ uri: profile.avatar_url }}
-                style={s.avatarModalImg}
-                contentFit="contain"
-              />
-            ) : (
-              <View style={[s.avatarModalPlaceholder, { backgroundColor: isDark ? "#333" : "#eee" }]}>
-                <Text style={{ fontSize: 64 }}>
-                  {profile.display_name.charAt(0).toUpperCase()}
-                </Text>
-              </View>
-            )}
-            <TouchableOpacity
-              style={[s.avatarModalClose, { backgroundColor: "rgba(0,0,0,0.6)" }]}
-              onPress={() => setAvatarModalVisible(false)}>
-              <Ionicons name="close" size={22} color="#fff" />
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </Modal>
+          uri={profile.avatar_url}
+          name={profile.display_name}
+          figure={wornFigure}
+          onClose={() => setAvatarModalVisible(false)}
+        />
 
         <UsernameOwnershipSheet
           handle={ownershipHandle}

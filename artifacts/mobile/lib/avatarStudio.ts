@@ -150,26 +150,66 @@ export async function fetchAvatarState(userId: string): Promise<AvatarState> {
   };
 }
 
-/** The character another profile is wearing — the public status symbol. */
-export async function fetchEquippedCharacter(
-  userId: string,
-): Promise<AvatarCharacter | null> {
-  const { data: loadout } = await supabase
+const CHARACTER_COLUMNS =
+  "id, slug, name, status_label, status_rank, rarity, price_acoin, palette, sort_order";
+const WEARABLE_COLUMNS =
+  "id, slug, name, slot, style, rarity, price_acoin, palette, sort_order";
+
+/**
+ * The figurine a user wears — the character plus the clothing on it. This is
+ * what the profile picture renders, so it is fetched as one unit.
+ */
+export type WornFigure = {
+  character: AvatarCharacter | null;
+  head: AvatarWearable | null;
+  outfit: AvatarWearable | null;
+  accessory: AvatarWearable | null;
+};
+
+export const EMPTY_FIGURE: WornFigure = {
+  character: null,
+  head: null,
+  outfit: null,
+  accessory: null,
+};
+
+export async function fetchWornFigure(userId: string): Promise<WornFigure> {
+  const { data: loadoutRow } = await supabase
     .from("user_avatar_loadout")
-    .select("character_id")
+    .select("character_id, head_id, outfit_id, accessory_id")
     .eq("user_id", userId)
     .maybeSingle();
 
-  const characterId = (loadout as { character_id: string | null } | null)?.character_id;
-  if (!characterId) return null;
+  const loadout = (loadoutRow as AvatarLoadout | null) ?? EMPTY_LOADOUT;
+  if (!loadout.character_id) return EMPTY_FIGURE;
 
-  const { data } = await supabase
-    .from("avatar_characters")
-    .select("id, slug, name, status_label, status_rank, rarity, price_acoin, palette, sort_order")
-    .eq("id", characterId)
-    .maybeSingle();
+  const wearableIds = [loadout.head_id, loadout.outfit_id, loadout.accessory_id].filter(
+    (id): id is string => !!id,
+  );
 
-  return (data as AvatarCharacter | null) ?? null;
+  const [characterRes, wearablesRes] = await Promise.all([
+    supabase
+      .from("avatar_characters")
+      .select(CHARACTER_COLUMNS)
+      .eq("id", loadout.character_id)
+      .maybeSingle(),
+    wearableIds.length
+      ? supabase.from("avatar_wearables").select(WEARABLE_COLUMNS).in("id", wearableIds)
+      : Promise.resolve({ data: [] as AvatarWearable[] }),
+  ]);
+
+  const character = (characterRes.data as AvatarCharacter | null) ?? null;
+  if (!character) return EMPTY_FIGURE;
+
+  const worn = (wearablesRes.data as AvatarWearable[] | null) ?? [];
+  const byId = (id: string | null) => worn.find((item) => item.id === id) ?? null;
+
+  return {
+    character,
+    head: byId(loadout.head_id),
+    outfit: byId(loadout.outfit_id),
+    accessory: byId(loadout.accessory_id),
+  };
 }
 
 export async function purchaseAvatarCharacter(

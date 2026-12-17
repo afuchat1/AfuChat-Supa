@@ -19,7 +19,8 @@ import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
 import { PremiumRow } from "@/components/profile/PremiumRow";
 import { FavoriteSongPickerModal } from "@/components/music/FavoriteSongPickerModal";
 import { getFavoriteMusicTrack } from "@/lib/afuMusic";
-import { AvatarCharacter, fetchEquippedCharacter } from "@/lib/avatarStudio";
+import { EMPTY_FIGURE, WornFigure, fetchWornFigure } from "@/lib/avatarStudio";
+import { ProfileAvatar } from "@/components/avatar/ProfileAvatar";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 import { navigateToProfile } from "@/lib/navigateToProfile";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -30,7 +31,6 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatCompactNumber, formatDate } from "@/lib/i18n";
 import { useTheme } from "@/hooks/useTheme";
-import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import { AvatarViewer } from "@/components/ui/AvatarViewer";
 import { ProfileCover } from "@/components/profile/ProfileCover";
@@ -274,19 +274,21 @@ export default function MeScreen() {
     return () => { active = false; };
   }, [user?.id]));
 
-  // The figurine you wear is a status symbol — its rank label shows on the row.
-  const [avatarCharacter, setAvatarCharacter] = useState<AvatarCharacter | null>(null);
+  // The figurine you wear is your profile picture and a status symbol — its
+  // rank label also shows on the Avatar Studio row.
+  const [wornFigure, setWornFigure] = useState<WornFigure>(EMPTY_FIGURE);
   useFocusEffect(useCallback(() => {
     let active = true;
     if (!user?.id) {
-      setAvatarCharacter(null);
+      setWornFigure(EMPTY_FIGURE);
       return;
     }
-    fetchEquippedCharacter(user.id)
-      .then((character) => { if (active) setAvatarCharacter(character); })
+    fetchWornFigure(user.id)
+      .then((figure) => { if (active) setWornFigure(figure); })
       .catch(() => {});
     return () => { active = false; };
   }, [user?.id]));
+  const avatarCharacter = wornFigure.character;
 
   const afuId = useMemo(() => {
     if (!profile?.id) return "00000000";
@@ -492,7 +494,8 @@ export default function MeScreen() {
         },
       ]}
     >
-      <Avatar
+      <ProfileAvatar
+        figure={wornFigure}
         uri={profile?.avatar_url}
         name={profile?.display_name}
         size={AVATAR_SIZE}
@@ -762,6 +765,7 @@ export default function MeScreen() {
         visible={avatarOpen}
         uri={profile?.avatar_url}
         name={profile?.display_name || undefined}
+        figure={wornFigure}
         onClose={() => setAvatarOpen(false)}
       />
 
