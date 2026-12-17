@@ -32,7 +32,6 @@ import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import { AvatarViewer } from "@/components/ui/AvatarViewer";
 import { ProfileCover } from "@/components/profile/ProfileCover";
-import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useProfileCoverTone } from "@/hooks/useProfileCoverTone";
 import QRPosterSheet from "@/components/ui/QRPosterSheet";
@@ -493,23 +492,6 @@ export default function MeScreen() {
     </TouchableOpacity>
   );
 
-  // One control on the cover, on the same side the public profile keeps its own
-  // (left). The cover itself is edited from the profile edit screen, so there is
-  // no camera button here.
-  const renderHeroControls = () => (
-    <FloatingGlassSurface style={s.navBtn} contentStyle={s.navBtnContent} cornerRadius={NAV_BTN_SIZE / 2}>
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel={t("profile.settings")}
-        onPress={() => router.push("/settings" as any)}
-        activeOpacity={0.7}
-        style={s.navBtnPress}
-      >
-        <Ionicons name="settings-outline" size={19} color={isDark ? "#FFFFFF" : "#000000"} />
-      </TouchableOpacity>
-    </FloatingGlassSurface>
-  );
-
   const renderProfileIdentity = () => {
     const identityColor = colors.text;
     const secondaryColor = colors.textMuted;
@@ -585,11 +567,10 @@ export default function MeScreen() {
             showTopFade={profileStatusTone === "dark"}
             style={[s.coverWrap, { height: profileCoverHeight }]}
           >
-            <View style={[s.navRow, { top: navTop }]}>{renderHeroControls()}</View>
             {renderProfileAvatar("cover")}
           </ProfileCover>
         ) : (
-          <View style={[s.noCoverNavRow, { paddingTop: navTop }]}>{renderHeroControls()}</View>
+          <View style={[s.noCoverNavRow, { paddingTop: navTop }]} />
         )}
 
         <View style={[s.identityBand, profile?.banner_url && s.identityBandWithCover]}>
@@ -760,6 +741,18 @@ export default function MeScreen() {
           />
         </View>
 
+        {/* ── Settings — the page's last row, as text ──────────────────────── */}
+        <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginTop: 22, marginHorizontal: GUTTER }} />
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={t("profile.settings")}
+          onPress={() => router.push("/settings" as any)}
+          activeOpacity={0.7}
+          style={s.settingsRow}
+        >
+          <Text style={[s.settingsText, { color: colors.text }]}>{t("profile.settings")}</Text>
+        </TouchableOpacity>
+
       </ScrollView>
 
       <AvatarViewer
@@ -860,18 +853,8 @@ export default function MeScreen() {
 const s = StyleSheet.create({
   content: { gap: 0, paddingHorizontal: 0 },
 
-  // Hero — cover, floating controls, avatar over the edge, counters on the seam
+  // Hero — cover, avatar over the edge, counters on the seam
   coverWrap: { width: "100%", overflow: "visible", zIndex: 2, elevation: 2 },
-  navRow: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-start",
-    gap: 8,
-    zIndex: 3,
-  },
   noCoverNavRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -880,9 +863,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingBottom: 8,
   },
-  navBtn: { width: NAV_BTN_SIZE, height: NAV_BTN_SIZE, borderRadius: NAV_BTN_SIZE / 2, flexShrink: 0 },
-  navBtnContent: { flex: 1 },
-  navBtnPress: { flex: 1, alignItems: "center", justifyContent: "center" },
+  settingsRow: { paddingHorizontal: GUTTER, paddingVertical: 14 },
+  settingsText: { fontSize: 14.5, fontFamily: "Inter_500Medium" },
 
   identityBand: { paddingHorizontal: GUTTER, paddingBottom: 14, gap: 8 },
   // The cover paints above the page, so the band sits on top of it for the
