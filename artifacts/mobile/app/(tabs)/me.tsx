@@ -626,14 +626,28 @@ export default function MeScreen() {
           </View>
         </View>
 
-        {/* ── Favorite song (only when one is saved) ──────────────────────── */}
+        {/* ── Favorite song — docked flush onto the Premium row, one card ─── */}
         {favoriteTrack ? (
-          <View style={{ marginTop: 14, marginHorizontal: GUTTER }}>
+          <View style={[s.favoriteDock, { backgroundColor: colors.surface }]}>
             <FavoriteSongCard
               track={favoriteTrack}
               isOwn
               onEdit={() => setFavoritePickerOpen(true)}
+              docked
             />
+            {isPremium ? (
+              <>
+                <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginHorizontal: 12 }} />
+                <MenuItem
+                  icon="diamond"
+                  iconColor={Colors.gold}
+                  label="profile.premium_active"
+                  value={planLabel}
+                  onPress={() => router.push("/premium")}
+                  colors={colors}
+                />
+              </>
+            ) : null}
           </View>
         ) : null}
 
@@ -658,7 +672,7 @@ export default function MeScreen() {
               <Text style={s.premiumChipText}>{t("profile.upgrade")}</Text>
             </View>
           </TouchableOpacity>
-        ) : (
+        ) : !favoriteTrack ? (
           <View style={{ marginTop: 12 }}>
             <MenuItem
               icon="diamond"
@@ -669,7 +683,7 @@ export default function MeScreen() {
               colors={colors}
             />
           </View>
-        )}
+        ) : null}
 
         {/* ── My Content ─────────────────────────────────────────────────── */}
         <View>
@@ -905,6 +919,9 @@ const s = StyleSheet.create({
   statCell: { flex: 1, alignItems: "center", gap: 3 },
   statNum: { fontSize: 23, fontFamily: "Inter_700Bold", letterSpacing: -0.5 },
   statLabel: { fontSize: 12.5, fontFamily: "Inter_700Bold", letterSpacing: 0.1 },
+
+  // Favorite song docked to the Premium row — one card, shared edges
+  favoriteDock: { marginTop: 14, marginHorizontal: GUTTER, borderRadius: 18, overflow: "hidden" },
 
   // Premium banner
   premiumBanner: {

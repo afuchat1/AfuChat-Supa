@@ -10,16 +10,18 @@ type Props = {
   isOwn?: boolean;
   onEdit?: () => void;
   onOpenTrack?: () => void;
+  /** Drops the card's own surface so a parent card can dock it flush. */
+  docked?: boolean;
 };
 
 /**
  * The profile favorite song. It only ever renders when the profile owner has
  * saved a track, so profiles without one keep their normal layout.
  */
-export function FavoriteSongCard({ track, isOwn = false, onEdit, onOpenTrack }: Props) {
+export function FavoriteSongCard({ track, isOwn = false, onEdit, onOpenTrack, docked = false }: Props) {
   const { colors, accent } = useTheme();
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface }]}>
+    <View style={[styles.card, docked ? styles.docked : { backgroundColor: colors.surface }]}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={[styles.heartBadge, { backgroundColor: `${accent}1F` }]}>
@@ -44,6 +46,7 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
+  docked: { borderRadius: 0 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 7 },
   heartBadge: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
