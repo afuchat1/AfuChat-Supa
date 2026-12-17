@@ -741,17 +741,15 @@ export default function MeScreen() {
           />
         </View>
 
-        {/* ── Settings — the page's last row, as text ──────────────────────── */}
+        {/* ── Settings — the page's last row, same row shape as the rest ───── */}
         <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginTop: 22, marginHorizontal: GUTTER }} />
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={t("profile.settings")}
+        <MenuItem
+          icon="settings-outline"
+          iconColor={accent}
+          label="profile.settings"
           onPress={() => router.push("/settings" as any)}
-          activeOpacity={0.7}
-          style={s.settingsRow}
-        >
-          <Text style={[s.settingsText, { color: colors.text }]}>{t("profile.settings")}</Text>
-        </TouchableOpacity>
+          colors={colors}
+        />
 
       </ScrollView>
 
@@ -863,8 +861,6 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingBottom: 8,
   },
-  settingsRow: { paddingHorizontal: GUTTER, paddingVertical: 14 },
-  settingsText: { fontSize: 14.5, fontFamily: "Inter_500Medium" },
 
   identityBand: { paddingHorizontal: GUTTER, paddingBottom: 14, gap: 8 },
   // The cover paints above the page, so the band sits on top of it for the
