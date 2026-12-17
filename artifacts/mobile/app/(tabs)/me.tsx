@@ -459,7 +459,6 @@ export default function MeScreen() {
     );
   }
 
-  const acoin = profile?.acoin || 0;
   const isOrg = !!(profile?.is_organization_verified || profile?.is_business_mode);
   const renderProfileAvatar = (placement: "cover" | "inline") => (
     <TouchableOpacity
@@ -626,25 +625,6 @@ export default function MeScreen() {
             ))}
           </View>
         </View>
-
-        {/* ── ACoin balance ─────────────────────────────────────────────── */}
-        <TouchableOpacity
-          style={[s.acoinCard, {
-            backgroundColor: Colors.gold + (isDark ? "14" : "12"),
-            borderColor: Colors.gold + "26",
-          }]}
-          onPress={() => router.push("/prestige")}
-          activeOpacity={0.85}
-        >
-          <View style={[s.acoinIconWrap, { backgroundColor: Colors.gold + "1F" }]}>
-            <Text style={s.acoinEmoji}>🪙</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[s.acoinBalance, { color: Colors.gold }]}>{formatCompactNumber(acoin, preferredLang)} {t("profile.acoin_balance")}</Text>
-            <Text style={[s.acoinSub, { color: colors.textMuted }]}>{t("profile.activity_unlocks")}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={15} color={Colors.gold + "80"} />
-        </TouchableOpacity>
 
         {/* ── Favorite song (only when one is saved) ──────────────────────── */}
         {favoriteTrack ? (
@@ -920,23 +900,6 @@ const s = StyleSheet.create({
   premiumDot: { position: "absolute", bottom: -2, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: "#FFD60A", alignItems: "center", justifyContent: "center" },
   businessChip: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
   businessChipText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
-
-  // ACoin balance — one quiet gold card under the hero
-  acoinCard: {
-    marginTop: 4,
-    marginHorizontal: GUTTER,
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  acoinIconWrap: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  acoinEmoji: { fontSize: 15 },
-  acoinBalance: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  acoinSub: { fontSize: 10.5, fontFamily: "Inter_400Regular", marginTop: 2 },
 
   // Counters — big numbers with bold labels, exactly like the profile
   statCell: { flex: 1, alignItems: "center", gap: 3 },

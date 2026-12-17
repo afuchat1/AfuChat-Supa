@@ -568,16 +568,6 @@ export function MeTabSkeleton() {
         </View>
       </View>
 
-      {/* ── ACoin balance card ── */}
-      <View style={[sk.acoinCard, { backgroundColor: colors.cardSurface }]}>
-        <Skeleton width={30} height={30} borderRadius={15} />
-        <View style={{ flex: 1, gap: 5 }}>
-          <Skeleton width={116} height={14} borderRadius={4} />
-          <Skeleton width={92} height={10} borderRadius={4} />
-        </View>
-        <Skeleton width={15} height={15} borderRadius={4} />
-      </View>
-
       {/* ── Premium banner ── */}
       <View style={[sk.premiumBanner, { backgroundColor: isDark ? "#0f1923" : "#1A1208" }]}>
         <Skeleton width={44} height={44} borderRadius={12} />
@@ -777,11 +767,6 @@ export function ReplyListSkeleton() {
 }
 
 const sk = StyleSheet.create({
-  acoinCard: {
-    flexDirection: "row", alignItems: "center",
-    gap: 12, marginTop: 4, marginHorizontal: 14,
-    paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16,
-  },
   premiumBanner: {
     marginTop: 14, marginHorizontal: 14,
     padding: 16, flexDirection: "row", alignItems: "center",
