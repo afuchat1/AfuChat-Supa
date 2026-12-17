@@ -11,6 +11,14 @@ import { RARITY_COLORS, WornFigure, characterPalette } from "@/lib/avatarStudio"
  * instead of a photo. Users without one keep their normal photo/initials.
  */
 
+/**
+ * The figurine art is a full-body square. A profile picture shows the top of it:
+ * PORTRAIT_WINDOW is the slice of the canvas kept (head + torso) and
+ * PORTRAIT_OFFSET is how far the slice starts below the canvas top.
+ */
+const PORTRAIT_WINDOW = 0.46;
+const PORTRAIT_OFFSET = 0.02;
+
 type Props = {
   figure: WornFigure;
   uri?: string | null;
@@ -57,6 +65,7 @@ export function ProfileAvatar({
         end={{ x: 0.85, y: 1 }}
         style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}
       />
+      {/* Portrait crop: the figurine art is full-body, so frame the head and torso. */}
       <View
         style={{
           position: "absolute",
@@ -65,16 +74,25 @@ export function ProfileAvatar({
           right: 0,
           bottom: 0,
           alignItems: "center",
-          justifyContent: "center",
+          overflow: "hidden",
         }}
       >
-        <AvatarFigure
-          character={character}
-          head={head}
-          outfit={outfit}
-          accessory={accessory}
-          size={Math.round(size * 1.16)}
-        />
+        <View
+          style={{
+            position: "absolute",
+            top: -size * PORTRAIT_OFFSET,
+            width: size / PORTRAIT_WINDOW,
+            height: size / PORTRAIT_WINDOW,
+          }}
+        >
+          <AvatarFigure
+            character={character}
+            head={head}
+            outfit={outfit}
+            accessory={accessory}
+            size={Math.round(size / PORTRAIT_WINDOW)}
+          />
+        </View>
       </View>
       {/* The rarity line under the figure — the same colour the rank pill uses. */}
       <View
