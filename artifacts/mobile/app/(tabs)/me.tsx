@@ -19,6 +19,7 @@ import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
 import { PremiumRow } from "@/components/profile/PremiumRow";
 import { FavoriteSongPickerModal } from "@/components/music/FavoriteSongPickerModal";
 import { getFavoriteMusicTrack } from "@/lib/afuMusic";
+import { AvatarCharacter, fetchEquippedCharacter } from "@/lib/avatarStudio";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 import { navigateToProfile } from "@/lib/navigateToProfile";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -269,6 +270,20 @@ export default function MeScreen() {
     }
     getFavoriteMusicTrack(user.id)
       .then((track) => { if (active) setFavoriteTrack(track); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [user?.id]));
+
+  // The figurine you wear is a status symbol — its rank label shows on the row.
+  const [avatarCharacter, setAvatarCharacter] = useState<AvatarCharacter | null>(null);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    if (!user?.id) {
+      setAvatarCharacter(null);
+      return;
+    }
+    fetchEquippedCharacter(user.id)
+      .then((character) => { if (active) setAvatarCharacter(character); })
       .catch(() => {});
     return () => { active = false; };
   }, [user?.id]));
@@ -718,6 +733,15 @@ export default function MeScreen() {
             iconColor={accent}
             label="profile.achievements"
             onPress={() => router.push("/achievements" as any)}
+            showSeparator
+            colors={colors}
+          />
+          <MenuItem
+            icon="shirt"
+            iconColor={accent}
+            label="avatar_studio.title"
+            value={avatarCharacter?.status_label}
+            onPress={() => router.push("/avatar-studio" as any)}
             colors={colors}
           />
         </View>

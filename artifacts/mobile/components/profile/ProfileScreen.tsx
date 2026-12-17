@@ -45,6 +45,7 @@ import { useProfileCoverTone } from "@/hooks/useProfileCoverTone";
 import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
 import { UsernameOwnershipSheet } from "@/components/profile/UsernameOwnershipSheet";
 import { FollowedBySheet } from "@/components/profile/FollowedBySheet";
+import { AvatarCharacter, RARITY_COLORS, fetchEquippedCharacter } from "@/lib/avatarStudio";
 import { getFavoriteMusicTrack } from "@/lib/afuMusic";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 
@@ -184,6 +185,7 @@ export function ProfileScreen({
   const [mutuals,         setMutuals]         = useState<MutualUser[]>([]);
   const [followedByOpen,  setFollowedByOpen]  = useState(false);
   const [favoriteTrack,   setFavoriteTrack]   = useState<AfuMusicTrack | null>(null);
+  const [avatarStatus,    setAvatarStatus]    = useState<AvatarCharacter | null>(null);
   const [allGridPosts,  setAllGridPosts]  = useState<GridPost[]>([]);
   const [gridLoading,   setGridLoading]   = useState(false);
   const [activeTab,         setActiveTab]         = useState<TabId>("posts");
@@ -255,6 +257,17 @@ export function ProfileScreen({
       .catch(() => { if (active) setFavoriteTrack(null); });
     return () => { active = false; };
   }, [favoriteVisible, id]);
+
+  // ── Worn figurine — the rank is a public status symbol ───────────────────
+  useEffect(() => {
+    let active = true;
+    setAvatarStatus(null);
+    if (!id || loading) return;
+    fetchEquippedCharacter(id)
+      .then((character) => { if (active) setAvatarStatus(character); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [id, loading]);
 
   // ── Load aliases + mutuals ────────────────────────────────────────────────
   useEffect(() => {
@@ -672,6 +685,25 @@ export function ProfileScreen({
             </Text>
             {mainPurchased && <Ionicons name="diamond-outline" size={11} color={accent} />}
           </TouchableOpacity>
+          {avatarStatus && (
+            <View
+              style={[
+                s.avatarPill,
+                {
+                  backgroundColor: RARITY_COLORS[avatarStatus.rarity] + "16",
+                  borderColor: RARITY_COLORS[avatarStatus.rarity] + "40",
+                },
+              ]}
+            >
+              <View style={[s.avatarPillDot, { backgroundColor: RARITY_COLORS[avatarStatus.rarity] }]} />
+              <Text
+                style={[s.avatarPillText, { color: RARITY_COLORS[avatarStatus.rarity] }]}
+                numberOfLines={1}
+              >
+                {avatarStatus.status_label}
+              </Text>
+            </View>
+          )}
           {ls.online && (
             <>
               <View style={[s.statusDot, { backgroundColor: "#34C759" }]} />
@@ -1332,6 +1364,12 @@ const s = StyleSheet.create({
   handle: { fontSize: 12.5, fontFamily: "Inter_600SemiBold", flexShrink: 1, minWidth: 0, textAlign: "left" },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
   statusText: { fontSize: 11.5, fontFamily: "Inter_400Regular" },
+  avatarPill: {
+    flexDirection: "row", alignItems: "center", gap: 4,
+    paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: 1,
+  },
+  avatarPillDot: { width: 5, height: 5, borderRadius: 2.5 },
+  avatarPillText: { fontSize: 10.5, fontFamily: "Inter_600SemiBold", letterSpacing: 0.2 },
 
   // Avatar fullscreen modal
   avatarModalBg: {
