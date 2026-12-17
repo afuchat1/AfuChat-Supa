@@ -16,6 +16,7 @@ import {
 import { MeTabSkeleton } from "@/components/ui/Skeleton";
 import { Redirect, router, useFocusEffect } from "expo-router";
 import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
+import { PremiumRow } from "@/components/profile/PremiumRow";
 import { FavoriteSongPickerModal } from "@/components/music/FavoriteSongPickerModal";
 import { getFavoriteMusicTrack } from "@/lib/afuMusic";
 import type { AfuMusicTrack } from "@/modules/afumusic";
@@ -638,14 +639,7 @@ export default function MeScreen() {
             {isPremium ? (
               <>
                 <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginHorizontal: 12 }} />
-                <MenuItem
-                  icon="diamond"
-                  iconColor={Colors.gold}
-                  label="profile.premium_active"
-                  value={planLabel}
-                  onPress={() => router.push("/premium")}
-                  colors={colors}
-                />
+                <PremiumRow planLabel={planLabel} onPress={() => router.push("/premium")} colors={colors} />
               </>
             ) : null}
           </View>
@@ -673,15 +667,8 @@ export default function MeScreen() {
             </View>
           </TouchableOpacity>
         ) : !favoriteTrack ? (
-          <View style={{ marginTop: 12 }}>
-            <MenuItem
-              icon="diamond"
-              iconColor={Colors.gold}
-              label="profile.premium_active"
-              value={planLabel}
-              onPress={() => router.push("/premium")}
-              colors={colors}
-            />
+          <View style={[s.favoriteDock, { backgroundColor: colors.surface }]}>
+            <PremiumRow planLabel={planLabel} onPress={() => router.push("/premium")} colors={colors} />
           </View>
         ) : null}
 
