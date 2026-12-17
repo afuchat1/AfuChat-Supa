@@ -504,7 +504,7 @@ const ME_COVER_H = 160;
 function MenuRowSkeleton({ labelWidth }: { labelWidth: number }) {
   return (
     <View style={sk.menuRow}>
-      <Skeleton width={32} height={32} borderRadius={10} />
+      <Skeleton width={18} height={18} borderRadius={4} />
       <Skeleton width={labelWidth} height={13} borderRadius={4} />
       <View style={{ flex: 1 }} />
       <Skeleton width={15} height={15} borderRadius={4} />
@@ -523,8 +523,7 @@ export function MeTabSkeleton() {
       {/* ── Cover with the floating controls and the avatar hanging over its edge ── */}
       <View style={{ height: ME_COVER_H }}>
         <Skeleton width="100%" height={ME_COVER_H} borderRadius={0} />
-        <View style={{ position: "absolute", top: 12, right: 12, flexDirection: "row", gap: 8 }}>
-          <Skeleton width={40} height={40} borderRadius={20} />
+        <View style={{ position: "absolute", top: 12, left: 12 }}>
           <Skeleton width={40} height={40} borderRadius={20} />
         </View>
         <View style={{ position: "absolute", left: 14, bottom: -44 }}>
@@ -592,20 +591,19 @@ export function MeTabSkeleton() {
       {/* ── Menu sections ── */}
       {[[132, 116, 108], [120, 104]].map((rows, section) => (
         <View key={section}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 24, marginBottom: 8, marginHorizontal: 14 }}>
+          <View style={{ height: 0.5, marginTop: 20, marginHorizontal: 14, backgroundColor: rule }} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, marginBottom: 2, marginHorizontal: 14 }}>
             <Skeleton width={14} height={14} borderRadius={4} />
             <Skeleton width={88} height={13} borderRadius={4} />
           </View>
-          <View style={[sk.menuCard, { backgroundColor: colors.cardSurface }]}>
-            {rows.map((w, i) => (
-              <View key={i}>
-                <MenuRowSkeleton labelWidth={w} />
-                {i < rows.length - 1 && (
-                  <View style={{ height: 0.5, marginLeft: 60, backgroundColor: rule }} />
-                )}
-              </View>
-            ))}
-          </View>
+          {rows.map((w, i) => (
+            <View key={i}>
+              <MenuRowSkeleton labelWidth={w} />
+              {i < rows.length - 1 && (
+                <View style={{ height: 0.5, marginLeft: 48, backgroundColor: rule }} />
+              )}
+            </View>
+          ))}
         </View>
       ))}
     </View>
@@ -789,10 +787,9 @@ const sk = StyleSheet.create({
     padding: 16, flexDirection: "row", alignItems: "center",
     gap: 13, borderRadius: 16, overflow: "hidden",
   },
-  menuCard: { borderRadius: 16, overflow: "hidden", marginHorizontal: 14 },
   menuRow: {
     flexDirection: "row", alignItems: "center",
-    paddingHorizontal: 16, paddingVertical: 13, gap: 12,
+    paddingHorizontal: 14, paddingVertical: 13, gap: 12,
   },
   row: {
     flexDirection: "row",

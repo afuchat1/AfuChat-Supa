@@ -53,6 +53,11 @@ const NAV_BTN_SIZE = 40;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// The theme's border token is transparent, so flat rows and section rules draw
+// their separators with a neutral hairline instead — same as the profile.
+const hairlineFor = (isDark: boolean) =>
+  isDark ? "rgba(255,255,255,0.10)" : "rgba(28,22,12,0.08)";
+
 // ─── MenuItem ─────────────────────────────────────────────────────────────────
 
 type MenuItemProps = {
@@ -71,6 +76,7 @@ type MenuItemProps = {
 
 function MenuItem({ icon, iconColor, label, value, badge, badgeColor, onPress, showSeparator, colors, destructive, rightIcon }: MenuItemProps) {
   const scale = useRef(new Animated.Value(1)).current;
+  const { isDark } = useTheme();
   const { t } = useLanguage();
   return (
     <>
@@ -82,8 +88,8 @@ function MenuItem({ icon, iconColor, label, value, badge, badgeColor, onPress, s
           onPressOut={() => Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 40, bounciness: 4 }).start()}
           activeOpacity={1}
         >
-          <View style={[mi.iconWrap, { backgroundColor: iconColor + "14" }]}>
-            <Ionicons name={icon as any} size={18} color={iconColor} />
+          <View style={mi.icon}>
+            <Ionicons name={icon as any} size={18} color={destructive ? "#FF3B30" : iconColor} />
           </View>
           <Text style={[mi.label, { color: destructive ? "#FF3B30" : colors.text }]} numberOfLines={1}>{t(label)}</Text>
           <View style={mi.right}>
@@ -97,30 +103,31 @@ function MenuItem({ icon, iconColor, label, value, badge, badgeColor, onPress, s
           </View>
         </TouchableOpacity>
       </Animated.View>
-      {showSeparator && <View style={[mi.sep, { backgroundColor: colors.border }]} />}
+      {showSeparator && <View style={[mi.sep, { backgroundColor: hairlineFor(isDark) }]} />}
     </>
   );
 }
 
 const mi = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 13, gap: 12 },
-  iconWrap: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: GUTTER, paddingVertical: 13, gap: 12 },
+  icon: { width: 22, alignItems: "center" },
   label: { flex: 1, fontSize: 14.5, fontFamily: "Inter_500Medium" },
   right: { flexDirection: "row", alignItems: "center", gap: 6 },
   value: { fontSize: 13, fontFamily: "Inter_400Regular" },
   badge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 20 },
   badgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  sep: { height: 0.5, marginLeft: 60 },
+  sep: { height: 0.5, marginLeft: GUTTER + 34 },
 });
 
 // ─── SectionLabel ────────────────────────────────────────────────────────────
 
-function SectionLabel({ icon, label, colors, flat, ruleColor }: { icon: string; label: string; colors: any; flat?: boolean; ruleColor?: string }) {
+function SectionLabel({ icon, label, colors }: { icon: string; label: string; colors: any }) {
+  const { isDark } = useTheme();
   const { t } = useLanguage();
   return (
     <>
-      {flat ? <View style={{ height: 1, backgroundColor: ruleColor ?? colors.border, marginTop: 22, marginHorizontal: GUTTER }} /> : null}
-      <View style={[sl.row, { marginTop: flat ? 14 : 24 }]}>
+      <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginTop: 20, marginHorizontal: GUTTER }} />
+      <View style={sl.row}>
         <Ionicons name={icon as any} size={14} color={colors.textMuted} />
         <Text style={[sl.text, { color: colors.text }]}>{t(label)}</Text>
       </View>
@@ -128,28 +135,8 @@ function SectionLabel({ icon, label, colors, flat, ruleColor }: { icon: string; 
   );
 }
 const sl = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8, marginHorizontal: GUTTER },
+  row: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, marginBottom: 2, marginHorizontal: GUTTER },
   text: { fontSize: 13.5, fontFamily: "Inter_700Bold" },
-});
-
-// ─── MenuCard ─────────────────────────────────────────────────────────────────
-
-function MenuCard({ children, colors, flat }: { children: React.ReactNode; colors: any; flat?: boolean }) {
-  // On the desktop shell the page is already one raised card, so groups sit
-  // directly on it and are separated by a hairline instead of another card.
-  return (
-    <View
-      style={[
-        mc.card,
-        flat ? null : { backgroundColor: colors.cardSurface },
-      ]}
-    >
-      {children}
-    </View>
-  );
-}
-const mc = StyleSheet.create({
-  card: { borderRadius: 16, overflow: "hidden", marginHorizontal: GUTTER },
 });
 
 // ─── Profile Completion Bar ───────────────────────────────────────────────────
@@ -159,7 +146,7 @@ type ProfileFields = {
   website_url?: string | null; display_name?: string | null; handle?: string | null;
 };
 
-function ProfileCompletionBar({ profile, isPremium, colors, accent, flat }: { profile: ProfileFields | null; isPremium: boolean; colors: any; accent: string; flat?: boolean }) {
+function ProfileCompletionBar({ profile, isPremium, colors, accent }: { profile: ProfileFields | null; isPremium: boolean; colors: any; accent: string }) {
   const fillAnim = useRef(new Animated.Value(0)).current;
   const { t } = useLanguage();
   const checks = [
@@ -176,9 +163,8 @@ function ProfileCompletionBar({ profile, isPremium, colors, accent, flat }: { pr
   }, [pct]);
   if (score === checks.length) return null;
   return (
-    <View style={{ marginTop: 14 }}>
-      <MenuCard colors={colors} flat={flat}>
-        <TouchableOpacity style={pc.wrap} onPress={() => router.push("/profile/edit")} activeOpacity={0.8}>
+    <View style={{ marginTop: 16, marginHorizontal: GUTTER }}>
+      <TouchableOpacity style={pc.wrap} onPress={() => router.push("/profile/edit")} activeOpacity={0.8}>
           <View style={pc.topRow}>
             <View style={{ flex: 1 }}>
               <Text style={[pc.title, { color: colors.text }]}>{t("profile.complete")}</Text>
@@ -201,13 +187,12 @@ function ProfileCompletionBar({ profile, isPremium, colors, accent, flat }: { pr
               </View>
             ))}
           </View>
-        </TouchableOpacity>
-      </MenuCard>
+      </TouchableOpacity>
     </View>
   );
 }
 const pc = StyleSheet.create({
-  wrap: { padding: 14, gap: 10 },
+  wrap: { paddingVertical: 12, gap: 10 },
   topRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   title: { fontSize: 14, fontFamily: "Inter_600SemiBold", marginBottom: 1 },
   sub: { fontSize: 12, fontFamily: "Inter_400Regular" },
@@ -229,9 +214,6 @@ export default function MeScreen() {
   // not paint its own opaque background over it.
   const { width } = useWindowDimensions();
   const isDesktopShell = Platform.OS === "web" && width >= 980;
-  // The theme's border token is transparent, so the flat sections draw their
-  // separators with a neutral hairline instead.
-  const ruleColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(28,22,12,0.08)";
 
   // Web: the profile card gets a visible, themed scrollbar so long pages read
   // as scrollable instead of hiding their position.
@@ -511,33 +493,21 @@ export default function MeScreen() {
     </TouchableOpacity>
   );
 
-  // Settings and the cover editor float on the cover, exactly like the public
-  // profile's controls.
+  // One control on the cover, on the same side the public profile keeps its own
+  // (left). The cover itself is edited from the profile edit screen, so there is
+  // no camera button here.
   const renderHeroControls = () => (
-    <>
-      <FloatingGlassSurface style={s.navBtn} contentStyle={s.navBtnContent} cornerRadius={NAV_BTN_SIZE / 2}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={t("profile.settings")}
-          onPress={() => router.push("/settings" as any)}
-          activeOpacity={0.7}
-          style={s.navBtnPress}
-        >
-          <Ionicons name="settings-outline" size={19} color={isDark ? "#FFFFFF" : "#000000"} />
-        </TouchableOpacity>
-      </FloatingGlassSurface>
-      <FloatingGlassSurface style={s.navBtn} contentStyle={s.navBtnContent} cornerRadius={NAV_BTN_SIZE / 2}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Edit profile cover"
-          onPress={() => router.push("/profile/edit")}
-          activeOpacity={0.7}
-          style={s.navBtnPress}
-        >
-          <Ionicons name="camera" size={18} color={isDark ? "#FFFFFF" : "#000000"} />
-        </TouchableOpacity>
-      </FloatingGlassSurface>
-    </>
+    <FloatingGlassSurface style={s.navBtn} contentStyle={s.navBtnContent} cornerRadius={NAV_BTN_SIZE / 2}>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={t("profile.settings")}
+        onPress={() => router.push("/settings" as any)}
+        activeOpacity={0.7}
+        style={s.navBtnPress}
+      >
+        <Ionicons name="settings-outline" size={19} color={isDark ? "#FFFFFF" : "#000000"} />
+      </TouchableOpacity>
+    </FloatingGlassSurface>
   );
 
   const renderProfileIdentity = () => {
@@ -707,7 +677,7 @@ export default function MeScreen() {
         ) : null}
 
         {/* ── Profile Completion ──────────────────────────────────────────── */}
-        <ProfileCompletionBar profile={profile} isPremium={isPremium} colors={colors} accent={accent} flat={isDesktopShell} />
+        <ProfileCompletionBar profile={profile} isPremium={isPremium} colors={colors} accent={accent} />
 
         {/* ── Premium ─────────────────────────────────────────────────────── */}
         {!isPremium ? (
@@ -728,73 +698,66 @@ export default function MeScreen() {
             </View>
           </TouchableOpacity>
         ) : (
-          <View style={{ marginTop: 14 }}>
-            <MenuCard colors={colors} flat={isDesktopShell}>
-              <MenuItem
-                icon="diamond"
-                iconColor={Colors.gold}
-                label="profile.premium_active"
-                value={planLabel}
-                onPress={() => router.push("/premium")}
-                colors={colors}
-              />
-            </MenuCard>
+          <View style={{ marginTop: 12 }}>
+            <MenuItem
+              icon="diamond"
+              iconColor={Colors.gold}
+              label="profile.premium_active"
+              value={planLabel}
+              onPress={() => router.push("/premium")}
+              colors={colors}
+            />
           </View>
         )}
 
         {/* ── My Content ─────────────────────────────────────────────────── */}
         <View>
-           <SectionLabel icon="grid-outline" label="profile.my_content" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
-          <MenuCard colors={colors} flat={isDesktopShell}>
-            <MenuItem
-              icon="grid"
-              iconColor={accent}
-               label="profile.my_posts"
-                value={t("common.posts_count", { count: formatCompactNumber(postCount, preferredLang) })}
-              onPress={() => router.push("/my-posts")}
-              showSeparator
-              colors={colors}
-            />
-            <MenuItem
-              icon="bookmark"
-              iconColor={accent}
-               label="profile.saved_posts"
-              onPress={() => router.push("/app/afusaved" as any)}
-              showSeparator
-              colors={colors}
-            />
-            <MenuItem
-              icon="time"
-              iconColor={accent}
-               label="profile.watch_history"
-              onPress={() => router.push("/watch-history" as any)}
-              showSeparator
-              colors={colors}
-            />
-          </MenuCard>
+          <SectionLabel icon="grid-outline" label="profile.my_content" colors={colors} />
+          <MenuItem
+            icon="grid"
+            iconColor={accent}
+            label="profile.my_posts"
+            value={t("common.posts_count", { count: formatCompactNumber(postCount, preferredLang) })}
+            onPress={() => router.push("/my-posts")}
+            showSeparator
+            colors={colors}
+          />
+          <MenuItem
+            icon="bookmark"
+            iconColor={accent}
+            label="profile.saved_posts"
+            onPress={() => router.push("/app/afusaved" as any)}
+            showSeparator
+            colors={colors}
+          />
+          <MenuItem
+            icon="time"
+            iconColor={accent}
+            label="profile.watch_history"
+            onPress={() => router.push("/watch-history" as any)}
+            colors={colors}
+          />
         </View>
 
         {/* ── Social & Growth ─────────────────────────────────────────────── */}
         <View>
-           <SectionLabel icon="sparkles-outline" label="profile.social_growth" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
-          <MenuCard colors={colors} flat={isDesktopShell}>
-            <MenuItem
-              icon="trophy"
-              iconColor={accent}
-               label="profile.prestige_rewards"
-               badge="common.new"
-              onPress={() => router.push("/prestige")}
-              showSeparator
-              colors={colors}
-            />
-            <MenuItem
-              icon="ribbon"
-              iconColor={accent}
-               label="profile.achievements"
-              onPress={() => router.push("/achievements" as any)}
-              colors={colors}
-            />
-          </MenuCard>
+          <SectionLabel icon="sparkles-outline" label="profile.social_growth" colors={colors} />
+          <MenuItem
+            icon="trophy"
+            iconColor={accent}
+            label="profile.prestige_rewards"
+            badge="common.new"
+            onPress={() => router.push("/prestige")}
+            showSeparator
+            colors={colors}
+          />
+          <MenuItem
+            icon="ribbon"
+            iconColor={accent}
+            label="profile.achievements"
+            onPress={() => router.push("/achievements" as any)}
+            colors={colors}
+          />
         </View>
 
       </ScrollView>
@@ -905,14 +868,14 @@ const s = StyleSheet.create({
     right: 12,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
+    justifyContent: "flex-start",
     gap: 8,
     zIndex: 3,
   },
   noCoverNavRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
+    justifyContent: "flex-start",
     gap: 8,
     paddingHorizontal: 12,
     paddingBottom: 8,
