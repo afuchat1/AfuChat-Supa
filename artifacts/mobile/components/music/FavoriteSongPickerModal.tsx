@@ -110,12 +110,7 @@ export function FavoriteSongPickerModal({ visible, currentTrackId, onClose, onSa
           <View style={[styles.handle, { backgroundColor: colors.backgroundTertiary }]} />
 
           <View style={styles.headingRow}>
-            <View style={styles.headingCopy}>
-              <Text style={[styles.heading, { color: colors.text }]}>Favorite song</Text>
-              <Text style={[styles.subheading, { color: colors.textMuted }]}>
-                Your profile shows this track to everyone, and they can listen straight from it.
-              </Text>
-            </View>
+            <Text style={[styles.heading, { color: colors.text }]}>Favorite song</Text>
             <Pressable
               onPress={onClose}
               hitSlop={10}
@@ -146,19 +141,11 @@ export function FavoriteSongPickerModal({ visible, currentTrackId, onClose, onSa
             <Pressable
               onPress={() => void choose(null)}
               disabled={!!savingId}
-              style={({ pressed }) => [
-                styles.removeRow,
-                { backgroundColor: colors.inputBg, borderColor: hairline },
-                pressed && styles.pressed,
-              ]}
+              style={({ pressed }) => [styles.removeRow, pressed && styles.pressed]}
             >
-              <Ionicons name="heart-dislike-outline" size={17} color={colors.textMuted} />
+              <Ionicons name="heart-dislike-outline" size={16} color={colors.textMuted} />
               <Text style={[styles.removeText, { color: colors.textMuted }]}>Remove favorite song</Text>
-              {savingId === "none" ? (
-                <ActivityIndicator size="small" color={accent} />
-              ) : (
-                <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
-              )}
+              {savingId === "none" ? <ActivityIndicator size="small" color={accent} /> : null}
             </Pressable>
           ) : null}
 
@@ -237,11 +224,9 @@ const styles = StyleSheet.create({
     elevation: 24,
   },
   handle: { width: 40, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 14 },
-  headingRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  headingCopy: { flex: 1, minWidth: 0 },
-  heading: { fontSize: 19, fontFamily: "Inter_700Bold", letterSpacing: -0.2 },
-  subheading: { fontSize: 13, lineHeight: 19, marginTop: 4 },
-  closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", marginTop: 1 },
+  headingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  heading: { flex: 1, minWidth: 0, fontSize: 19, fontFamily: "Inter_700Bold", letterSpacing: -0.2 },
+  closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   search: {
     flexDirection: "row",
     alignItems: "center",
@@ -256,15 +241,13 @@ const styles = StyleSheet.create({
   removeRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 13,
-    paddingVertical: 13,
-    marginTop: 10,
+    gap: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 11,
+    marginTop: 2,
   },
-  removeText: { flex: 1, fontSize: 13.5, fontFamily: "Inter_600SemiBold" },
-  list: { marginTop: 10, flexGrow: 0 },
+  removeText: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium" },
+  list: { marginTop: 6, flexGrow: 0 },
   listContent: { gap: 8, paddingBottom: 4 },
   loader: { marginVertical: 28 },
   empty: { fontSize: 13, paddingVertical: 22, textAlign: "center" },
