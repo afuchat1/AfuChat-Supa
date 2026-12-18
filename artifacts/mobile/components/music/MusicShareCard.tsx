@@ -64,7 +64,7 @@ type Props = {
   track?: AfuMusicTrack | null;
   label?: string;
   compact?: boolean;
-  tone?: "surface" | "incoming" | "outgoing";
+  tone?: "surface" | "incoming" | "outgoing" | "plain";
   onOpen?: () => void;
 };
 
@@ -113,7 +113,9 @@ export function MusicShareCard({ trackId, track: provided, label, compact = fals
     ? "rgba(255,255,255,0.16)"
     : tone === "incoming"
       ? colors.backgroundTertiary
-      : colors.inputBg;
+      : tone === "plain"
+        ? "transparent"
+        : colors.inputBg;
 
   if (!trackId && !provided) return null;
 

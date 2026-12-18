@@ -18,6 +18,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { ContactProfileSkeleton } from "@/components/ui/Skeleton";
 import { ProfileScreen } from "@/components/profile/ProfileScreen";
 import { logHandleLeak } from "@/lib/deepLinkVerifier";
+import { isReservedRouteSegment } from "@/lib/routeCatalog";
 import * as Haptics from "@/lib/haptics";
 
 function safeNavigate(path: string, params?: Record<string, string>) {
@@ -27,24 +28,8 @@ function safeNavigate(path: string, params?: Record<string, string>) {
   } catch {}
 }
 
-const RESERVED_ROUTES = new Set([
-  "browser", "onboarding", "welcome", "settings", "wallet", "shop", "chat",
-  "discover", "video", "shorts", "moments", "match", "games", "ai", "support",
-  "company", "freelance", "article", "channel", "group", "join", "my-posts",
-  "profile", "post", "stories", "red-envelope", "mini-programs", "gifts", "p",
-  "update-password", "contact", "cart", "orders", "product", "index", "logout",
-  "register", "login", "reset-password", "404", "not-found", "about", "lab",
-  "achievements", "watch-history", "prestige", "store", "premium", "status",
-  "digital-id", "qr-scanner", "create-post", "followers", "saved-posts",
-  "collections", "language-settings", "device-security",
-  "phone-contacts", "user-discovery", "username-market", "digital-events",
-  "file-manager", "business", "business-verification", "paid-communities", "help",
-  // Every top-level app route is reserved before the public-handle resolver.
-  // This prevents valid feature paths from being mistaken for usernames.
-  "account-deletion", "app", "apps", "call", "chat-info", "child-safety",
-  "football", "id", "language-select", "privacy", "profile-not-found",
-  "profile-private", "report", "share", "terms",
-]);
+// Reserved app words come from the generated route manifest (routeCatalog),
+// so every top-level screen stays reserved before the public-handle resolver.
 
 type ResolvedTarget =
   | { kind: "profile"; id: string }
@@ -79,7 +64,7 @@ export default function HandleScreen() {
   const cleanHandle = (rawHandle || "").replace(/^@/, "").toLowerCase();
   const isValidHandle =
     /^[a-zA-Z0-9_]{1,30}$/.test(cleanHandle) &&
-    !RESERVED_ROUTES.has(cleanHandle);
+    !isReservedRouteSegment(cleanHandle);
 
   useEffect(() => {
     hasNavigated.current = false;
@@ -88,7 +73,7 @@ export default function HandleScreen() {
   }, [cleanHandle, denyShake]);
 
   useEffect(() => {
-    if (!cleanHandle || !RESERVED_ROUTES.has(cleanHandle)) return;
+    if (!cleanHandle || !isReservedRouteSegment(cleanHandle)) return;
     logHandleLeak(cleanHandle, "reserved app route reached [handle].tsx");
     if (!hasNavigated.current) {
       hasNavigated.current = true;
@@ -233,7 +218,7 @@ export default function HandleScreen() {
 
   useEffect(() => {
     if (hasNavigated.current || !dataReady || !navigationState?.key) return;
-    if (RESERVED_ROUTES.has(cleanHandle)) return;
+    if (isReservedRouteSegment(cleanHandle)) return;
     if (targetNotFound || !isValidHandle || !target) return;
 
     // A profile is rendered in place so the URL stays /@username and never

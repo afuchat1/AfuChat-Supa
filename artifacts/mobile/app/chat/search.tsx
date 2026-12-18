@@ -20,6 +20,11 @@ import { safeRouter } from "@/lib/navUtils";
 import { getRecentChatListRows } from "@/lib/chatListSnapshot";
 import { getLocalConversations } from "@/lib/storage/localConversations";
 import { findDirectChatId } from "@/lib/directChat";
+import { AiOverviewCard } from "@/components/search/AiOverviewCard";
+import { AiOverviewLockedCard } from "@/components/search/AiOverviewLockedCard";
+import { fetchAiOverviewInsight, type AiInsight, type AiSearchContext } from "@/lib/aiSearchOverview";
+import { AiQuotaError } from "@/lib/aiHelper";
+import { useAiQuota } from "@/lib/useAiQuota";
 import {
   clearChatSearchHistory,
   loadChatSearchHistory,
@@ -206,6 +211,25 @@ export default function ChatSearchScreen() {
   const [searching, setSearching] = useState(false);
   const [discovery, setDiscovery] = useState<SearchRow[]>([]);
   const [discoveryLoading, setDiscoveryLoading] = useState(true);
+
+  // ── AI Overview ───────────────────────────────────────────────────────────
+  // The same overview AfuSearch shows, written from what this search actually
+  // returned plus the platform's live public data. One AI action per new term,
+  // cached for the session.
+  const [overview, setOverview] = useState<AiInsight | null>(null);
+  const overviewCache = useRef(new Map<string, AiInsight | null>());
+  const overviewTerm = useRef("");
+  const overviewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const overviewBlocked = useRef(false);
+  // The rows the overview is grounded in, readable from the debounced fetch.
+  const rowsRef = useRef<SearchRow[]>([]);
+  // The shared daily AI allowance. A spent allowance never reaches the AI at
+  // all: the overview stays a locked, blurred placeholder instead.
+  const { budget: aiBudget, refresh: refreshAiQuota } = useAiQuota();
+  const aiBudgetRef = useRef(aiBudget);
+  aiBudgetRef.current = aiBudget;
+  const aiAllowanceSpent =
+    !!aiBudget && Number.isFinite(aiBudget.limit) && aiBudget.remaining <= 0;
 
   // ── Conversations already on the device / server ──────────────────────────
   useEffect(() => {
@@ -450,6 +474,84 @@ export default function ChatSearchScreen() {
 
   const stripItems = useMemo(() => (searchingNow ? [] : history.slice(0, 12)), [history, searchingNow]);
 
+  // Keep the debounced overview fetch grounded in the rows currently shown.
+  rowsRef.current = searchingNow ? resultRows : [];
+
+  useEffect(() => {
+    const term = query.trim().replace(/^@/, "");
+    if (overviewTimer.current) {
+      clearTimeout(overviewTimer.current);
+      overviewTimer.current = null;
+    }
+    if (!user || overviewBlocked.current || term.length < 3) {
+      overviewTerm.current = "";
+      setOverview(null);
+      return;
+    }
+    // A spent allowance never reaches the AI: the card stays a locked,
+    // blurred placeholder so the search simply shows its plain results.
+    const budget = aiBudgetRef.current;
+    if (budget && Number.isFinite(budget.limit) && budget.remaining <= 0) {
+      overviewBlocked.current = true;
+      overviewTerm.current = "";
+      setOverview(null);
+      return;
+    }
+    const cacheKey = term.toLowerCase();
+    const cached = overviewCache.current.get(cacheKey);
+    if (cached !== undefined) {
+      overviewTerm.current = term;
+      setOverview(cached);
+      return;
+    }
+    // A new term: drop the previous answer so the card never describes
+    // different words while the next one is being written.
+    setOverview(null);
+    overviewTimer.current = setTimeout(async () => {
+      overviewTimer.current = null;
+      overviewTerm.current = term;
+      const current = rowsRef.current;
+      const context: AiSearchContext | undefined = current.length > 0
+        ? {
+          matchedQuery: term,
+          resultCount: current.length,
+          categoryCounts: [
+            `people: ${current.filter((row) => row.kind === "user").length}`,
+            `groups: ${current.filter((row) => row.kind === "chat" && row.is_group).length}`,
+            `channels: ${current.filter((row) => row.kind === "channel" || row.is_channel).length}`,
+            `chats: ${current.filter((row) => row.kind === "chat" && !row.is_group && !row.is_channel).length}`,
+          ].join(", "),
+          topResults: current.slice(0, 5).map((row) => `${row.title}${row.handle ? ` (@${row.handle})` : ""}`),
+        }
+        : undefined;
+      try {
+        const insight = await fetchAiOverviewInsight(term, context);
+        if (overviewTerm.current !== term) return;
+        if (overviewCache.current.size >= 24) {
+          const oldest = overviewCache.current.keys().next().value;
+          if (oldest !== undefined) overviewCache.current.delete(oldest);
+        }
+        if (insight) overviewCache.current.set(cacheKey, insight);
+        setOverview(insight);
+        void refreshAiQuota();
+      } catch (error) {
+        // A spent allowance is not a search failure: plain results stay and
+        // the locked placeholder explains why there is no overview.
+        if (error instanceof AiQuotaError) {
+          overviewBlocked.current = true;
+          setOverview(null);
+          void refreshAiQuota();
+        }
+      }
+    }, 700);
+    return () => {
+      if (overviewTimer.current) {
+        clearTimeout(overviewTimer.current);
+        overviewTimer.current = null;
+      }
+    };
+  }, [query, user]);
+
   const recordHistory = useCallback(
     (row: SearchRow) => {
       if (!user) return;
@@ -571,6 +673,23 @@ export default function ChatSearchScreen() {
     ? "Try a username, channel name or chat"
     : "Public groups and channels will show up here";
 
+  // The assistant answers the search in place — an overview, not a bare icon —
+  // whether or not the search itself matched any chat. Once the shared AI
+  // allowance is spent the card stays as a locked, blurred placeholder and no
+  // AI request is ever made.
+  const lockedOverviewCard = aiAllowanceSpent && aiBudget && normalizedQuery.length >= 3
+    ? <AiOverviewLockedCard budget={aiBudget} />
+    : null;
+  const overviewCard = overview ? (
+    <AiOverviewCard
+      insight={overview}
+      query={query}
+      onSuggestion={(term) => setQuery(term)}
+      onNavigate={(route) => safeRouter.push(route as any)}
+      onQuotaSpent={() => { void refreshAiQuota(); }}
+    />
+  ) : lockedOverviewCard;
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 6 }]}>
       {/* Search bar replaces the chats header on this screen. */}
@@ -691,17 +810,24 @@ export default function ChatSearchScreen() {
           <ActivityIndicator color={accent} />
         </View>
       ) : rows.length === 0 ? (
-        <View style={styles.center}>
-          <Ionicons name="search" size={28} color={colors.textMuted} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>{emptyTitle}</Text>
-          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            {emptySubtitle}
-          </Text>
-        </View>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        >
+          {overviewCard}
+          <View style={styles.emptyBlock}>
+            <Ionicons name="search" size={28} color={colors.textMuted} />
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>{emptyTitle}</Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+              {emptySubtitle}
+            </Text>
+          </View>
+        </ScrollView>
       ) : (
         <FlatList
           data={rows}
           keyExtractor={(item) => item.key}
+          ListHeaderComponent={overviewCard ? <View>{overviewCard}</View> : undefined}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
           ItemSeparatorComponent={() => (
@@ -812,6 +938,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   clearAll: { fontSize: 13, fontFamily: "Inter_500Medium" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
+  emptyBlock: { alignItems: "center", gap: 8, padding: 24 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
   emptySubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" },
   row: {

@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/context/LanguageContext";
+import { RichText } from "@/components/ui/RichText";
+import { normalizeAiOverviewDetail, normalizeAiOverviewText } from "@/lib/aiOverviewText";
 import { AiOverviewFollowUp } from "@/components/search/AiOverviewFollowUp";
 
 /**
@@ -32,7 +34,7 @@ export type AiOverviewInsight = {
 };
 
 /** How many key details stay visible before the expander takes over. */
-const VISIBLE_DETAILS = 3;
+const VISIBLE_DETAILS = 2;
 
 export function AiOverviewCard({
   insight,
@@ -89,9 +91,9 @@ export function AiOverviewCard({
   const chipStyle = {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.border,
@@ -103,45 +105,46 @@ export function AiOverviewCard({
       testID="search-ai-overview-card"
       style={{
         marginHorizontal: 12,
-        marginTop: 12,
-        marginBottom: 4,
-        padding: 14,
-        borderRadius: 16,
+        marginTop: 10,
+        marginBottom: 2,
+        padding: 11,
+        borderRadius: 14,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.surface,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 7, marginBottom: 10 }}>
-        <Ionicons name="sparkles" size={15} color={colors.accent} />
-        <Text style={{ color: colors.text, fontSize: 14, fontFamily: "Inter_700Bold" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7 }}>
+        <Ionicons name="sparkles" size={13} color={colors.accent} />
+        <Text style={{ color: colors.text, fontSize: 13, fontFamily: "Inter_700Bold" }}>
           {t("AI Overview")}
         </Text>
       </View>
 
       {!!answer && (
-        <Text
-          numberOfLines={collapsed && answerIsLong ? 4 : undefined}
-          style={{ color: colors.text, fontSize: 14, lineHeight: 20 }}
+        <RichText
+          numberOfLines={collapsed && answerIsLong ? 3 : undefined}
+          mentionDisplay="name"
+          style={{ color: colors.text, fontSize: 13, lineHeight: 18 }}
         >
-          {answer}
-        </Text>
+          {normalizeAiOverviewText(answer)}
+        </RichText>
       )}
 
       {differentWords.length > 0 && (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 10 }}>
-          <Ionicons name="swap-horizontal-outline" size={12} color={colors.textMuted} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, marginTop: 7 }}>
+          <Ionicons name="swap-horizontal-outline" size={11} color={colors.textMuted} />
           {differentWords.map((word) => (
             <View
               key={word}
               style={{
-                paddingHorizontal: 8,
-                paddingVertical: 3,
+                paddingHorizontal: 7,
+                paddingVertical: 2,
                 borderRadius: 999,
                 backgroundColor: colors.accent + "14",
               }}
             >
-              <Text style={{ color: colors.accent, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
+              <Text style={{ color: colors.accent, fontSize: 11, fontFamily: "Inter_600SemiBold" }}>
                 {word}
               </Text>
             </View>
@@ -150,21 +153,23 @@ export function AiOverviewCard({
       )}
 
       {visibleDetails.length > 0 && (
-        <View style={{ marginTop: 12, gap: 8 }}>
-          <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: "Inter_700Bold", letterSpacing: 0.2 }}>
+        <View style={{ marginTop: 9, gap: 6 }}>
+          <Text style={{ color: colors.textSecondary, fontSize: 11, fontFamily: "Inter_700Bold", letterSpacing: 0.2 }}>
             {t("Key Details")}
           </Text>
           {visibleDetails.map((item, index) => (
-            <View key={`${item.lead}-${index}`} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-              <Text style={{ color: colors.accent, fontSize: 13, lineHeight: 19 }}>•</Text>
-              <Text style={{ flex: 1, color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
-                {!!item.lead && item.lead.trim() && (
-                  <Text style={{ color: colors.text, fontFamily: "Inter_700Bold" }}>
-                    {item.lead.trim()}:{" "}
-                  </Text>
-                )}
-                {item.detail.trim()}
-              </Text>
+            <View key={`${item.lead}-${index}`} style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+              <Text style={{ color: colors.accent, fontSize: 12, lineHeight: 17 }}>•</Text>
+              <View style={{ flex: 1 }}>
+                {/* Rendered through RichText so a ranked line shows each
+                    tagged person with their avatar instead of a raw @handle. */}
+                <RichText
+                  mentionDisplay="name"
+                  style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 17 }}
+                >
+                  {normalizeAiOverviewDetail(item.lead, item.detail)}
+                </RichText>
+              </View>
             </View>
           ))}
         </View>
@@ -175,19 +180,19 @@ export function AiOverviewCard({
           accessibilityRole="button"
           accessibilityLabel={expanded ? t("Show less") : t("Show more")}
           onPress={() => setExpanded((value) => !value)}
-          style={{ alignSelf: "flex-start", marginTop: 10, paddingVertical: 4 }}
+          style={{ alignSelf: "flex-start", marginTop: 7, paddingVertical: 2 }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <Text style={{ color: colors.accent, fontSize: 13, fontFamily: "Inter_600SemiBold" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text style={{ color: colors.accent, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
               {expanded ? t("Show less") : t("Show more")}
             </Text>
-            <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={13} color={colors.accent} />
+            <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={12} color={colors.accent} />
           </View>
         </TouchableOpacity>
       )}
 
       {(destination || suggestions.length > 0) && (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 9 }}>
           {destination && (
             <TouchableOpacity
               accessibilityRole="button"
@@ -195,8 +200,8 @@ export function AiOverviewCard({
               onPress={() => onNavigate(destination.route)}
               style={chipStyle}
             >
-              <Ionicons name="arrow-forward" size={12} color={colors.accent} />
-              <Text style={{ color: colors.accent, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
+              <Ionicons name="arrow-forward" size={11} color={colors.accent} />
+              <Text style={{ color: colors.accent, fontSize: 11, fontFamily: "Inter_600SemiBold" }}>
                 {destination.label}
               </Text>
             </TouchableOpacity>
@@ -209,8 +214,8 @@ export function AiOverviewCard({
               onPress={() => onSuggestion(term)}
               style={chipStyle}
             >
-              <Ionicons name="search" size={12} color={colors.accent} />
-              <Text style={{ color: colors.accent, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
+              <Ionicons name="search" size={11} color={colors.accent} />
+              <Text style={{ color: colors.accent, fontSize: 11, fontFamily: "Inter_600SemiBold" }}>
                 {term}
               </Text>
             </TouchableOpacity>

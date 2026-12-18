@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/context/LanguageContext";
+import { RichText } from "@/components/ui/RichText";
+import { normalizeAiOverviewText } from "@/lib/aiOverviewText";
 import { askAi, AiQuotaError } from "@/lib/aiHelper";
 
 /**
@@ -151,9 +153,16 @@ export function AiOverviewFollowUp({
         ) : (
           <View key={`assistant-${index}`} style={{ flexDirection: "row", alignItems: "flex-start", gap: 7 }}>
             <Ionicons name="sparkles" size={13} color={colors.accent} style={{ marginTop: 3 }} />
-            <Text style={{ flex: 1, color: colors.text, fontSize: 14, lineHeight: 20 }}>
-              {message.text}
-            </Text>
+            {/* The answer keeps the same rich formatting as the overview:
+                no raw asterisks, tagged people with their avatar and name. */}
+            <View style={{ flex: 1 }}>
+              <RichText
+                mentionDisplay="name"
+                style={{ color: colors.text, fontSize: 14, lineHeight: 20 }}
+              >
+                {normalizeAiOverviewText(message.text)}
+              </RichText>
+            </View>
           </View>
         ),
       )}

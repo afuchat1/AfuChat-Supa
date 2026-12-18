@@ -22,20 +22,28 @@ export function FavoriteSongCard({ track, isOwn = false, onEdit, onOpenTrack, do
   const { colors, accent } = useTheme();
   return (
     <View style={[styles.card, docked ? styles.docked : { backgroundColor: colors.surface }]}>
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <View style={[styles.heartBadge, { backgroundColor: `${accent}1F` }]}>
-            <Ionicons name="heart" size={12} color={accent} />
+      {docked ? null : (
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <View style={[styles.heartBadge, { backgroundColor: `${accent}1F` }]}>
+              <Ionicons name="heart" size={12} color={accent} />
+            </View>
+            <Text style={[styles.headerText, { color: colors.textMuted }]}>Favorite song</Text>
           </View>
-          <Text style={[styles.headerText, { color: colors.textMuted }]}>Favorite song</Text>
+          {isOwn ? (
+            <Pressable onPress={onEdit} hitSlop={8} accessibilityRole="button" accessibilityLabel="Change favorite song">
+              <Text style={[styles.editText, { color: accent }]}>{onEdit ? "Change" : ""}</Text>
+            </Pressable>
+          ) : null}
         </View>
-        {isOwn ? (
-          <Pressable onPress={onEdit} hitSlop={8} accessibilityRole="button" accessibilityLabel="Change favorite song">
-            <Text style={[styles.editText, { color: accent }]}>{onEdit ? "Change" : ""}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <MusicShareCard track={track} onOpen={onOpenTrack} />
+      )}
+      {/* Docked, the song sits bare on the parent card: tapping it changes it. */}
+      <MusicShareCard
+        track={track}
+        tone={docked ? "plain" : "surface"}
+        compact={docked}
+        onOpen={docked && isOwn ? onEdit : onOpenTrack}
+      />
     </View>
   );
 }
@@ -46,7 +54,8 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
-  docked: { borderRadius: 0 },
+  // Bare song row: inset matches the premium row below it (6 + 8 padding).
+  docked: { borderRadius: 0, paddingHorizontal: 6, paddingVertical: 6, gap: 0 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 7 },
   heartBadge: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },

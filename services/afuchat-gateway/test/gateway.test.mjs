@@ -288,6 +288,39 @@ check(
   { model: retiredBody.model, reply: r.body.reply },
 );
 
+// ── 12a-v. a caller with no session is served the bounded legacy tier ───────
+reset();
+r = await call("/functions/v1/afu-ai-reply", {
+  method: "POST",
+  token: ANON,
+  body: { messages: [{ role: "user", content: "hi" }] },
+});
+check(
+  "12a-v afu-ai-reply answers a signed-out caller from the legacy allowance",
+  r.status === 200 &&
+    r.body.reply === "Hi from mock" &&
+    calls.some((c) => c.path === "/rest/v1/rpc/consume_legacy_ai_quota") &&
+    !calls.some((c) => c.path === "/rest/v1/rpc/consume_ai_quota"),
+  { r, paths: calls.map((c) => c.path) },
+);
+
+// ── 12a-vi. an expired session degrades to that same allowance ─────────────
+reset();
+const STALE = jwt({ role: "authenticated", sub: OTHER_USER, ref: "mockref" });
+r = await call("/functions/v1/afu-ai-reply", {
+  method: "POST",
+  token: STALE,
+  body: { messages: [{ role: "user", content: "hi" }] },
+});
+check(
+  "12a-vi afu-ai-reply answers a caller whose session is no longer live",
+  r.status === 200 &&
+    r.body.reply === "Hi from mock" &&
+    calls.some((c) => c.path === "/auth/v1/user") &&
+    calls.some((c) => c.path === "/rest/v1/rpc/consume_legacy_ai_quota"),
+  { r, paths: calls.map((c) => c.path) },
+);
+
 // ── 12b. a spent AI allowance stops the call before the provider ────────────
 reset();
 quotaAllowed = false;

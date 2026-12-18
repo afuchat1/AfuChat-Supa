@@ -107,3 +107,56 @@ export function isPublicProfilePath(href: string): boolean {
 export function getAppRouteIndex(): readonly string[] {
   return APP_ROUTE_PATHS;
 }
+
+/**
+ * App section words that are not backed by a route file but must never be
+ * resolved as a public username (mini-app names, legacy shortcuts, redirects).
+ */
+const NON_ROUTE_RESERVED_SEGMENTS: readonly string[] = [
+  "404", "not-found", "logout", "lab", "games", "store", "cart", "orders",
+  "product", "p", "saved-posts", "collections", "username-market",
+  "digital-events", "events", "market", "jobs", "explore", "trending",
+  "feed", "home", "download", "ref", "likes", "feedback", "index", "browser",
+  "business",
+];
+
+function firstStaticSegment(pattern: string): string | null {
+  const first = pattern
+    .split("/")
+    .filter(Boolean)
+    .find((part) => !/^\([^)]+\)$/.test(part));
+  if (!first || first.startsWith("[") || first.startsWith("+") || first.startsWith("_")) return null;
+  return first;
+}
+
+// Derived from the generated manifest, so the reserved-word table can never
+// drift from the file tree again.
+const STATIC_TOP_LEVEL_SEGMENTS: ReadonlySet<string> = new Set(
+  [...APP_ROUTE_PATHS, ...APP_GROUPED_ROUTE_PATHS]
+    .map(firstStaticSegment)
+    .filter((segment): segment is string => !!segment),
+);
+
+const RESERVED_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
+  ...STATIC_TOP_LEVEL_SEGMENTS,
+  ...NON_ROUTE_RESERVED_SEGMENTS,
+]);
+
+/** Every top-level route segment derived from the generated manifest. */
+export function getTopLevelRouteSegments(): readonly string[] {
+  return [...STATIC_TOP_LEVEL_SEGMENTS];
+}
+
+/** True when a path segment is an app section, never a user handle. */
+export function isReservedRouteSegment(segment: string): boolean {
+  return RESERVED_ROUTE_SEGMENTS.has(segment.toLowerCase());
+}
+
+/**
+ * The path of an exact top-level screen (`/wallet`, `/chat`, …), or null when
+ * the segment only exists as the parent of a dynamic route (`/chat/[id]`).
+ */
+export function getStaticRouteForSegment(segment: string): string | null {
+  const path = `/${segment.toLowerCase()}`;
+  return (APP_ROUTE_PATHS as readonly string[]).includes(path) ? path : null;
+}

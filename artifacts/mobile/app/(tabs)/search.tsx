@@ -32,7 +32,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useOpenLink } from "@/lib/useOpenLink";
 import { supabase } from "@/lib/supabase";
 import { postKey } from "@/lib/postSlug";
-import { getEdgeFnBase, edgeHeadersWithAuth, askAi, AiQuotaError } from "@/lib/aiHelper";
+import { getEdgeFnBase, edgeHeadersWithAuth, AiQuotaError } from "@/lib/aiHelper";
 import { getAiBudget } from "@/lib/featureUsage";
 import { getActivePlanTier } from "@/lib/creatorEntitlements";
 import { AiOverviewCard } from "@/components/search/AiOverviewCard";
@@ -40,8 +40,7 @@ import { AiOverviewLockedCard } from "@/components/search/AiOverviewLockedCard";
 import { AiQuotaNotice } from "@/components/ai/AiQuotaNotice";
 import { useAiQuota } from "@/lib/useAiQuota";
 import { useLanguage } from "@/context/LanguageContext";
-import { buildNavigationContext, detectNavIntent } from "@/lib/platformKnowledge";
-import { isValidInternalRoute } from "@/lib/routeCatalog";
+import { fetchAiOverviewInsight, type AiInsight, type AiSearchContext } from "@/lib/aiSearchOverview";
 import {
   getRankedSearchSuggestions,
   getSearchProfileSuggestions,
@@ -134,21 +133,7 @@ type EventResult   = { id:string; title:string; description:string|null; emoji:s
 type GiftResult    = { id:string; name:string; emoji:string; base_xp_cost:number; rarity:string; description:string|null };
 type MarketResult  = { id:string; kind:"product"|"freelance"|"community"; title:string; desc:string|null; emoji:string|null; image_url:string|null; price:number; badge:string|null; seller_name:string; route:string };
 type JobResult     = { id:string; title:string; job_type:string|null; location:string|null; description:string|null; apply_url:string|null; created_at:string; company_name:string; company_logo:string|null; company_slug:string|null };
-type AiKeyDetail = { lead: string; detail: string };
-type AiInsight = { summary:string; suggestions:string[]; intent:string; bestCategory:string; keyTerms:string[]; explanation:string; actions:string[]; navigateTo?:string; navigateLabel?:string; directAnswer?:string; keyDetails?:AiKeyDetail[]; differentWords?:string[] };
 type DidYouMeanState = { original: string; suggested: string };
-/**
- * What the search results actually contain, handed to the search assistant so
- * its overview is grounded in real platform data instead of guesses. Only the
- * near-match case carries `originalQuery`.
- */
-type AiSearchContext = {
-  originalQuery?: string;
-  matchedQuery: string;
-  resultCount: number;
-  categoryCounts: string;
-  topResults: string[];
-};
 type SearchSuggestionItem =
   | { kind: "term"; term: string; score: number; growth: number; engagementRate: number; exactMatch: boolean }
   | { kind: "profile"; profile: SearchProfileSuggestion }
@@ -700,110 +685,6 @@ function buildAiSearchContext(
   };
 }
 
-/** Robustly extract and parse a JSON object from an AI reply that may include markdown fences or prose. */
-function parseAiJson(raw: string): Record<string, any> | null {
-  if (!raw) return null;
-  // Strip markdown code fences if present (```json ... ``` or ``` ... ```)
-  const fenceMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const candidate = fenceMatch ? fenceMatch[1].trim() : raw;
-  // Find the outermost JSON object
-  const objMatch = candidate.match(/\{[\s\S]*\}/);
-  if (!objMatch) return null;
-  try {
-    return JSON.parse(objMatch[0]);
-  } catch {
-    return null;
-  }
-}
-
-async function fetchAiInsight(query: string, context?: AiSearchContext): Promise<AiInsight | null> {
-  // Fast path: check for navigation intent locally before hitting AI
-  const navIntent = detectNavIntent(query);
-
-  // What the search actually returned, so the overview never invents data.
-  const contextBlock = context
-    ? `
-
-REAL SEARCH DATA for "${context.matchedQuery || query}" — ground every overview claim in it, never invent names, counts or numbers:
-${context.originalQuery ? `- typed words: "${context.originalQuery}" (no exact match found for them)` : ""}
-- total results: ${context.resultCount}
-- results by category: ${context.categoryCounts || "none"}
-- top results: ${context.topResults.length > 0 ? context.topResults.join("; ") : "none"}`
-    : "";
-
-  try {
-    const raw = await askAi(
-      `Search query: "${query}"${contextBlock}`,
-      `You are AfuChat's intelligent search and navigation assistant. Analyze the user's query in context of the AfuChat platform and return a JSON object that helps them find what they need OR navigate directly to the right screen.
-
-${buildNavigationContext()}
-
-AfuChat search categories (for content search):
-- people: user profiles, @handles, bios, organisations
-- posts: text posts, articles, photo posts with hashtags/mentions
-- videos: short and long video content, tutorials, vlogs
-- channels: broadcast feeds by creators/brands (like Telegram channels)
-- events: ticketed or free real-world/virtual events
-- gifts: virtual digital gifts users send each other
-- market: products, freelance services, paid communities
-- jobs: job and internship listings by companies
-
-IMPORTANT — detect the query type:
-1. If the query is a NAVIGATION request ("go to wallet", "open settings", "how do I top up") → set navigateTo to the exact route path and navigateLabel to a short name, and set directAnswer to a 1-2 sentence how-to.
-2. If the query is a FEATURE QUESTION ("how do I send money", "what is Nexa") → set directAnswer to a concise 2-3 sentence answer using platform knowledge, and set navigateTo if relevant.
-3. If the query is a CONTENT SEARCH (looking for users/posts/videos) → set bestCategory and leave navigateTo empty.
-
-Reply ONLY with a single JSON object — no markdown, no code fences, no explanation outside JSON:
-{"summary":"1-2 sentences on what the user wants","intent":"navigation|question|person|content|video|topic|product|service|event|job|gift|community|mixed","bestCategory":"people|posts|videos|channels|events|gifts|market|jobs|all","keyTerms":["term1","term2"],"suggestions":["refined search 1","related search 2"],"explanation":"one sentence on why bestCategory is best","actions":["specific step 1","specific step 2","specific step 3"],"keyDetails":[{"lead":"short bold lead-in","detail":"one concrete sentence grounded in the real search data"}],"differentWords":["matched word"],"navigateTo":"","navigateLabel":"","directAnswer":""}
-
-- navigateTo: exact route path like /app/afupay or /app/afupay?section=airtime (empty string if not a nav query)
-- navigateLabel: short human name for the destination (empty if no nav)
-- directAnswer: concise answer if this is a how-to or feature question (empty if pure content search)
-- actions: 2-3 concrete steps the user should take in AfuChat
-- keyDetails: 2-5 entries that summarise what the search actually found (result counts, best category, notable results with their follower/subscriber/view counts). Use ONLY the real search data provided; when no search data is provided, describe what the platform has for these key terms. Leave [] if there is nothing concrete to say.
-- differentWords: when the typed words had no exact match and the results were found for other words, list those matched words (max 4). Otherwise leave [].`,
-      { fast: true, maxTokens: 700, feature: "search" },
-    );
-    const parsed = parseAiJson(raw);
-    if (!parsed) return navIntent ? { summary: `Navigate to ${navIntent.label}`, intent: "navigation", bestCategory: "all", keyTerms: [], suggestions: [], explanation: "", actions: [], navigateTo: navIntent.route, navigateLabel: navIntent.label } : null;
-    const modelRoute =
-      typeof parsed.navigateTo === "string" &&
-      parsed.navigateTo &&
-      isValidInternalRoute(parsed.navigateTo)
-        ? parsed.navigateTo
-        : undefined;
-    const destination = modelRoute ?? navIntent?.route;
-    return {
-      summary:       typeof parsed.summary       === "string" ? parsed.summary       : "",
-      intent:        typeof parsed.intent         === "string" ? parsed.intent         : "mixed",
-      bestCategory:  typeof parsed.bestCategory   === "string" ? parsed.bestCategory   : "all",
-      keyTerms:      Array.isArray(parsed.keyTerms)    ? parsed.keyTerms    : [],
-      suggestions:   Array.isArray(parsed.suggestions)  ? parsed.suggestions  : [],
-      explanation:   typeof parsed.explanation    === "string" ? parsed.explanation    : "",
-      actions:       Array.isArray(parsed.actions)     ? parsed.actions     : [],
-      navigateTo:    destination,
-      navigateLabel: modelRoute
-        ? (typeof parsed.navigateLabel === "string" && parsed.navigateLabel ? parsed.navigateLabel : undefined)
-        : (destination ? navIntent?.label : undefined),
-      directAnswer:  typeof parsed.directAnswer   === "string" && parsed.directAnswer ? parsed.directAnswer : undefined,
-      keyDetails:    Array.isArray(parsed.keyDetails)
-        ? parsed.keyDetails
-            .filter((item: any) => item && typeof item === "object"
-              && typeof item.detail === "string" && item.detail.trim().length > 0)
-            .map((item: any) => ({ lead: typeof item.lead === "string" ? item.lead : "", detail: item.detail }))
-            .slice(0, 6)
-        : [],
-      differentWords: Array.isArray(parsed.differentWords)
-        ? parsed.differentWords.filter((word: any): word is string => typeof word === "string" && word.trim().length > 0).slice(0, 4)
-        : [],
-    } as AiInsight;
-  } catch (error) {
-    // A spent AI allowance is not a failure of search — the caller keeps the
-    // plain results and simply skips the assistant card.
-    if (error instanceof AiQuotaError) throw error;
-    return navIntent ? { summary: `Navigate to ${navIntent.label}`, intent: "navigation", bestCategory: "all", keyTerms: [], suggestions: [], explanation: "", actions: [], navigateTo: navIntent.route, navigateLabel: navIntent.label } : null;
-  }
-}
 
 // ─── Video Thumbnail Cache ────────────────────────────────────────────────────
 const thumbCache = new Map<string, string>();
@@ -1288,7 +1169,7 @@ export function SearchScreen({
     }
     aiInFlightTermRef.current = normalizedTerm;
     try {
-      const insight = await fetchAiInsight(term.trim(), context);
+      const insight = await fetchAiOverviewInsight(term.trim(), context);
       if (aiInsightCacheRef.current.size >= 24) {
         const oldestKey = aiInsightCacheRef.current.keys().next().value;
         if (oldestKey !== undefined) aiInsightCacheRef.current.delete(oldestKey);

@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 const ND = Platform.OS !== "web";
 import {
   registerAlertListener,
@@ -29,6 +30,7 @@ type AlertState = {
 
 export default function AlertModal() {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const [state, setState] = useState<AlertState>({ visible: false, title: "" });
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.88)).current;
@@ -89,7 +91,9 @@ export default function AlertModal() {
       statusBarTranslucent
       onRequestClose={dismissBackdrop}
     >
-      <View style={styles.overlay}>
+      {/* A dialog is centred inside the safe area so a tall alert never slides
+          under the status bar or the home indicator. */}
+      <View style={[styles.overlay, { paddingTop: insets.top + T.space.xl, paddingBottom: insets.bottom + T.space.xl }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={dismissBackdrop}

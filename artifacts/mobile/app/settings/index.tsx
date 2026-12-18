@@ -16,6 +16,10 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 import { showAlert } from "@/lib/alert";
 import { GlassHeader } from "@/components/ui/GlassHeader";
+import {
+  SettingsRow as Row,
+  SettingsSection as Section,
+} from "@/components/ui/SettingsCard";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import AfuBrandLockup from "@/components/ui/AfuBrandLockup";
@@ -27,92 +31,6 @@ import {
   requestNativeWidgetPin,
   type NativeWidgetStatus,
 } from "@/lib/nativeShareShortcuts";
-
-// ─── Theme toggle options ──────────────────────────────────────────────────────
-// ─── Reusable row primitives ───────────────────────────────────────────────────
-function Section({
-  title,
-  children,
-  colors,
-}: {
-  title?: string;
-  children: React.ReactNode;
-  colors: ReturnType<typeof useTheme>["colors"];
-}) {
-  const { t } = useLanguage();
-  return (
-    <View style={s.section}>
-        {title && (
-          <Text style={[s.sectionLabel, { color: colors.textMuted }]}>{t(title)}</Text>
-        )}
-      <View style={[s.card, { backgroundColor: colors.cardSurface }]}>
-        {children}
-      </View>
-    </View>
-  );
-}
-
-function Row({
-  icon,
-  label,
-  sublabel,
-  value,
-  badge,
-  onPress,
-  last,
-  colors,
-  accent,
-  danger,
-}: {
-  icon: React.ComponentProps<typeof Ionicons>["name"];
-  iconColor?: string;
-  iconBg?: string;
-  label: string;
-  sublabel?: string;
-  value?: string;
-  badge?: string;
-  onPress?: () => void;
-  last?: boolean;
-  colors: ReturnType<typeof useTheme>["colors"];
-  accent: string;
-  danger?: boolean;
-}) {
-  const { t } = useLanguage();
-  return (
-    <>
-      <TouchableOpacity
-        style={s.row}
-        onPress={onPress}
-        activeOpacity={onPress ? 0.7 : 1}
-        disabled={!onPress}
-      >
-        <View style={s.iconWrap}>
-          <Ionicons name={icon} size={22} color={danger ? "#FF3B30" : colors.text} />
-        </View>
-        <View style={s.rowText}>
-          <Text style={[s.rowLabel, { color: colors.text }]}>{t(label)}</Text>
-          {sublabel && (
-            <Text style={[s.rowSub, { color: colors.textMuted }]} numberOfLines={1}>
-              {t(sublabel)}
-            </Text>
-          )}
-        </View>
-        {value && (
-          <Text style={[s.rowValue, { color: colors.textMuted }]}>{value}</Text>
-        )}
-        {badge && (
-          <View style={[s.badge, { backgroundColor: accent + "22" }]}>
-            <Text style={[s.badgeText, { color: accent }]}>{t(badge)}</Text>
-          </View>
-        )}
-        {onPress && (
-          <Ionicons name="chevron-forward" size={15} color={colors.textMuted} style={{ marginLeft: 2 }} />
-        )}
-      </TouchableOpacity>
-      {!last && <View style={[s.divider, { backgroundColor: colors.separator }]} />}
-    </>
-  );
-}
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 export default function SettingsScreen() {

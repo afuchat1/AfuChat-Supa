@@ -1,6 +1,7 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { View } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import AppPageShell, { normalizeAppNavKey } from "@/components/superapp/AppPageShell";
+import AppPageShell, { getAppNav, normalizeAppNavKey } from "@/components/superapp/AppPageShell";
 import { isFullAppId, type FullAppId } from "@/lib/superapp/appRouteIds";
 import AfuPayApp from "@/modules/afupay";
 import AfuMarketApp from "@/modules/afumarket";
@@ -155,8 +156,70 @@ export default function FullAppRoute() {
   if (!rawId || !isFullAppId(rawId)) return <Redirect href="/apps" />;
   return (
     <AppPageShell appId={rawId} activeKey={normalizeAppNavKey(rawId, section)} showNav={rawId !== "afupay"}>
-      <AppContent appId={rawId} section={section} params={routeParams} />
+      <AppSectionStack key={rawId} appId={rawId} section={section} params={routeParams} />
     </AppPageShell>
+  );
+}
+
+/**
+ * Apps whose bottom-nav destinations are separate screens (AfuMarket's Cart,
+ * Orders and Sell, AfuGifts' Marketplace) keep every visited tab mounted, so a
+ * tab change behaves like the main tab bar instead of opening a new page and
+ * losing the scroll position of the screen you left.
+ *
+ * Apps that switch sections inside one module are not listed: they already keep
+ * their instance, and mounting one per section would duplicate the module.
+ */
+const TAB_KEEP_ALIVE_APPS: ReadonlySet<string> = new Set(["afumarket", "afugifts"]);
+
+const HOME_SECTION_KEY = "__home__";
+
+function navSectionOf(href: string | undefined): string {
+  const queryIndex = href ? href.indexOf("?") : -1;
+  if (queryIndex < 0) return HOME_SECTION_KEY;
+  return new URLSearchParams(href!.slice(queryIndex + 1)).get("section") ?? HOME_SECTION_KEY;
+}
+
+function AppSectionStack({
+  appId,
+  section,
+  params,
+}: {
+  appId: FullAppId;
+  section?: string;
+  params: Record<string, string>;
+}) {
+  const keepAlive = TAB_KEEP_ALIVE_APPS.has(appId);
+  const activeKey = section ?? HOME_SECTION_KEY;
+  const navKeys = useMemo(() => new Set(getAppNav(appId).map((item) => navSectionOf(item.href))), [appId]);
+  // Detail screens (a product, an order, a settings page) are never kept: they
+  // belong to the tab they were opened from and close on the way back.
+  const onTab = navKeys.has(activeKey);
+  const [visited, setVisited] = useState<string[]>(() => (onTab ? [activeKey] : []));
+
+  useEffect(() => {
+    if (!keepAlive || !onTab) return;
+    setVisited((prev) => (prev.includes(activeKey) ? prev : [...prev, activeKey]));
+  }, [keepAlive, onTab, activeKey]);
+
+  if (!keepAlive) return <AppContent appId={appId} section={section} params={params} />;
+
+  return (
+    <>
+      {visited.map((key) => (
+        <View
+          key={key}
+          style={{ flex: 1, display: onTab && key === activeKey ? "flex" : "none" }}
+        >
+          <AppContent
+            appId={appId}
+            section={key === HOME_SECTION_KEY ? undefined : key}
+            params={params}
+          />
+        </View>
+      ))}
+      {!onTab && <AppContent appId={appId} section={section} params={params} />}
+    </>
   );
 }
 

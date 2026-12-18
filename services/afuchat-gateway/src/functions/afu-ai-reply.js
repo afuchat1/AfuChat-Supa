@@ -22,8 +22,15 @@ export const requires = ["ENGAGERA_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"];
 const LEGACY_DAILY_LIMIT = 60;
 /** Anonymous requests are also capped in size so one call stays cheap. */
 const LEGACY_MAX_MESSAGES = 12;
-/** ...and in total prompt size, since the whole array is sent to the provider. */
-const LEGACY_MAX_PROMPT_CHARS = 12000;
+/**
+ * ...and in total prompt size, since the whole array is sent to the provider.
+ * Released builds (v0.0.9 and its neighbours) send a ~17k-character system
+ * prompt — account context plus the platform knowledge and route guides — so
+ * this bound has to sit above that or every request from an installed build is
+ * refused before it reaches the provider. The daily quota is the real cost
+ * bound; this only stops one oversized call.
+ */
+const LEGACY_MAX_PROMPT_CHARS = 32000;
 const LEGACY_MAX_TOKENS = 300;
 
 const LEGACY_LIMIT_REPLY =

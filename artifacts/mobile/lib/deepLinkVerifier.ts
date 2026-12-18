@@ -21,7 +21,8 @@
  */
 
 import { handleIncomingUrl } from "./deepLinkHandler";
-import { isKnownInternalRoutePattern } from "./routeCatalog";
+import { getTopLevelRouteSegments, isKnownInternalRoutePattern } from "./routeCatalog";
+import { hasDeepLinkDestination } from "./deepLinkHandler";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -38,30 +39,15 @@ type NavTest = {
 //   • HYPHEN_ROUTES: contain hyphens → handle regex /[a-zA-Z0-9_]{1,30}/ blocks them
 //     automatically, so they're inherently safe even without explicit guards.
 
-const WORD_ROUTES = [
-  // a–c
-  "about", "achievements", "ai", "app", "apps", "article",
-  "business", "channel", "chat", "collections", "company", "contact",
-  // f–j
-  "call", "football", "followers", "freelance", "games", "gifts", "group",
-  "help", "id", "join", "login", "share",
-  // m–r
-  "match", "moments", "onboarding", "p", "post", "premium", "prestige",
-  "privacy", "profile", "register", "report",
-  // s–w
-  "settings", "shop", "shorts", "status", "store", "stories",
-  "support", "terms", "video", "wallet", "welcome",
-] as const;
-
-const HYPHEN_ROUTES = [
-  "account-deletion", "business-verification", "chat-info", "child-safety",
-  "create-post", "device-security", "digital-events", "digital-id",
-  "file-manager", "language-select", "language-settings", "mini-programs",
-  "my-posts", "paid-communities", "phone-contacts", "profile-not-found",
-  "profile-private", "qr-scanner", "red-envelope", "reset-password",
-  "saved-posts", "update-password", "user-discovery", "username-market",
-  "watch-history",
-] as const;
+// Derived from the generated route manifest, so the self-test always covers the
+// real top-level screens and never tests words that are not routes.
+const TOP_LEVEL_ROUTES = getTopLevelRouteSegments();
+const WORD_ROUTES = TOP_LEVEL_ROUTES
+  .filter((segment) => /^[a-z0-9_]+$/.test(segment))
+  .sort();
+const HYPHEN_ROUTES = TOP_LEVEL_ROUTES
+  .filter((segment) => /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(segment))
+  .sort();
 
 // ─── Navigation deep-link test cases ─────────────────────────────────────────
 
@@ -153,8 +139,13 @@ async function runRouteCoverageTests() {
     const url = `afuchat://${seg}`;
     try {
       const action = await handleIncomingUrl(url);
-      // Acceptable outcomes: navigate (explicit nav route) or null (blocked by SYSTEM_ROUTES).
-      if (action && action.type !== "navigate") {
+      // A section with a real screen must open it. A parent-only section
+      // (/chat/[id]) may resolve to nothing, but never to a non-nav action.
+      if (hasDeepLinkDestination(seg)) {
+        if (action?.type !== "navigate") {
+          failures.push(`"${seg}" → expected navigation, got ${action?.type ?? "null"}`);
+        }
+      } else if (action && action.type !== "navigate") {
         failures.push(`"${seg}" → did not resolve as navigation`);
       }
     } catch {

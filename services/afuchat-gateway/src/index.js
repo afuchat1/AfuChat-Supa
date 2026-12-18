@@ -80,6 +80,14 @@ const ALLOWED_FUNCTIONS = new Set([
  */
 const PUBLIC_FUNCTIONS = new Set(["auth-resolve-identifier", "status"]);
 
+/**
+ * Functions that answer without a live session. AfuAI serves such a caller from
+ * its own bounded daily allowance — the same tier the Supabase-hosted copy has
+ * always given released builds — so a caller whose session has expired degrades
+ * to that allowance instead of getting a 401 before the function ever runs.
+ */
+const SESSION_OPTIONAL_FUNCTIONS = new Set(["afu-ai-reply"]);
+
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 
 const FORWARD_REQUEST_HEADERS = [
@@ -361,13 +369,20 @@ export default {
     // supabase-js sends the project anon key as the bearer whenever there is no
     // session. That is not a user session, so it must not be verified against
     // GoTrue (which would reject it as expired) — it means "signed out".
-    const sessionToken = tokenClaims && tokenClaims.role !== "anon" ? token : "";
-    const sessionClaims = sessionToken ? tokenClaims : null;
+    let sessionToken = tokenClaims && tokenClaims.role !== "anon" ? token : "";
+    let sessionClaims = sessionToken ? tokenClaims : null;
 
     if (!isPublicPath(path)) {
+      const sessionOptional = name !== null && SESSION_OPTIONAL_FUNCTIONS.has(name);
       if (sessionToken) {
         if (!(await tokenIsLive(sessionToken, apikey, env))) {
-          return fail(401, "invalid_token", "Your session has expired. Sign in again.", cors);
+          if (!sessionOptional) {
+            return fail(401, "invalid_token", "Your session has expired. Sign in again.", cors);
+          }
+          // Drop the dead session so the function serves the bounded tier
+          // rather than trusting it as a live user.
+          sessionToken = "";
+          sessionClaims = null;
         }
       } else {
         // Signed-out browsing stays available for reads — the same anon access
@@ -376,7 +391,7 @@ export default {
         const anonymousRead =
           (request.method === "GET" || request.method === "HEAD") &&
           (path.startsWith("rest/v1/") || path.startsWith("storage/v1/"));
-        if (!anonymousRead) {
+        if (!anonymousRead && !sessionOptional) {
           return fail(401, "missing_token", "Sign in to use this endpoint.", cors);
         }
       }

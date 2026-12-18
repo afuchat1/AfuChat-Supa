@@ -41,41 +41,41 @@ export function AiOverviewLockedCard({ budget }: { budget: AiBudget }) {
       testID="search-ai-overview-locked"
       style={{
         marginHorizontal: 12,
-        marginTop: 12,
-        marginBottom: 4,
-        padding: 14,
-        borderRadius: 16,
+        marginTop: 10,
+        marginBottom: 2,
+        padding: 11,
+        borderRadius: 14,
         borderWidth: 1,
         borderColor: colors.border,
         backgroundColor: colors.surface,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 7, marginBottom: 10 }}>
-        <Ionicons name="sparkles" size={15} color={colors.accent} />
-        <Text style={{ flex: 1, color: colors.text, fontSize: 14, fontFamily: "Inter_700Bold" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7 }}>
+        <Ionicons name="sparkles" size={13} color={colors.accent} />
+        <Text style={{ flex: 1, color: colors.text, fontSize: 13, fontFamily: "Inter_700Bold" }}>
           {t("AI Overview")}
         </Text>
-        <Ionicons name="lock-closed" size={14} color={colors.textMuted} />
+        <Ionicons name="lock-closed" size={12} color={colors.textMuted} />
       </View>
 
       {/* The overview this search would have had, blurred behind a lock. */}
-      <View style={{ borderRadius: 12, overflow: "hidden", marginBottom: 12 }} testID="search-ai-overview-locked-blur">
+      <View style={{ borderRadius: 10, overflow: "hidden", marginBottom: 9 }} testID="search-ai-overview-locked-blur">
         <View
-          style={[{ gap: 9, paddingVertical: 8 }, blurStyle]}
+          style={[{ gap: 7, paddingVertical: 6 }, blurStyle]}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
           {[0.94, 0.88, 0.7, 0.52].map((width, index) => (
             <View
               key={`line-${index}`}
-              style={{ height: 12, borderRadius: 6, width: `${width * 100}%`, backgroundColor: colors.textMuted + "59" }}
+              style={{ height: 10, borderRadius: 5, width: `${width * 100}%`, backgroundColor: colors.textMuted + "59" }}
             />
           ))}
-          <View style={{ marginTop: 6, gap: 9 }}>
+          <View style={{ marginTop: 4, gap: 7 }}>
             {[0.82, 0.66].map((width, index) => (
-              <View key={`detail-${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.textMuted + "59" }} />
-                <View style={{ height: 11, borderRadius: 6, width: `${width * 100}%`, backgroundColor: colors.textMuted + "59" }} />
+              <View key={`detail-${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.textMuted + "59" }} />
+                <View style={{ height: 9, borderRadius: 5, width: `${width * 100}%`, backgroundColor: colors.textMuted + "59" }} />
               </View>
             ))}
           </View>
@@ -93,25 +93,25 @@ export function AiOverviewLockedCard({ budget }: { budget: AiBudget }) {
         >
           <View
             style={{
-              width: 34,
-              height: 34,
-              borderRadius: 17,
+              width: 28,
+              height: 28,
+              borderRadius: 14,
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: colors.accent + "1F",
             }}
           >
-            <Ionicons name="lock-closed" size={17} color={colors.accent} />
+            <Ionicons name="lock-closed" size={14} color={colors.accent} />
           </View>
         </View>
       </View>
 
-      <View style={{ alignItems: "center", gap: 8 }}>
+      <View style={{ alignItems: "center", gap: 6 }}>
         <Text
           style={{
             color: colors.text,
-            fontSize: 13,
-            lineHeight: 18,
+            fontSize: 12,
+            lineHeight: 17,
             textAlign: "center",
             fontFamily: "Inter_600SemiBold",
           }}
@@ -137,7 +137,7 @@ export function AiOverviewLockedCard({ budget }: { budget: AiBudget }) {
           </View>
           <Text
             testID="search-ai-overview-locked-usage"
-            style={{ color: colors.textSecondary, fontSize: 12, textAlign: "center" }}
+            style={{ color: colors.textSecondary, fontSize: 11, textAlign: "center" }}
           >
             {usageLine}
           </Text>
@@ -151,13 +151,13 @@ export function AiOverviewLockedCard({ budget }: { budget: AiBudget }) {
           testID="search-ai-overview-locked-upgrade"
           style={{
             marginTop: 2,
-            paddingHorizontal: 16,
-            paddingVertical: 8,
-            borderRadius: 10,
+            paddingHorizontal: 14,
+            paddingVertical: 6,
+            borderRadius: 9,
             backgroundColor: colors.accent,
           }}
         >
-          <Text style={{ color: "#FFFFFF", fontSize: 13, fontFamily: "Inter_600SemiBold" }}>
+          <Text style={{ color: "#FFFFFF", fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
             {t("Upgrade for more")}
           </Text>
         </TouchableOpacity>

@@ -33,6 +33,12 @@ type Params = Record<string, string | number | boolean | undefined>;
 
 const inflight = new Map<string, Promise<{ body: unknown; status: number }>>();
 
+// A provider that is rate-limited or unreachable stays that way for a moment.
+// Reusing the refusal for a minute stops every screen mount and tab switch from
+// spending provider quota on a request that cannot succeed.
+const recentFailures = new Map<string, { at: number; body: unknown; status: number }>();
+const FAILURE_TTL_MS = 60_000;
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -281,6 +287,11 @@ async function executeRequest(request: Request): Promise<Response> {
     }, 503);
   }
 
+  const failure = recentFailures.get(cacheKey);
+  if (failure && Date.now() - failure.at < FAILURE_TTL_MS) {
+    return json(failure.body, failure.status);
+  }
+
   const pending = inflight.get(cacheKey);
   if (pending) {
     const result = await pending;
@@ -296,9 +307,15 @@ async function executeRequest(request: Request): Promise<Response> {
       });
       const payload = await providerResponse.json();
       if (!providerResponse.ok || hasProviderError(payload?.errors)) {
-        const providerMessage = typeof payload?.message === "string"
-          ? payload.message
-          : "The football data provider could not complete this request.";
+        const providerMessage =
+          (typeof payload?.message === "string" && payload.message) ||
+          (payload?.errors && typeof payload.errors === "object"
+            ? Object.values(payload.errors).find((value) => typeof value === "string") as string | undefined
+            : undefined) ||
+          "The football data provider could not complete this request.";
+        // The provider reports an exhausted daily plan with HTTP 200 and an
+        // `errors` entry rather than 429, so the text decides the outcome.
+        const limited = providerResponse.status === 429 || /limit|quota|subscri|plan/i.test(providerMessage);
         if (cached) {
           return { body: {
             ok: true,
@@ -307,17 +324,22 @@ async function executeRequest(request: Request): Promise<Response> {
             cachedAt: cached.fetched_at,
             stale: true,
             source: "shared-cache",
-            warning: providerMessage,
+            warning: limited
+              ? "Showing saved football data while the provider is rate-limited."
+              : providerMessage,
           }, status: 200 };
         }
-        const status = providerResponse.status === 429 ? 429 : 502;
-        return { body: {
+        const body = {
           ok: false,
-          code: providerResponse.status === 429 ? "PROVIDER_LIMIT" : "PROVIDER_ERROR",
-          message: providerResponse.status === 429
+          code: limited ? "PROVIDER_LIMIT" : "PROVIDER_ERROR",
+          message: limited
             ? "Football data is temporarily rate-limited. Please try again later."
             : "Football data is temporarily unavailable.",
-        }, status };
+          providerMessage,
+        };
+        const status = limited ? 429 : 502;
+        recentFailures.set(cacheKey, { at: Date.now(), body, status });
+        return { body, status };
       }
 
       const fetchedAt = new Date().toISOString();
@@ -331,6 +353,7 @@ async function executeRequest(request: Request): Promise<Response> {
         expires_at: expiresAt,
       }, { onConflict: "cache_key" });
 
+      recentFailures.delete(cacheKey);
       return { body: {
         ok: true,
         response: Array.isArray(payload?.response) ? payload.response : [],
@@ -352,11 +375,13 @@ async function executeRequest(request: Request): Promise<Response> {
           warning: "The provider could not be reached. Showing the most recently saved data.",
         }, status: 200 };
       }
-      return { body: {
+      const body = {
         ok: false,
         code: "PROVIDER_UNAVAILABLE",
         message: "Football data is temporarily unavailable. Check your connection and try again.",
-      }, status: 502 };
+      };
+      recentFailures.set(cacheKey, { at: Date.now(), body, status: 502 });
+      return { body, status: 502 };
     } finally {
       inflight.delete(cacheKey);
     }

@@ -8,11 +8,11 @@ import {
   PanResponder,
   StyleSheet,
   ActivityIndicator,
-  Platform,
   Image as RNImage,
 } from "react-native";
 import Image from "@/components/ui/OptimizedImage";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { audioFocus } from "@/lib/audioFocus";
 const _VT = (() => { try { return require("expo-video-thumbnails"); } catch { return null; } })();
@@ -47,6 +47,7 @@ interface Props {
 export default function VideoTrimmerModal({
   visible, uri, mimeType, onConfirm, onCancel, colors, accent,
 }: Props) {
+  const insets = useSafeAreaInsets();
   const player = useVideoPlayer(uri ? { uri } : null, (videoPlayer) => {
     videoPlayer.loop = false;
     videoPlayer.timeUpdateEventInterval = 0.1;
@@ -202,7 +203,7 @@ export default function VideoTrimmerModal({
     <Modal visible={visible} animationType="slide" statusBarTranslucent onRequestClose={onCancel}>
       <View style={[s.container, { backgroundColor: colors.background }]}>
         {/* Header */}
-        <View style={s.header}>
+        <View style={[s.header, { paddingTop: insets.top + 8 }]}>
           <TouchableOpacity onPress={onCancel} hitSlop={12} style={s.headerBtn}>
             <Ionicons name="close" size={22} color={colors.text} />
           </TouchableOpacity>
@@ -326,7 +327,7 @@ export default function VideoTrimmerModal({
         </TouchableOpacity>
 
         {/* Action buttons */}
-        <View style={s.actionRow}>
+        <View style={[s.actionRow, { paddingBottom: Math.max(insets.bottom, 16) + 4 }]}>
           <TouchableOpacity onPress={onCancel} style={s.cancelBtn}>
             <Text style={s.cancelText}>Cancel</Text>
           </TouchableOpacity>
@@ -346,7 +347,7 @@ export default function VideoTrimmerModal({
 
 const s = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: Platform.OS === "ios" ? 56 : 16, paddingBottom: 12 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12 },
   headerBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   headerTitle: { fontSize: 17, fontFamily: "Inter_600SemiBold" },
   videoWrap: { width: SW, height: SW * 0.58, position: "relative" },
@@ -394,7 +395,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
     marginVertical: 16,
   },
-  actionRow: { flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingBottom: Platform.OS === "ios" ? 32 : 20 },
+  actionRow: { flexDirection: "row", gap: 12, paddingHorizontal: 16 },
   cancelBtn: { flex: 1, height: 50, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
   cancelText: { color: "#aaa", fontFamily: "Inter_500Medium", fontSize: 15 },
   confirmBtn: { flex: 2, height: 50, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },

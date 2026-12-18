@@ -5,6 +5,17 @@ export type BackNavigationAdapter = {
 };
 
 /**
+ * A screen stack that should be walked before the router's own history — the
+ * super apps register one here while they are open, so a back control moves
+ * between the app's screens instead of closing the app.
+ */
+let appBackHandler: (() => boolean) | null = null;
+
+export function setAppBackHandler(handler: (() => boolean) | null): void {
+  appBackHandler = handler;
+}
+
+/**
  * Run the common back behavior used by app back controls:
  * return through the existing stack, otherwise replace with a supplied
  * screen-specific destination. Without an explicit destination, defer to the
@@ -14,6 +25,10 @@ export function performBackNavigation(
   navigation: BackNavigationAdapter,
   fallback?: string,
 ): void {
+  // Inside a super app, back walks the app's own screens first and only
+  // leaves the app once there is no earlier screen inside it.
+  if (appBackHandler?.()) return;
+
   if (navigation.canGoBack()) {
     navigation.back();
     return;
