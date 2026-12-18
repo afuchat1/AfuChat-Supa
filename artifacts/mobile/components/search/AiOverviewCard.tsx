@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/hooks/useTheme";
 import { useLanguage } from "@/context/LanguageContext";
+import { RichText } from "@/components/ui/RichText";
+import { normalizeAiOverviewDetail, normalizeAiOverviewText } from "@/lib/aiOverviewText";
 import { AiOverviewFollowUp } from "@/components/search/AiOverviewFollowUp";
 
 /**
@@ -120,12 +122,13 @@ export function AiOverviewCard({
       </View>
 
       {!!answer && (
-        <Text
+        <RichText
           numberOfLines={collapsed && answerIsLong ? 3 : undefined}
+          mentionDisplay="name"
           style={{ color: colors.text, fontSize: 13, lineHeight: 18 }}
         >
-          {answer}
-        </Text>
+          {normalizeAiOverviewText(answer)}
+        </RichText>
       )}
 
       {differentWords.length > 0 && (
@@ -157,14 +160,16 @@ export function AiOverviewCard({
           {visibleDetails.map((item, index) => (
             <View key={`${item.lead}-${index}`} style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
               <Text style={{ color: colors.accent, fontSize: 12, lineHeight: 17 }}>•</Text>
-              <Text style={{ flex: 1, color: colors.textSecondary, fontSize: 12, lineHeight: 17 }}>
-                {!!item.lead && item.lead.trim() && (
-                  <Text style={{ color: colors.text, fontFamily: "Inter_700Bold" }}>
-                    {item.lead.trim()}:{" "}
-                  </Text>
-                )}
-                {item.detail.trim()}
-              </Text>
+              <View style={{ flex: 1 }}>
+                {/* Rendered through RichText so a ranked line shows each
+                    tagged person with their avatar instead of a raw @handle. */}
+                <RichText
+                  mentionDisplay="name"
+                  style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 17 }}
+                >
+                  {normalizeAiOverviewDetail(item.lead, item.detail)}
+                </RichText>
+              </View>
             </View>
           ))}
         </View>
