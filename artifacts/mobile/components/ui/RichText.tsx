@@ -24,6 +24,7 @@ import {
   type MentionTarget,
 } from "@/lib/mentionProfiles";
 import { useTheme } from "@/hooks/useTheme";
+import { inkOn } from "@/lib/contrastInk";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -147,8 +148,8 @@ function extractColor(style: any, fallback: string): string {
  * Renders a tagged @handle with the avatar of whatever owns it — a profile,
  * a public channel, or a group chat. In posts the label is the owner's name;
  * in chats it stays the real @username that was typed. Both remain tappable to
- * that exact destination. A handle that resolves to nothing renders inactive:
- * plain, not bold, not tappable.
+ * that exact destination. A handle that resolves to nothing keeps the same
+ * filled pill, but is not tappable.
  */
 function MentionAvatar({
   handle,
@@ -161,7 +162,6 @@ function MentionAvatar({
   mentionColor: string;
   display: "handle" | "name";
 }) {
-  const { colors } = useTheme();
   const raw = handle.replace("@", "").toLowerCase();
   const [target, setTarget] = useState<MentionTarget | null | undefined>(getCachedMentionTarget(raw));
 
@@ -174,30 +174,35 @@ function MentionAvatar({
     return () => { cancelled = true; };
   }, [raw]);
 
-  // Unresolved (still loading or unknown) renders as inactive text.
+  // Solid pill with contrast-aware ink — the same treatment AfuAI tags use.
+  const ink = inkOn(mentionColor);
+
+  // Unresolved (still loading or unknown) keeps the same filled pill so every
+  // tag stays just as visible; it simply leads nowhere when tapped.
   if (!target) {
     return (
-      <Text style={[styles.mentionInactive, { color: colors.textMuted }]}>@{raw}</Text>
+      <Text style={[styles.tagPill, { color: ink, backgroundColor: mentionColor }]}>@{raw}</Text>
     );
   }
 
   const ownerName = target.displayName?.trim() || "";
   const label = display === "name" && ownerName ? ownerName : `@${raw}`;
   const initial = (display === "name" && ownerName ? ownerName : raw).charAt(0).toUpperCase() || "?";
-  const avatarBackground = /^#[\da-f]{6}$/i.test(mentionColor)
-    ? `${mentionColor}22`
-    : "rgba(127,127,127,0.18)";
 
   return (
-    <Text onPress={onPress} suppressHighlighting>
+    <Text
+      onPress={onPress}
+      suppressHighlighting
+      style={[styles.tagPill, { backgroundColor: mentionColor }]}
+    >
       {target.avatarUrl ? (
         <Image source={{ uri: target.avatarUrl }} style={styles.mentionAvatar} />
       ) : (
-        <Text style={[styles.mentionAvatarPlaceholder, { color: mentionColor, backgroundColor: avatarBackground }]}>
+        <Text style={[styles.mentionAvatarPlaceholder, { color: ink, backgroundColor: `${ink}33` }]}>
           {initial}
         </Text>
       )}
-      <Text style={[styles.mention, { color: mentionColor }]}> {label}</Text>
+      <Text style={[styles.mention, { color: ink }]}> {label}</Text>
     </Text>
   );
 }
@@ -272,6 +277,8 @@ export function RichText({
   const { session } = useAuth();
   // Theme-resolved accent, so tags and links stay visible on dark surfaces too.
   const effectiveLinkColor = linkColor ?? colors.accent;
+  // Hashtags are filled pills: the tag colour is the fill, this is the ink.
+  const tagInk = inkOn(effectiveLinkColor);
 
   function handlePress(span: Span) {
     switch (span.type) {
@@ -401,7 +408,7 @@ export function RichText({
             return (
               <Text
                 key={i}
-                style={[styles.bold, { color: effectiveLinkColor }]}
+                style={[styles.tagPill, { color: tagInk, backgroundColor: effectiveLinkColor }]}
                 onPress={() => handlePress(span)}
                 selectable={selectable}
                 suppressHighlighting
@@ -479,8 +486,12 @@ const styles = StyleSheet.create({
   mention: {
     fontFamily: "Inter_600SemiBold",
   },
-  mentionInactive: {
-    fontFamily: "Inter_400Regular",
+  /** Solid pill behind every tag — mentions and hashtags alike. */
+  tagPill: {
+    fontFamily: "Inter_600SemiBold",
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
   },
   mentionAvatar: {
     width: 16,

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { Avatar } from "@/components/ui/Avatar";
+import { inkOn } from "@/lib/contrastInk";
 
 /**
  * AfuAI replies often name people as `@handle`. This renders those handles as
@@ -104,20 +105,6 @@ function InlineRuns({ text, color, fontSize, lineHeight }: { text: string; color
   return <>{parts}</>;
 }
 
-/** Black or white, whichever reads on the given fill. */
-function inkOn(fill: string): string {
-  const match = /^#?([0-9a-f]{6})$/i.exec(fill.trim());
-  if (!match) return "#FFFFFF";
-  const value = parseInt(match[1], 16);
-  const channel = (c: number) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  };
-  const luminance =
-    0.2126 * channel((value >> 16) & 255) + 0.7152 * channel((value >> 8) & 255) + 0.0722 * channel(value & 255);
-  return luminance > 0.55 ? "#111111" : "#FFFFFF";
-}
-
 function MentionChip({ handle, user, accent, fontSize }: { handle: string; user: MentionUser | null; accent: string; fontSize: number }) {
   const label = `@${user?.handle || handle}`;
   const ink = inkOn(accent);
@@ -127,7 +114,7 @@ function MentionChip({ handle, user, accent, fontSize }: { handle: string; user:
       onPress={() => router.push(`/@${user?.handle || handle}` as any)}
       style={({ pressed }) => [styles.chip, { backgroundColor: accent, borderColor: accent }, pressed && { opacity: 0.7 }]}
     >
-      <Avatar uri={user?.avatar_url ?? null} name={user?.display_name || label} size={16} />
+      <Avatar uri={user?.avatar_url ?? null} name={user?.display_name || user?.handle || handle} size={16} />
       <Text style={[styles.chipText, { color: ink, fontSize: Math.max(fontSize - 2, 10) }]} numberOfLines={1}>
         {label}
       </Text>
