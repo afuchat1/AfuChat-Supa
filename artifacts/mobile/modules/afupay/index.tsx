@@ -198,6 +198,7 @@ export default function AfuPayApp({
   initialView?: AppView;
 }) {
   const { colors } = useTheme();
+  const BRAND = colors.accent;
   const { user, profile, refreshProfile } = useAuth();
   const insets = useSafeAreaInsets();
   const requestedView: AppView = initialRecipientId
@@ -293,7 +294,7 @@ export default function AfuPayApp({
       });
       (xpReceived || []).forEach((t: any) => {
         const p = t.profiles;
-        all.push({ id: t.id, type: "nexa_received", label: "Nexa Received", icon: "arrow-down-circle", color: Colors.brand, amount: t.amount, currency: "nexa", created_at: t.created_at, counterparty: p ? `@${p.handle}` : undefined, status: t.status || "completed" });
+        all.push({ id: t.id, type: "nexa_received", label: "Nexa Received", icon: "arrow-down-circle", color: BRAND, amount: t.amount, currency: "nexa", created_at: t.created_at, counterparty: p ? `@${p.handle}` : undefined, status: t.status || "completed" });
       });
       (xpActivity || []).forEach((t: any) => {
         const amount = Number(t.xp_amount) || 0;
@@ -318,7 +319,7 @@ export default function AfuPayApp({
           type: `nexa_${activityType || "activity_reward"}`,
           label,
           icon: activityType.startsWith("nexa_transfer") ? "arrow-down-circle" : "trophy",
-          color: amount >= 0 ? Colors.brand : "#FF9500",
+          color: amount >= 0 ? BRAND : "#FF9500",
           amount,
           currency: "nexa",
           created_at: t.created_at,
@@ -458,7 +459,7 @@ export default function AfuPayApp({
             <Text style={[s.promoTitle, { color: colors.text }]}>The popular pack</Text>
             <Text style={[s.promoDescription, { color: colors.textMuted }]}>2,000 ACoin · $20</Text>
             <TouchableOpacity
-              style={[s.promoButton, { backgroundColor: colors.accent }]}
+              style={[s.promoButton, { backgroundColor: Colors.brand }]}
               onPress={() => navigateToView("topup")}
               activeOpacity={0.82}
               accessibilityRole="button"
@@ -537,7 +538,7 @@ export default function AfuPayApp({
         </View>
 
         {txLoading && transactions.length === 0 ? (
-          <ActivityIndicator color={Colors.brand} style={{ marginTop: 32 }} />
+          <ActivityIndicator color={BRAND} style={{ marginTop: 32 }} />
         ) : (
           <View style={s.section}>
             <View style={s.sectionRow}>
@@ -573,7 +574,7 @@ export default function AfuPayApp({
                 <View style={[s.emptyActivityIcon, { backgroundColor: colors.accent + "18" }]}><Ionicons name="receipt-outline" size={24} color={colors.accent} /></View>
                 <Text style={[s.emptyActivityTitle, { color: colors.text }]}>No activity yet</Text>
                 <Text style={[s.emptyActivityText, { color: colors.textMuted }]}>Your wallet transactions will appear here.</Text>
-                <TouchableOpacity style={[s.emptyActivityButton, { backgroundColor: colors.accent }]} onPress={() => navigateToView("topup")}>
+                <TouchableOpacity style={[s.emptyActivityButton, { backgroundColor: Colors.brand }]} onPress={() => navigateToView("topup")}>
                   <Text style={s.emptyActivityButtonText}>Top up wallet</Text>
                 </TouchableOpacity>
               </View>
@@ -594,13 +595,13 @@ function HistoryView({ colors, insets, txs, loading, filter, setFilter, refreshi
       <SubHeader title="Transaction History" onBack={onBack} colors={colors} />
       <View style={s.filterRow}>
         {filters.map(f => (
-          <TouchableOpacity key={f.key} style={[s.filterBtn, { backgroundColor: filter === f.key ? Colors.brand : colors.inputBg, borderColor: filter === f.key ? Colors.brand : colors.border }]} onPress={() => setFilter(f.key)}>
+          <TouchableOpacity key={f.key} style={[s.filterBtn, { backgroundColor: filter === f.key ? Colors.brand : colors.inputBg, borderColor: filter === f.key ? colors.accent : colors.border }]} onPress={() => setFilter(f.key)}>
             <Text style={[s.filterText, { color: filter === f.key ? "#fff" : colors.textSecondary }]}>{f.label}</Text>
           </TouchableOpacity>
         ))}
       </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-        {loading ? <ActivityIndicator color={Colors.brand} style={{ marginTop: 40 }} /> :
+        {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} /> :
           txs.length === 0 ? (
             <View style={s.emptyWrap}>
               <Ionicons name="receipt-outline" size={40} color={colors.textMuted} />
@@ -850,7 +851,7 @@ function TopUpView({ colors, insets, profile, userId, onBack, onSuccess }: any) 
 
         {isNativeStorePurchase && nativeLoading && (
           <View style={{ alignItems: "center", paddingVertical: 24 }}>
-            <ActivityIndicator color={Colors.brand} />
+            <ActivityIndicator color={colors.accent} />
             <Text style={[s.topupStepSub, { color: colors.textMuted, marginTop: 10 }]}>Loading store prices…</Text>
           </View>
         )}
@@ -871,8 +872,8 @@ function TopUpView({ colors, insets, profile, userId, onBack, onSuccess }: any) 
                 style={[
                   s.packTile,
                   {
-                    backgroundColor: isSelected ? Colors.brand + "12" : colors.surface,
-                    borderColor: isSelected ? Colors.brand : colors.border,
+                    backgroundColor: isSelected ? colors.accent + "12" : colors.surface,
+                    borderColor: isSelected ? colors.accent : colors.border,
                   },
                 ]}
               >
@@ -880,11 +881,11 @@ function TopUpView({ colors, insets, profile, userId, onBack, onSuccess }: any) 
                   <Text style={[s.packTileLabel, { color: colors.textSecondary }]}>{pkg.label}</Text>
                   {pkg.popular
                     ? <View style={[s.popularChip, { backgroundColor: Colors.brand }]}><Text style={s.popularChipText}>POPULAR</Text></View>
-                    : <Ionicons name={isSelected ? "checkmark-circle" : "ellipse-outline"} size={18} color={isSelected ? Colors.brand : colors.border} />
+                    : <Ionicons name={isSelected ? "checkmark-circle" : "ellipse-outline"} size={18} color={isSelected ? colors.accent : colors.border} />
                   }
                 </View>
                 <View style={s.packTilePriceRow}>
-                  <Text style={[s.packTileAmount, { color: isSelected ? Colors.brand : colors.text }]}>{fmtAmt(pkg.amount)} AC</Text>
+                  <Text style={[s.packTileAmount, { color: isSelected ? colors.accent : colors.text }]}>{fmtAmt(pkg.amount)} AC</Text>
                   <View style={s.packTilePriceCopy}>
                     <Text style={[s.packTilePrice, { color: colors.text }]}>{pkg.priceLabel}</Text>
                     {!!lc && <Text style={[s.packTileLocal, { color: colors.textMuted }]}>{lc}</Text>}
@@ -912,7 +913,7 @@ function TopUpView({ colors, insets, profile, userId, onBack, onSuccess }: any) 
                 onPress={() => setNativeRetryCount((count) => count + 1)}
                 style={{ alignSelf: "flex-end", paddingVertical: 4, paddingHorizontal: 8 }}
               >
-                <Text style={{ color: Colors.brand, fontSize: 13, fontFamily: "Inter_600SemiBold" }}>Try again</Text>
+                <Text style={{ color: colors.accent, fontSize: 13, fontFamily: "Inter_600SemiBold" }}>Try again</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -925,11 +926,11 @@ function TopUpView({ colors, insets, profile, userId, onBack, onSuccess }: any) 
               s.inputRow,
               {
                 backgroundColor: colors.inputBg,
-                borderColor: selectedPack === null && acoinAmt >= minimumAmount ? Colors.brand : colors.border,
+                borderColor: selectedPack === null && acoinAmt >= minimumAmount ? colors.accent : colors.border,
                 borderWidth: selectedPack === null && acoinAmt >= minimumAmount ? 1.5 : 1,
               },
             ]}>
-              <Ionicons name="diamond" size={16} color={Colors.brand} style={{ marginRight: 8 }} />
+              <Ionicons name="diamond" size={16} color={colors.accent} style={{ marginRight: 8 }} />
               <TextInput
                 style={[s.input, { color: colors.text, flex: 1 }]}
                 placeholder="Enter ACoins"
@@ -973,7 +974,7 @@ function TopUpView({ colors, insets, profile, userId, onBack, onSuccess }: any) 
               <Text style={[s.topupStepSub, { color: colors.textMuted }]}>{localLine(parseFloat(price), country)}</Text>
             )}
           </View>
-          <Text style={[s.topupOrderPrice, { color: Colors.brand }]}>{acoinAmt > 0 ? priceDisplay : "—"}</Text>
+          <Text style={[s.topupOrderPrice, { color: colors.accent }]}>{acoinAmt > 0 ? priceDisplay : "—"}</Text>
         </View>
 
         <View style={s.providerHint}>
@@ -1147,8 +1148,8 @@ function SendView({ initialRecipientId, paymentReference, colors, insets, user, 
           <TextInput style={[s.input, { color: colors.text, flex: 1 }]} placeholder="username" placeholderTextColor={colors.textMuted} value={handle} onChangeText={setHandle} editable={!initialRecipientId} autoCapitalize="none" autoCorrect={false} />
         </View>
         {paymentReference ? (
-          <View style={[s.paymentReference, { backgroundColor: Colors.brand + "12", borderColor: Colors.brand + "35" }]}>
-            <Ionicons name="chatbubble-ellipses-outline" size={16} color={Colors.brand} />
+          <View style={[s.paymentReference, { backgroundColor: colors.accent + "12", borderColor: colors.accent + "35" }]}>
+            <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.accent} />
             <Text style={[s.paymentReferenceText, { color: colors.text }]} numberOfLines={1}>
               {paymentReference}
             </Text>
@@ -1213,9 +1214,9 @@ function ReceiveView({ colors, insets, profile, onBack }: any) {
         </View>
 
         {/* AFU ID label */}
-        <View style={[s.afuIdRow, { backgroundColor: Colors.brand + "12", borderColor: Colors.brand + "30" }]}>
-          <Ionicons name="diamond" size={14} color={Colors.brand} />
-          <Text style={[s.afuIdText, { color: Colors.brand }]}>AFU ID: {afuId}</Text>
+        <View style={[s.afuIdRow, { backgroundColor: colors.accent + "12", borderColor: colors.accent + "30" }]}>
+          <Ionicons name="diamond" size={14} color={colors.accent} />
+          <Text style={[s.afuIdText, { color: colors.accent }]}>AFU ID: {afuId}</Text>
         </View>
 
         {/* AfuPay ID card with copy */}
@@ -1298,12 +1299,12 @@ function ExchangeView({ colors, insets, user, profile, currSettings, onBack, onS
           <Text style={{ color: colors.textMuted, fontFamily: "Inter_500Medium" }}>Nexa</Text>
         </View>
         {nexaAmt > 0 && (
-          <View style={[s.previewBox, { backgroundColor: Colors.brand + "10", borderColor: Colors.brand + "30" }]}>
+          <View style={[s.previewBox, { backgroundColor: colors.accent + "10", borderColor: colors.accent + "30" }]}>
             <View style={s.previewRow}>
               <Text style={{ color: colors.textMuted, fontFamily: "Inter_500Medium" }}>You receive</Text>
               <Text style={{ color: "#34C759", fontFamily: "Inter_700Bold", fontSize: 18 }}>+{fmtAmt(acoinOut)} ACoin</Text>
             </View>
-            <View style={[s.sep, { backgroundColor: Colors.brand + "20", marginVertical: 10 }]} />
+            <View style={[s.sep, { backgroundColor: colors.accent + "20", marginVertical: 10 }]} />
             <View style={s.previewRow}>
               <Text style={{ color: colors.textMuted, fontSize: 13 }}>Fee ({feePercent}%)</Text>
               <Text style={{ color: colors.textMuted, fontSize: 13 }}>{fmtAmt(fee)} ACoin</Text>
@@ -1481,13 +1482,13 @@ function RequestsView({ colors, insets, user, onBack, onRequestsChanged, onPayme
       <SubHeader title="Payment Requests" onBack={onBack} colors={colors} />
       <View style={[s.currToggle, { padding: 16, paddingBottom: 8 }]}>
         {(["incoming", "outgoing"] as const).map(t => (
-          <TouchableOpacity key={t} style={[s.currToggleBtn, { flex: 1, backgroundColor: tab === t ? Colors.brand : colors.inputBg, borderColor: tab === t ? Colors.brand : colors.border }]} onPress={() => setTab(t)}>
+          <TouchableOpacity key={t} style={[s.currToggleBtn, { flex: 1, backgroundColor: tab === t ? Colors.brand : colors.inputBg, borderColor: tab === t ? colors.accent : colors.border }]} onPress={() => setTab(t)}>
             <Text style={[s.currToggleText, { color: tab === t ? "#fff" : colors.textMuted }]}>{t === "incoming" ? "Incoming" : "Outgoing"}</Text>
           </TouchableOpacity>
         ))}
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }}>
-        {loading ? <ActivityIndicator color={Colors.brand} style={{ marginTop: 40 }} /> :
+        {loading ? <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} /> :
           loadError ? (
             <View style={s.emptyWrap}>
               <Ionicons name="cloud-offline-outline" size={36} color={colors.textMuted} />
@@ -1516,7 +1517,7 @@ function RequestsView({ colors, insets, user, onBack, onRequestsChanged, onPayme
                   <Text style={[s.statusText, { color: r.status === "pending" ? "#FF9500" : r.status === "accepted" ? "#34C759" : "#FF3B30" }]}>{r.status}</Text>
                 </View>
               </View>
-              <Text style={[s.txAmt, { color: Colors.brand, marginTop: 4 }]}>{fmtAmt(r.amount)} {r.currency === "acoin" ? "ACoin" : "Nexa"}</Text>
+              <Text style={[s.txAmt, { color: colors.accent, marginTop: 4 }]}>{fmtAmt(r.amount)} {r.currency === "acoin" ? "ACoin" : "Nexa"}</Text>
               {r.note && <Text style={[s.txSub, { color: colors.textMuted, marginTop: 4 }]}>{r.note}</Text>}
               <Text style={[s.txSub, { color: colors.textMuted, marginTop: 4 }]}>{timeAgo(r.created_at)}</Text>
               {tab === "incoming" && r.status === "pending" ? (
@@ -1534,7 +1535,7 @@ function RequestsView({ colors, insets, user, onBack, onRequestsChanged, onPayme
                       : <><Ionicons name="close" size={17} color={colors.textMuted} /><Text style={[s.requestActionText, { color: colors.text }]}>Decline</Text></>}
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[s.requestAction, { backgroundColor: Colors.brand, borderColor: Colors.brand }]}
+                    style={[s.requestAction, { backgroundColor: Colors.brand, borderColor: colors.accent }]}
                     onPress={() => reviewPayment(r)}
                     disabled={!!respondingId}
                     activeOpacity={0.85}

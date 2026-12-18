@@ -339,7 +339,7 @@ type AiExecAction = {
   id: string; actionType: string; params: Record<string, any>;
   label: string; description: string;
   status: "pending" | "executing" | "success" | "failed";
-  result?: string; invoice?: AiInvoiceData;
+  result?: string; invoice?: AiInvoiceData; executedAt?: string;
 };
 type AiActionButton = { label: string; icon: string; action: string; params?: Record<string, any> };
 
@@ -1183,6 +1183,7 @@ function stripMdForPreview(s: string): string {
     .trim();
 }
 function AiInlineText({ text, color }: { text: string; color: string }) {
+  const { colors } = useTheme();
   const parts: React.ReactNode[] = [];
   const regex = /(\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+?)`)/g;
   let last = 0; let m; let k = 0;
@@ -1191,7 +1192,7 @@ function AiInlineText({ text, color }: { text: string; color: string }) {
     if (m[2]) parts.push(<Text key={k++} style={{ color, fontWeight: "700", fontStyle: "italic" }}>{m[2]}</Text>);
     else if (m[3]) parts.push(<Text key={k++} style={{ color, fontWeight: "700" }}>{m[3]}</Text>);
     else if (m[4]) parts.push(<Text key={k++} style={{ color, fontStyle: "italic" }}>{m[4]}</Text>);
-    else if (m[5]) parts.push(<Text key={k++} style={{ color: Colors.brand, fontFamily: "monospace", fontSize: 13 }}>{` ${m[5]} `}</Text>);
+    else if (m[5]) parts.push(<Text key={k++} style={{ color: colors.accent, fontFamily: "monospace", fontSize: 13 }}>{` ${m[5]} `}</Text>);
     last = m.index + m[0].length;
   }
   if (last < text.length) parts.push(<Text key={k++} style={{ color }}>{stripMd(text.slice(last))}</Text>);
@@ -1199,6 +1200,7 @@ function AiInlineText({ text, color }: { text: string; color: string }) {
 }
 function AiRichContent({ content, colors: c, isUser }: { content: string; colors: any; isUser?: boolean }) {
   // AI bubbles keep the chat's own text size, exactly like every other bubble.
+  const accent = c.tint ?? c.accent ?? Colors.brand;
   const fs = React.useContext(ChatFontSizeCtx);
   const textColor = isUser ? "#fff" : c.text;
   if (isUser) return <Text style={{ fontSize: fs, fontFamily: "Inter_400Regular", lineHeight: fs + 5, color: "#fff" }}>{stripMd(content)}</Text>;
@@ -1218,16 +1220,16 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         if (seg.type === "codeblock") {
           return (
             <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: c.inputBg || "#1e1e1e", borderRadius: 8, padding: 8, marginTop: 6, marginBottom: 2 }}>
-              <Text style={{ fontFamily: "monospace", fontSize: fs - 1, color: Colors.brand }}>{seg.text}</Text>
+              <Text style={{ fontFamily: "monospace", fontSize: fs - 1, color: accent }}>{seg.text}</Text>
             </ScrollView>
           );
         }
         if (seg.type === "bullet") {
           return (
             <View key={i} style={{ flexDirection: "row", gap: 7, paddingLeft: (seg.indent || 0) * 12, marginTop: prev === "text" || prev === "heading" ? 6 : 3 }}>
-              <Text style={{ color: Colors.brand, fontSize: fs - 2, lineHeight: fs + 5, marginTop: 1 }}>●</Text>
+              <Text style={{ color: accent, fontSize: fs - 2, lineHeight: fs + 5, marginTop: 1 }}>●</Text>
               <View style={{ flex: 1 }}>
-                <AiMentionText text={seg.text} color={textColor} fontSize={fs} lineHeight={fs + 5} accent={Colors.brand} />
+                <AiMentionText text={seg.text} color={textColor} fontSize={fs} lineHeight={fs + 5} accent={accent} />
               </View>
             </View>
           );
@@ -1235,9 +1237,9 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         if (seg.type === "numbered") {
           return (
             <View key={i} style={{ flexDirection: "row", gap: 7, marginTop: prev === "text" || prev === "heading" ? 6 : 4 }}>
-              <Text style={{ color: Colors.brand, fontSize: fs - 1, fontFamily: "Inter_600SemiBold", lineHeight: fs + 5, minWidth: 18 }}>{seg.num}.</Text>
+              <Text style={{ color: accent, fontSize: fs - 1, fontFamily: "Inter_600SemiBold", lineHeight: fs + 5, minWidth: 18 }}>{seg.num}.</Text>
               <View style={{ flex: 1 }}>
-                <AiMentionText text={seg.text} color={textColor} fontSize={fs} lineHeight={fs + 5} accent={Colors.brand} />
+                <AiMentionText text={seg.text} color={textColor} fontSize={fs} lineHeight={fs + 5} accent={accent} />
               </View>
             </View>
           );
@@ -1246,7 +1248,7 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
         if (seg.text === "\n") return <View key={i} style={{ height: 6 }} />;
         return (
           <View key={i} style={{ marginTop: (prev === "bullet" || prev === "numbered") ? 4 : 0 }}>
-            <AiMentionText text={seg.text} color={textColor} fontSize={fs} lineHeight={fs + 5} accent={Colors.brand} />
+            <AiMentionText text={seg.text} color={textColor} fontSize={fs} lineHeight={fs + 5} accent={accent} />
           </View>
         );
       })}
@@ -1254,6 +1256,7 @@ function AiRichContent({ content, colors: c, isUser }: { content: string; colors
   );
 }
 function AiInvoiceCard({ invoice, colors: c }: { invoice: AiInvoiceData; colors: any }) {
+  const accent = c.tint ?? Colors.brand;
   const rows = [
     { label: "Type", value: invoice.type },
     { label: "Date", value: new Date(invoice.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) },
@@ -1266,10 +1269,10 @@ function AiInvoiceCard({ invoice, colors: c }: { invoice: AiInvoiceData; colors:
   return (
     <View style={{ backgroundColor: c.inputBg, borderRadius: 12, borderWidth: 1, borderColor: c.border, padding: 12, marginTop: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
-        <Ionicons name="receipt" size={14} color={Colors.brand} />
-        <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: Colors.brand, textTransform: "uppercase", letterSpacing: 0.5 }}>Invoice</Text>
+        <Ionicons name="receipt" size={14} color={accent} />
+        <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: accent, textTransform: "uppercase", letterSpacing: 0.5 }}>Invoice</Text>
       </View>
-      {rows.map((r, i) => <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}><Text style={{ fontSize: 13, color: c.textMuted, fontFamily: "Inter_400Regular" }}>{r.label}</Text><Text style={{ fontSize: 13, color: r.highlight ? "#3934A3" : c.text, fontFamily: "Inter_600SemiBold" }}>{r.value}</Text></View>)}
+      {rows.map((r, i) => <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}><Text style={{ fontSize: 13, color: c.textMuted, fontFamily: "Inter_400Regular" }}>{r.label}</Text><Text style={{ fontSize: 13, color: r.highlight ? accent : c.text, fontFamily: "Inter_600SemiBold" }}>{r.value}</Text></View>)}
       <View style={{ height: 1, backgroundColor: c.border, marginVertical: 6 }} />
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <Text style={{ fontSize: 13, color: c.textMuted, fontFamily: "Inter_400Regular" }}>Status</Text>
@@ -1284,15 +1287,26 @@ function AiInvoiceCard({ invoice, colors: c }: { invoice: AiInvoiceData; colors:
   );
 }
 function AiConfirmationCard({ exec: ea, colors: c, onConfirm, onCancel }: { exec: AiExecAction; colors: any; onConfirm: () => void; onCancel: () => void }) {
-  const colorMap: Record<string, string> = { send_nexa: "#FF9500", send_acoin: "#34C759", follow: Colors.brand, unfollow: "#FF3B30", subscribe: "#D4A853", cancel_subscription: "#FF3B30", convert_nexa: Colors.brand };
+  const brand = c.tint ?? Colors.brand;
+  const colorMap: Record<string, string> = { send_nexa: "#FF9500", send_acoin: "#34C759", follow: brand, unfollow: "#FF3B30", subscribe: "#D4A853", cancel_subscription: "#FF3B30", convert_nexa: brand };
   const iconMap: Record<string, string> = { send_nexa: "flash", send_acoin: "cash", follow: "person-add", unfollow: "person-remove", subscribe: "diamond", cancel_subscription: "close-circle", convert_nexa: "swap-horizontal" };
-  const accent = colorMap[ea.actionType] || Colors.brand;
+  const accent = colorMap[ea.actionType] || brand;
   if (ea.status === "executing") return <View style={{ backgroundColor: c.inputBg, borderRadius: 12, borderWidth: 1, borderColor: accent + "40", padding: 14, marginTop: 8, alignItems: "center" }}><ActivityIndicator color={accent} size="small" /></View>;
   if (ea.status === "success" || ea.status === "failed") {
     const ok = ea.status === "success";
-    return <View style={{ backgroundColor: c.inputBg, borderRadius: 12, borderWidth: 1, borderColor: (ok ? "#34C759" : "#FF3B30") + "40", padding: 14, marginTop: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: ea.result ? 6 : 0 }}><Ionicons name={ok ? "checkmark-circle" : "close-circle"} size={18} color={ok ? "#34C759" : "#FF3B30"} /><Text style={{ fontSize: 14, color: ok ? "#34C759" : "#FF3B30", fontFamily: "Inter_600SemiBold" }}>{ok ? "Success" : "Failed"}</Text></View>
-      {ea.result ? <Text style={{ fontSize: 13, color: c.text, fontFamily: "Inter_400Regular" }}>{ea.result}</Text> : null}
+    const statusColor = ok ? "#34C759" : "#FF3B30";
+    const at = ea.executedAt ? new Date(ea.executedAt) : null;
+    return <View style={{ backgroundColor: c.inputBg, borderRadius: 12, borderWidth: 1, borderColor: statusColor + "40", padding: 14, marginTop: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
+        <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: statusColor + "1A", alignItems: "center", justifyContent: "center" }}>
+          <Ionicons name={ok ? "receipt" : "close-circle"} size={16} color={statusColor} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 13, color: statusColor, fontFamily: "Inter_600SemiBold" }}>{ok ? "Action complete" : "Action failed"}</Text>
+          <Text style={{ fontSize: 11, color: c.textMuted, fontFamily: "Inter_400Regular", marginTop: 1 }}>{ea.label}{at ? ` · ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}</Text>
+        </View>
+      </View>
+      {ea.result ? <Text style={{ fontSize: 13, color: c.text, fontFamily: "Inter_400Regular", lineHeight: 18 }}>{ea.result}</Text> : null}
       {ea.invoice ? <AiInvoiceCard invoice={ea.invoice} colors={c} /> : null}
     </View>;
   }
@@ -2626,13 +2640,13 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                   flexDirection: "row", alignItems: "center", gap: 5,
                   paddingHorizontal: 10, paddingVertical: 6,
                   borderRadius: 20,
-                  backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)",
+                  backgroundColor: isDark ? BRAND + "1F" : BRAND + "0F",
                   borderWidth: 1,
-                  borderColor: BRAND + "35",
+                  borderColor: BRAND + "45",
                   overflow: "hidden",
                 }}>
                   <Ionicons name={action.icon as any} size={12} color={BRAND} />
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: BRAND }} numberOfLines={1}>{action.label}</Text>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: isDark ? colors.text : BRAND }} numberOfLines={1}>{action.label}</Text>
                 </View>
               </TouchableOpacity>
             ))}
@@ -2649,11 +2663,11 @@ function MessageBubble({ msg, isMe, isChannel, showTail, showName, showAvatar, a
                 <View style={{
                   paddingHorizontal: 10, paddingVertical: 5,
                   borderRadius: 20,
-                  backgroundColor: isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.04)",
+                  backgroundColor: isDark ? BRAND + "1A" : BRAND + "0C",
                   borderWidth: 1,
-                  borderColor: BRAND + "30",
+                  borderColor: BRAND + "40",
                 }}>
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: BRAND }} numberOfLines={1}>{s}</Text>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: isDark ? colors.text : BRAND }} numberOfLines={1}>{s}</Text>
                 </View>
               </TouchableOpacity>
             ))}
@@ -6234,7 +6248,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
     if (!msg?._aiExecAction || msg._aiExecAction.status !== "pending") return;
     setMessages(prev => prev.map(m => m.id === msgId ? { ...m, _aiExecAction: { ...m._aiExecAction!, status: "executing" as const } } : m));
     executeAfuAiAction(msg._aiExecAction).then(result => {
-      setMessages(prev => prev.map(m => m.id === msgId ? { ...m, _aiExecAction: { ...m._aiExecAction!, status: result.success ? "success" as const : "failed" as const, result: result.message, invoice: result.invoice } } : m));
+      setMessages(prev => prev.map(m => m.id === msgId ? { ...m, _aiExecAction: { ...m._aiExecAction!, status: result.success ? "success" as const : "failed" as const, result: result.message, invoice: result.invoice, executedAt: new Date().toISOString() } } : m));
       if (result.success) { refreshProfile?.(); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
     }).catch(err => {
       setMessages(prev => prev.map(m => m.id === msgId ? { ...m, _aiExecAction: { ...m._aiExecAction!, status: "failed" as const, result: err?.message || "Something went wrong" } } : m));
@@ -6819,10 +6833,11 @@ FORMATTING — you can use rich text in your responses:
 - - bullet list items
 - 1. numbered list items
 
-SPECIAL TAGS — append these at the end of your response when relevant:
-- [SUGGEST:Follow-up question] — add up to 3 natural follow-up suggestions (e.g. [SUGGEST:What is my Nexa balance?])
-- [ACTION:Button label:/route] — add a tappable in-app navigation button using any valid route from the routes guide above
-- [EXEC:action_type:{"param":"value"}] — in-app action. Explain what you will do in text first, then add the tag.
+SPECIAL TAGS — append these at the end of your response:
+- [SUGGEST:Follow-up request] — ALWAYS add 2–3 suggestions at the end of every reply. Each is a complete question or request the user can send with one tap, so they never have to type it out. Base them on what this user needs next in this exact conversation, keep each under 60 characters, and never suggest something already answered above.
+- [ACTION:Button label:/route] — add a tappable in-app navigation button using any valid route from the routes guide above. Use short, professional labels (2–4 words).
+- [EXEC:action_type:{"param":"value"}] — in-app action. Explain what you will do in one short line first, then add the tag.
+- [INVOICE:{"type":"Nexa Transfer","date":"ISO date","from":"@you","to":"@them","amount":100,"currency":"Nexa","reference":"NXA-…","status":"Completed"}] — renders a receipt card. Use it when the user asks for a receipt, or for a payment you have the real values for. Never invent an amount or reference.
   ACTIONS YOU MAY RUN YOURSELF — non-sensitive, they only change what this user sees. Emit one whenever the request calls for it, without asking first:
   · open: {"route":"/path","label":"Screen name"} — the general-purpose action. Use it for any "take me to / show me / open X" request, with a route from the routes guide above.
   · search: {"query":"words"} — opens AfuSearch pre-filled with those words.
@@ -6836,6 +6851,12 @@ SPECIAL TAGS — append these at the end of your response when relevant:
   · subscribe: {"tier":"platinum"} — Platinum · 2500 ACoin (~$25) · 30 days · Unlimited AI, elite social, all perks
   · cancel_subscription: {}
   · convert_nexa: {"amount":100}
+
+ACTIONS & RECEIPTS — you are an assistant, so do the thing instead of only describing it:
+- When the user asks you to open a screen, search, send Nexa or ACoin, follow, unfollow or subscribe, emit the matching [EXEC:...] tag. Do not tell them to do it themselves.
+- The app runs non-sensitive actions immediately and asks the user to confirm money, follow and subscription actions. Every action ends in a receipt card showing what ran and its result. Do not repeat the receipt in your text — one short line such as "Done — your receipt is above." is enough.
+- If an action fails, say why in one line and offer the next best step.
+- Suggestions are tappable: tapping one sends it as the user's message. Never tell the user to type a full question when a suggestion chip can carry it.
 
 SEARCH CAPABILITY — you can trigger a pre-filled search in the app:
 - When the user asks you to "search for X", "find @user", "look up a person", or "show me posts about X", use:
@@ -6962,7 +6983,7 @@ STRICT RULES:
         void executeAfuAiAction(execAction).then((result) => {
           setMessages((prev) => prev.map((m) => (m.id === replyId ? {
             ...m,
-            _aiExecAction: { ...execAction, status: result.success ? "success" as const : "failed" as const, result: result.message },
+            _aiExecAction: { ...execAction, status: result.success ? "success" as const : "failed" as const, result: result.message, executedAt: new Date().toISOString() },
           } : m)));
         });
       }
@@ -11915,7 +11936,7 @@ STRICT RULES:
       <BottomSheet visible={showAfuAiMenu} onClose={() => setShowAfuAiMenu(false)}>
         <View style={{ paddingHorizontal: 16, paddingBottom: 8, paddingTop: 4 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 12, borderBottomColor: colors.border }}>
-            <Ionicons name="bulb-outline" size={18} color={Colors.brand} />
+            <Ionicons name="bulb-outline" size={18} color={colors.accent} />
             <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: colors.text }}>AfuAI Options</Text>
           </View>
           <TouchableOpacity

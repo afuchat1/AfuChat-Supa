@@ -21,9 +21,8 @@ import { useTheme } from "@/hooks/useTheme";
 import { GlassHeader } from "@/components/ui/GlassHeader";
 import { supabase } from "@/lib/supabase";
 import { ShopOrder, ORDER_STATUS_LABELS, ESCROW_STATUS_LABELS, getBuyerOrders, formatShopAcoin } from "@/lib/shop";
-import Colors from "@/constants/colors";
 import { useAppRouteBack } from "@/lib/superapp/useAppRouteBack";
-const BRAND = Colors.brand;
+import Colors from "@/constants/colors";
 const GOLD = "#D4A853";
 
 type OrderFilter = "all" | "active" | "delivered" | "disputed" | "refunded";
@@ -42,6 +41,7 @@ function timeAgo(iso: string) {
 
 function OrderCard({ order, onPress }: { order: ShopOrder; onPress: () => void }) {
   const { colors } = useTheme();
+  const BRAND = colors.accent;
   const statusMeta = ORDER_STATUS_LABELS[order.status] || ORDER_STATUS_LABELS.pending;
   const escrowMeta = ESCROW_STATUS_LABELS[order.escrow_status] || ESCROW_STATUS_LABELS.held;
   const shopLogo = order.shop?.logo_url;
@@ -61,7 +61,7 @@ function OrderCard({ order, onPress }: { order: ShopOrder; onPress: () => void }
           {shopLogo
             ? <Image source={{ uri: shopLogo }} style={st.shopLogo} />
             : (
-              <LinearGradient colors={[BRAND, "#2B2780"]} style={[st.shopLogo, { alignItems: "center", justifyContent: "center" }]}>
+              <LinearGradient colors={[Colors.brand, "#2B2780"]} style={[st.shopLogo, { alignItems: "center", justifyContent: "center" }]}>
                 <Ionicons name="storefront" size={12} color="#fff" />
               </LinearGradient>
             )}
@@ -125,6 +125,7 @@ function OrderCard({ order, onPress }: { order: ShopOrder; onPress: () => void }
 export default function MyOrdersScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useAuth();
   const { colors } = useTheme();
+  const BRAND = colors.accent;
   const insets = useSafeAreaInsets();
   const browseMarketplace = useAppRouteBack("afumarket", undefined, embedded);
 
@@ -254,7 +255,7 @@ export default function MyOrdersScreen({ embedded = false }: { embedded?: boolea
           {FILTERS.map(f => (
             <TouchableOpacity
               key={f.id}
-              style={[st.filterTab, filter === f.id && { backgroundColor: BRAND }]}
+              style={[st.filterTab, filter === f.id && { backgroundColor: Colors.brand }]}
               onPress={() => { setFilter(f.id); Haptics.selectionAsync(); }}
               activeOpacity={0.8}
             >
@@ -278,7 +279,7 @@ export default function MyOrdersScreen({ embedded = false }: { embedded?: boolea
               {filter === "all" ? "Browse the marketplace and make your first purchase" : "Nothing here yet"}
             </Text>
             {filter === "all" && (
-              <TouchableOpacity style={[st.shopNowBtn, { backgroundColor: BRAND }]} onPress={browseMarketplace}>
+              <TouchableOpacity style={[st.shopNowBtn, { backgroundColor: Colors.brand }]} onPress={browseMarketplace}>
                 <Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", fontSize: 14 }}>Browse Marketplace</Text>
               </TouchableOpacity>
             )}

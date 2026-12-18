@@ -57,12 +57,12 @@ function parseQR(raw: string): QRResult {
   // during lookup, matching the receive QR format).
   if (/^afuchat:\/\/id\/\d{1,8}(?:[/?#]|$)/i.test(s) ||
       /^https?:\/\/(?:www\.)?afuchat\.com\/id\/\d{1,8}(?:[/?#]|$)/i.test(s)) {
-    return { raw, type: "afuchat_id", label: "AfuChat User ID", icon: "person-circle", color: Colors.brand };
+    return { raw, type: "afuchat_id", label: "AfuChat User ID", icon: "person-circle", color: Colors.brandOnDark };
   }
 
   // AfuChat URL (profile or deep link)
   if (s.includes("afuchat.com") || s.startsWith("afuchat://")) {
-    return { raw, type: "afuchat_url", label: "AfuChat Link", icon: "logo-buffer", color: Colors.brand };
+    return { raw, type: "afuchat_url", label: "AfuChat Link", icon: "logo-buffer", color: Colors.brandOnDark };
   }
 
   // Wi-Fi
@@ -423,7 +423,7 @@ export default function QRScannerScreen() {
   if (!permission) {
     return (
       <View style={[s.root, s.centered, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={Colors.brand} />
+        <ActivityIndicator color={Colors.brandOnDark} />
       </View>
     );
   }
@@ -481,11 +481,11 @@ export default function QRScannerScreen() {
           { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3 },
           { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3 },
         ].map((corner, i) => (
-          <View key={i} style={[s.corner, { ...corner, borderColor: scanned ? "#34C759" : Colors.brand }]} />
+          <View key={i} style={[s.corner, { ...corner, borderColor: scanned ? "#34C759" : Colors.brandOnDark }]} />
         ))}
         {/* Animated scan line */}
         {!scanned && (
-          <Animated.View style={[s.scanLine, { backgroundColor: Colors.brand }, scanLineStyle]} />
+          <Animated.View style={[s.scanLine, { backgroundColor: Colors.brandOnDark }, scanLineStyle]} />
         )}
         {/* Success checkmark */}
         {scanned && (

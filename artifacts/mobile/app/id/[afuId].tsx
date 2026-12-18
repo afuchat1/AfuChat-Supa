@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import Colors from "@/constants/colors";
 
 const DARK_BG = "#0a0f1a";
-const BRAND = Colors.brand;
+const BRAND = Colors.brandOnDark;
 
 export default function IdLandingPage() {
   const { afuId } = useLocalSearchParams<{ afuId: string }>();

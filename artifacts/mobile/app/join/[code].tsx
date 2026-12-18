@@ -26,8 +26,6 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { parseInviteCode, generateGroupInviteLink } from "@/lib/groupInvite";
 import Colors from "@/constants/colors";
-
-const BRAND = Colors.brand;
 const PENDING_INVITE_KEY = "afuchat_pending_invite_code";
 
 type GroupInfo = {
@@ -44,6 +42,7 @@ export default function JoinGroupScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const { user }  = useAuth();
   const { colors } = useTheme();
+  const BRAND = colors.accent;
   const insets   = useSafeAreaInsets();
 
   const [group, setGroup]           = useState<GroupInfo | null>(null);
@@ -221,7 +220,7 @@ export default function JoinGroupScreen() {
           <Text style={[st.errorTitle, { color: labelColor }]}>Invalid Link</Text>
           <Text style={[st.errorBody, { color: mutedColor }]}>{error}</Text>
           <TouchableOpacity
-            style={[st.retryBtn, { backgroundColor: BRAND }]}
+            style={[st.retryBtn, { backgroundColor: Colors.brand }]}
             onPress={loadGroup}
           >
             <Text style={st.retryBtnText}>Try Again</Text>
@@ -243,13 +242,13 @@ export default function JoinGroupScreen() {
             {group.avatar_url ? (
               <Image source={{ uri: group.avatar_url }} style={st.avatar} />
             ) : (
-              <View style={[st.avatarFallback, { backgroundColor: BRAND }]}>
+              <View style={[st.avatarFallback, { backgroundColor: Colors.brand }]}>
                 <Text style={st.avatarInitial}>
                   {(group.name[0] ?? "G").toUpperCase()}
                 </Text>
               </View>
             )}
-            <View style={[st.typeBadge, { backgroundColor: BRAND }]}>
+            <View style={[st.typeBadge, { backgroundColor: Colors.brand }]}>
               <Ionicons
                 name={group.is_channel ? "megaphone" : "people"}
                 size={12}
@@ -318,7 +317,7 @@ export default function JoinGroupScreen() {
           ) : isMember ? (
             <>
               <TouchableOpacity
-                style={[st.joinBtn, { backgroundColor: BRAND }]}
+                style={[st.joinBtn, { backgroundColor: Colors.brand }]}
                 onPress={handleOpen}
                 activeOpacity={0.85}
               >
@@ -331,7 +330,7 @@ export default function JoinGroupScreen() {
             </>
           ) : (
             <TouchableOpacity
-              style={[st.joinBtn, { backgroundColor: BRAND, opacity: joining ? 0.7 : 1 }]}
+              style={[st.joinBtn, { backgroundColor: Colors.brand, opacity: joining ? 0.7 : 1 }]}
               onPress={handleJoin}
               disabled={joining}
               activeOpacity={0.85}

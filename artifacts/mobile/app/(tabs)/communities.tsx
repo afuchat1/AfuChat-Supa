@@ -26,7 +26,6 @@ import { useThrottledFocusEffect } from "@/lib/hooks/useThrottledFocusEffect";
 import { prefetchAvatars } from "@/lib/storage/imagePrefetcher";
 import Colors from "@/constants/colors";
 
-const BRAND = Colors.brand;
 const PURPLE = "#8B5CF6";
 
 // 3-minute stale window — communities don't change that fast
@@ -59,6 +58,7 @@ type CommunityTab = "groups" | "channels";
 
 export default function CommunitiesScreen() {
   const { colors } = useTheme();
+  const BRAND = colors.accent;
   const { t } = useLanguage();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
@@ -275,7 +275,7 @@ export default function CommunitiesScreen() {
             </View>
           </View>
           <TouchableOpacity
-            style={[ss.joinBtn, item.am_member ? { backgroundColor: colors.inputBg } : { backgroundColor: BRAND }]}
+            style={[ss.joinBtn, item.am_member ? { backgroundColor: colors.inputBg } : { backgroundColor: Colors.brand }]}
             onPress={() => openGroup(item)}
             activeOpacity={0.8}
           >

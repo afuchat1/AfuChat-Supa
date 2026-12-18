@@ -83,18 +83,18 @@ export default function AfuSavedApp() {
             <Image source={{ uri: author.avatar_url }} style={s.avatar} />
           ) : (
             <View style={[s.avatarFallback, { backgroundColor: Colors.brand + "22" }]}>
-              <Ionicons name="person" size={16} color={Colors.brand} />
+              <Ionicons name="person" size={16} color={colors.accent} />
             </View>
           )}
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
               <Text style={[s.name, { color: colors.text }]} numberOfLines={1}>{author?.display_name || "User"}</Text>
-              {author?.is_verified && <Ionicons name="checkmark-circle" size={13} color={Colors.brand} />}
+              {author?.is_verified && <Ionicons name="checkmark-circle" size={13} color={colors.accent} />}
             </View>
             <Text style={[s.handle, { color: colors.textMuted }]}>@{author?.handle} · {timeAgo(post.created_at)}</Text>
           </View>
           <TouchableOpacity onPress={() => unsave(item.post_id)} hitSlop={10}>
-            <Ionicons name="bookmark" size={20} color={Colors.brand} />
+            <Ionicons name="bookmark" size={20} color={colors.accent} />
           </TouchableOpacity>
         </View>
         <Text style={[s.content, { color: colors.text }]} numberOfLines={4}>{post.content}</Text>

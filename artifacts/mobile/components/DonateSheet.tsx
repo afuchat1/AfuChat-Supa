@@ -27,7 +27,7 @@ import { PaymentProviderPicker, type PaymentProvider } from "@/components/Paymen
 import { confirmWhopPayment, startWhopCheckout } from "@/lib/whopPayments";
 import { openExternalLink } from "@/lib/openExternalLink";
 
-const ACCENT = Colors.brand;
+
 
 // ─── Preset donation tiers ────────────────────────────────────────────────────
 
@@ -56,6 +56,7 @@ interface DonateSheetProps {
 
 export function DonateSheet({ visible, onClose }: DonateSheetProps) {
   const { colors, isDark } = useTheme();
+  const ACCENT = colors.accent;
   const { t } = useLanguage();
 
   const [selectedPreset, setSelectedPreset] = useState<number>(1); // default $5
@@ -198,7 +199,7 @@ export function DonateSheet({ visible, onClose }: DonateSheetProps) {
               {t("donate.thank_you_sub")}
             </Text>
             <TouchableOpacity
-              style={[s.donateBtn, { backgroundColor: ACCENT, marginTop: 8 }]}
+              style={[s.donateBtn, { backgroundColor: Colors.brand, marginTop: 8 }]}
               onPress={handleClose}
               activeOpacity={0.85}
             >
@@ -312,7 +313,7 @@ export function DonateSheet({ visible, onClose }: DonateSheetProps) {
         <TouchableOpacity
           style={[
             s.donateBtn,
-            { backgroundColor: loading ? ACCENT + "80" : ACCENT, marginHorizontal: 0 },
+            { backgroundColor: loading ? Colors.brand + "80" : Colors.brand, marginHorizontal: 0 },
           ]}
           onPress={handleDonate}
           disabled={loading}

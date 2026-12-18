@@ -246,7 +246,7 @@ function TrackRow({
         )}
         {owned && canCache ? (
           <Pressable onPress={onCache} hitSlop={8} accessibilityLabel={cached ? "Available offline" : "Save offline"}>
-            <Ionicons name={cached ? "arrow-down-circle" : "arrow-down-circle-outline"} size={21} color={cached ? COBALT : colors.textMuted} />
+            <Ionicons name={cached ? "arrow-down-circle" : "arrow-down-circle-outline"} size={21} color={cached ? "#6C66D6" : colors.textMuted} />
           </Pressable>
         ) : null}
         <Ionicons name="chevron-forward" size={17} color="#B2A79B" />
@@ -942,7 +942,7 @@ export default function AfuMusicApp({
             <Text style={[styles.purchaseArtist, { color: colors.textMuted }]}>{purchaseTrack?.artist} · {purchaseTrack?.genre}</Text>
             <View style={styles.purchaseRule} />
             <View style={styles.purchaseRow}><Text style={[styles.purchaseLabel, { color: colors.textMuted }]}>One-time access</Text><Text style={[styles.purchaseValue, { color: colors.text }]}>{purchaseTrack?.price} ACoin</Text></View>
-            <View style={styles.purchaseRow}><Text style={[styles.purchaseLabel, { color: colors.textMuted }]}>Offline listening</Text><Ionicons name="checkmark-circle" size={19} color={COBALT} /></View>
+            <View style={styles.purchaseRow}><Text style={[styles.purchaseLabel, { color: colors.textMuted }]}>Offline listening</Text><Ionicons name="checkmark-circle" size={19} color={"#6C66D6"} /></View>
             {typeof acoinBalance === "number" ? (
               <View style={styles.balanceRow}>
                 <Text style={[styles.purchaseLabel, { color: colors.textMuted }]}>Your balance</Text>
@@ -1027,7 +1027,7 @@ export default function AfuMusicApp({
             </Pressable>
             <Text style={[styles.fieldLabel, { color: colors.text }]}>Audio file</Text>
             <Pressable disabled={uploading} onPress={() => void pickAudio()} style={({ pressed }) => [styles.filePicker, { backgroundColor: colors.inputBg, borderColor: colors.border }, pressed && styles.pressed]}>
-              <Ionicons name={uploadFile ? "checkmark-circle" : "cloud-upload-outline"} size={22} color={uploadFile ? COBALT : CORAL} />
+              <Ionicons name={uploadFile ? "checkmark-circle" : "cloud-upload-outline"} size={22} color={uploadFile ? "#6C66D6" : CORAL} />
               <View style={styles.filePickerCopy}><Text style={[styles.filePickerTitle, { color: colors.text }]}>{uploadFile ? uploadFile.name : editingTrack ? "Replace audio (optional)" : "Choose an audio file"}</Text><Text style={[styles.filePickerSub, { color: colors.textMuted }]}>{uploadFile ? "New audio ready" : editingTrack ? "Current audio stays unless replaced" : "MP3, M4A, or WAV"}</Text></View>
               <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
             </Pressable>
@@ -1087,17 +1087,17 @@ const styles = StyleSheet.create({
   removeTrackButton: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   miniPlay: { width: 27, height: 27, borderRadius: 14, backgroundColor: CORAL, alignItems: "center", justifyContent: "center" },
   miniPlayPressed: { backgroundColor: INK, transform: [{ scale: 0.9 }] },
-  priceText: { color: CORAL, fontFamily: "Inter_700Bold", fontSize: 10 },
+  priceText: { color: "#6C66D6", fontFamily: "Inter_700Bold", fontSize: 10 },
 
   emptyState: { alignItems: "center", paddingHorizontal: 45, paddingTop: 55 },
   emptyIcon: { width: 55, height: 55, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: "#F5D8D0", marginBottom: 15 },
   emptyTitle: { color: INK, fontFamily: "Inter_700Bold", fontSize: 18, textAlign: "center" },
   emptyMessage: { color: MUTED, fontFamily: "Inter_500Medium", fontSize: 12, lineHeight: 18, textAlign: "center", marginTop: 7, maxWidth: 280 },
   outlineButton: { borderWidth: 1, borderColor: CORAL, borderRadius: 4, paddingHorizontal: 14, paddingVertical: 10, marginTop: 18 },
-  outlineButtonText: { color: CORAL, fontFamily: "Inter_700Bold", fontSize: 11 },
+  outlineButtonText: { color: "#6C66D6", fontFamily: "Inter_700Bold", fontSize: 11 },
   modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(25,23,47,0.42)" },
   purchaseSheet: { alignItems: "center", backgroundColor: CANVAS, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 23, paddingTop: 24, paddingBottom: 30 },
-  purchaseKicker: { color: CORAL, fontFamily: "Inter_700Bold", fontSize: 9, letterSpacing: 1.45, marginTop: 15 },
+  purchaseKicker: { color: "#6C66D6", fontFamily: "Inter_700Bold", fontSize: 9, letterSpacing: 1.45, marginTop: 15 },
   purchaseTitle: { color: INK, fontFamily: "Inter_700Bold", fontSize: 24, textAlign: "center", marginTop: 5, letterSpacing: -0.5 },
   purchaseArtist: { color: MUTED, fontFamily: "Inter_500Medium", fontSize: 12, marginTop: 4 },
   purchaseRule: { alignSelf: "stretch", height: 1, backgroundColor: "#E4D9CF", marginVertical: 19 },
@@ -1105,7 +1105,7 @@ const styles = StyleSheet.create({
   purchaseLabel: { color: "#645C55", fontFamily: "Inter_600SemiBold", fontSize: 12 },
   purchaseValue: { color: INK, fontFamily: "Inter_700Bold", fontSize: 13 },
   balanceRow: { alignSelf: "stretch", flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
-  insufficientValue: { color: CORAL },
+  insufficientValue: { color: "#6C66D6" },
   insufficientText: { alignSelf: "stretch", color: CORAL, fontFamily: "Inter_600SemiBold", fontSize: 11, marginBottom: 8 },
   purchaseButton: { height: 49, alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: COBALT, borderRadius: 15, marginTop: 7 },
   purchaseButtonDisabled: { backgroundColor: "#B9B2AA" },
