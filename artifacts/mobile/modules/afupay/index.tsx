@@ -232,8 +232,9 @@ export default function AfuPayApp({
     safeRouter.push("/app/afupay?section=request" as any);
   }, []);
   const handleHomeBack = useCallback(() => {
-    if (router.canGoBack()) router.back();
-    else safeRouter.replace("/apps" as any);
+    // Walks the app's own screens first (see lib/superapp/appHistory), then
+    // leaves to the Apps directory.
+    safeRouter.back("/apps");
   }, []);
 
   const loadTransactions = useCallback(async () => {

@@ -3978,6 +3978,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
     return () => document.removeEventListener("selectionchange", syncComposerSelection);
   }, []);
   const chatLoadGenerationRef = useRef(0);
+  const loadMessagesInFlightRef = useRef<{ chatId: string; token: number; promise: Promise<void> } | null>(null);
   const messageGateCheckRef = useRef(0);
   const messageGateContextRef = useRef(messageGateContextKey);
   messageGateContextRef.current = messageGateContextKey;
@@ -4130,7 +4131,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
     }
   }, [id, user, isDraft, isChannel, channelRole, channelHandle, channelDescription, chatName, chatAvatar]);
 
-  const loadMessages = useCallback(async (loadToken = chatLoadGenerationRef.current) => {
+  const loadMessagesRun = useCallback(async (loadToken = chatLoadGenerationRef.current) => {
     const isCurrentLoad = () => chatLoadGenerationRef.current === loadToken;
     const chatId = isDraft ? realChatId : id;
     if (!chatId) {
@@ -4599,6 +4600,35 @@ function ChatScreen({ chatId }: { chatId: string }) {
     isAfuAiDirectChat,
   ]);
 
+  // A conversation reload is expensive (message index + bodies + receipts).
+  // Several callers can legitimately ask for the same refresh at once — the
+  // open effect, the connectivity listener and a realtime resubscribe. Collapse
+  // them into the load already running so one screen open cannot fan out into
+  // a burst of identical queries.
+  const loadMessages = useCallback((loadToken = chatLoadGenerationRef.current) => {
+    const chatId = isDraft ? realChatId : id;
+    const inFlight = loadMessagesInFlightRef.current;
+    // Same chat and same generation: this is a duplicate of the load already
+    // running, so share it. A newer generation always starts a fresh load.
+    if (chatId && inFlight && inFlight.chatId === chatId && inFlight.token === loadToken) {
+      return inFlight.promise;
+    }
+
+    const promise: Promise<void> = loadMessagesRun(loadToken).finally(() => {
+      if (loadMessagesInFlightRef.current?.promise === promise) {
+        loadMessagesInFlightRef.current = null;
+      }
+    });
+    if (chatId) loadMessagesInFlightRef.current = { chatId, token: loadToken, promise };
+    return promise;
+  }, [id, isDraft, realChatId, loadMessagesRun]);
+
+  // Latest loader without making listeners re-subscribe whenever it changes.
+  const loadMessagesRef = useRef(loadMessages);
+  useEffect(() => {
+    loadMessagesRef.current = loadMessages;
+  }, [loadMessages]);
+
   const loadMoreMessages = useCallback(async () => {
     const chatId = isDraft ? realChatId : id;
     if (!chatId || !user || loadingMore || !hasMore || !oldestCursorRef.current) return;
@@ -4826,16 +4856,23 @@ function ChatScreen({ chatId }: { chatId: string }) {
 
   useEffect(() => {
     // Native-only: web has no offline queue and no connectivity events to handle.
+    // onConnectivityChange reports the current state as soon as it subscribes,
+    // so only a real offline → online transition may reload the conversation.
+    // Reloading on every subscribe turned each listener re-subscription (and
+    // each reported HTTP response) into another full message fetch.
+    let wasOnline: boolean | null = null;
     const unsub = onConnectivityChange(async (online) => {
+      const reconnected = wasOnline === false && online;
+      wasOnline = online;
       setNetworkOnline(online);
-      if (online && !isLocalNotes) {
+      if (reconnected && !isLocalNotes) {
         await syncPendingMessages().catch(() => {});
         setHasMore(true);
-        loadMessages();
+        void loadMessagesRef.current();
       }
     });
     return unsub;
-  }, [loadMessages]);
+  }, [isLocalNotes]);
 
   useEffect(() => {
     return () => {

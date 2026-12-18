@@ -1,9 +1,12 @@
 import React from "react";
-import { Platform, View } from "react-native";
+import { BackHandler, Platform, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
 import { useTheme } from "@/hooks/useTheme";
 import AppBottomNav, { type AppNavItem } from "./AppBottomNav";
 import type { FullAppId } from "@/lib/superapp/appRouteIds";
 import { normalizeAppNavKey as normalizeRouteNavKey } from "@/lib/superapp/appNavigation";
+import { activateApp, appRouteHref, backWithinApp, deactivateApp, recordAppRoute } from "@/lib/superapp/appHistory";
+import { setAppBackHandler } from "@/lib/backNavigation";
 
 export type { FullAppId } from "@/lib/superapp/appRouteIds";
 
@@ -100,8 +103,32 @@ type Props = {
 
 export default function AppPageShell({ appId, activeKey, showNav = true, children }: Props) {
   const { colors } = useTheme();
+  const params = useLocalSearchParams<{ section?: string | string[] }>();
+  const section = Array.isArray(params.section) ? params.section[0] : params.section;
   const items = getAppNav(appId);
   const shouldShowNav = showNav && items.length > 1;
+
+  // Record the app's own screens so its back controls can return through them
+  // instead of closing the app on the first press.
+  React.useEffect(() => {
+    activateApp(appId, (href) => router.replace(href as any));
+    setAppBackHandler(backWithinApp);
+    return () => {
+      setAppBackHandler(null);
+      deactivateApp(appId);
+    };
+  }, [appId]);
+
+  React.useEffect(() => {
+    recordAppRoute(appId, appRouteHref(appId, section));
+  }, [appId, section]);
+
+  // Android hardware back returns through the app's own screens first.
+  React.useEffect(() => {
+    if (Platform.OS === "web") return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => backWithinApp());
+    return () => subscription.remove();
+  }, [appId]);
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flex: 1, minHeight: 0, position: "relative" }}>{children}</View>
