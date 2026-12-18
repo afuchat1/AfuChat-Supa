@@ -15,7 +15,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Linking, StyleSheet, Text } from "react-native";
 import Image from "@/components/ui/OptimizedImage";
 import { router } from "expo-router";
-import { useAppAccent } from "@/context/AppAccentContext";
 import { useOpenLink, useOpenLinkActions } from "@/lib/useOpenLink";
 import { useAuth } from "@/context/AuthContext";
 import { navigateToProfile } from "@/lib/navigateToProfile";
@@ -267,11 +266,12 @@ export function RichText({
   mentionDisplay = "handle",
   tail,
 }: RichTextProps) {
-  const { accent } = useAppAccent();
+  const { colors } = useTheme();
   const openLink = useOpenLink();
   const { showLinkSheet } = useOpenLinkActions();
   const { session } = useAuth();
-  const effectiveLinkColor = linkColor ?? accent;
+  // Theme-resolved accent, so tags and links stay visible on dark surfaces too.
+  const effectiveLinkColor = linkColor ?? colors.accent;
 
   function handlePress(span: Span) {
     switch (span.type) {
@@ -401,7 +401,7 @@ export function RichText({
             return (
               <Text
                 key={i}
-                style={[styles.bold, { color: inheritedColor }]}
+                style={[styles.bold, { color: effectiveLinkColor }]}
                 onPress={() => handlePress(span)}
                 selectable={selectable}
                 suppressHighlighting
