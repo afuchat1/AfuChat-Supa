@@ -13,7 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AppState, BackHandler, Linking, LogBox, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { runAfterIdle } from "@/lib/runAfterIdle";
-import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardProvider } from "@/components/KeyboardControllerCompat";
 import { router, Stack, useGlobalSearchParams, usePathname, useRootNavigationState, useSegments } from "expo-router";
 import {
@@ -257,13 +257,18 @@ function AppNavigationStack() {
     const base = isDark ? RouterDarkTheme : RouterDefaultTheme;
     return { ...base, colors: { ...base.colors, background: bg } };
   }, [bg, isDark]);
-  const stack = (
+  // The navigator only depends on the card colour, so it is memoized: moving
+  // between routes no longer rebuilds the whole stack tree.
+  // `freezeOnBlur` suspends screens that are not on top, so a pushed page stops
+  // re-rendering the conversation/feed behind it.
+  const stack = useMemo(() => (
     <RouterThemeProvider value={navTheme}>
     <Stack
       screenOptions={{
         headerShown: false,
         animation: "slide_from_right",
         gestureEnabled: true,
+        freezeOnBlur: true,
         contentStyle: { backgroundColor: bg },
       }}
     >
@@ -287,7 +292,7 @@ function AppNavigationStack() {
       <Stack.Screen name="+not-found" />
     </Stack>
     </RouterThemeProvider>
-  );
+  ), [bg, navTheme]);
   // Web gets the persistent desktop shell (sidebar + master/detail chats).
   // Native platforms keep the full-screen stack.
   return Platform.OS === "web" ? <DesktopShell>{stack}</DesktopShell> : stack;
@@ -386,10 +391,24 @@ function ThemedStatusBar() {
   // cover image, rather than the app theme, determines the readable contrast.
   const isImmersiveRoute = pathname === "/moments/create-video";
 
+  // Track what the OS was last told so ordinary navigation does not push the
+  // same two values over the native bridge on every route change.
+  const appliedRef = useRef<{ style: string; hidden: boolean }>({ style: "", hidden: false });
   useEffect(() => {
     if (Platform.OS === "web") return;
-    if (!isProfileRoute) setStatusBarStyle(statusBarStyle, false);
-    setStatusBarHidden(isImmersiveRoute, "none");
+    const applied = appliedRef.current;
+    if (isProfileRoute) {
+      // Profile screens own the bar style while they are mounted; clear the
+      // record so the theme style is re-applied when they hand control back.
+      applied.style = "";
+    } else if (applied.style !== statusBarStyle) {
+      setStatusBarStyle(statusBarStyle, false);
+      applied.style = statusBarStyle;
+    }
+    if (applied.hidden !== isImmersiveRoute) {
+      setStatusBarHidden(isImmersiveRoute, "none");
+      applied.hidden = isImmersiveRoute;
+    }
   }, [isImmersiveRoute, isProfileRoute, statusBarStyle]);
 
   if (isProfileRoute) return null;
@@ -730,7 +749,10 @@ export default function RootLayout() {
         <ErrorBoundary>
         <GestureHandlerRootView style={styles.root}>
           <KeyboardProvider>
-          <SafeAreaProvider>
+          {/* Seeding the provider with the window metrics means the first frame
+              already knows the status-bar height, so no screen can paint its
+              header under the status area while insets are being measured. */}
+          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
             <DataModeProvider>
               <AuthProvider>
                 <ThemeProvider>

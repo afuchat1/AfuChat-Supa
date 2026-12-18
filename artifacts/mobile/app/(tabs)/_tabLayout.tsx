@@ -1,7 +1,7 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Security2FABanner } from "@/components/ui/Security2FABanner";
 import {
   Animated,
@@ -440,6 +440,8 @@ const pill = StyleSheet.create({
   },
 });
 
+const TAB_BAR_BACKGROUND = () => null;
+
 function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
@@ -452,21 +454,28 @@ function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
   const otherSceneStyle = isCanvas
     ? ({ display: "none" } as const)
     : { backgroundColor: colors.background };
+  // The bar is hidden on every route; keeping these options referentially
+  // stable stops the navigator from re-applying them to all five tabs on
+  // every navigation.
+  const screenOptions = useMemo<React.ComponentProps<typeof Tabs>["screenOptions"]>(
+    () => ({
+      headerShown: false,
+      animation: "none",
+      sceneStyle: { backgroundColor: isCanvas ? "transparent" : colors.background },
+      tabBarStyle: {
+        display: "none",
+        backgroundColor: "transparent",
+        elevation: 0,
+        ...Platform.select({ web: {}, default: { shadowOpacity: 0 } }),
+        borderTopWidth: 0,
+      },
+      tabBarBackground: TAB_BAR_BACKGROUND,
+    }),
+    [isCanvas, colors.background],
+  );
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        animation: "none",
-        sceneStyle: { backgroundColor: isCanvas ? "transparent" : colors.background },
-        tabBarStyle: {
-          display: "none",
-          backgroundColor: "transparent",
-          elevation: 0,
-          ...Platform.select({ web: {}, default: { shadowOpacity: 0 } }),
-          borderTopWidth: 0,
-        },
-        tabBarBackground: () => null,
-      }}
+      screenOptions={screenOptions}
     >
       <Tabs.Screen name="index"         options={{ href: null }} />
       <Tabs.Screen name="chats"         options={{ href: isLoggedIn ? undefined : null }} />
