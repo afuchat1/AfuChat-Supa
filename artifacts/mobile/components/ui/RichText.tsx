@@ -432,7 +432,7 @@ export function RichText({
             return (
               <Text
                 key={i}
-                style={[styles.tagPill, { color: tagInk, backgroundColor: effectiveLinkColor }]}
+                style={[styles.tagPill, styles.routePill, { color: tagInk, backgroundColor: effectiveLinkColor }]}
                 onPress={() => handlePress(span)}
                 selectable={selectable}
                 suppressHighlighting
@@ -521,6 +521,10 @@ const styles = StyleSheet.create({
   },
   mention: {
     fontFamily: "Inter_600SemiBold",
+  },
+  /** A page name is always bold, wherever it is shown. */
+  routePill: {
+    fontFamily: "Inter_700Bold",
   },
   /** Solid pill behind every tag — mentions and hashtags alike. */
   tagPill: {

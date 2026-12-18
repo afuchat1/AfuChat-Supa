@@ -75,6 +75,26 @@ export const PUBLIC_ROUTES: readonly PublicRoute[] = APP_ROUTE_PATHS
   .filter((path) => path !== "/" && !path.includes("[") && !SENSITIVE_PATHS.has(path))
   .map((path) => ({ path, label: path.slice(1) }));
 
+/**
+ * The pages worth offering while typing `/` — the handful a writer is most
+ * likely to mean, not every page of the platform.
+ */
+const IMPORTANT_PATHS = [
+  "/chats",
+  "/discover",
+  "/moments",
+  "/wallet",
+  "/shop",
+  "/apps",
+  "/premium",
+  "/ai",
+  "/settings",
+];
+
+export const IMPORTANT_ROUTES: readonly PublicRoute[] = IMPORTANT_PATHS
+  .filter((path) => PUBLIC_ROUTES.some((route) => route.path === path))
+  .map((path) => ({ path, label: path.slice(1) }));
+
 const BY_PATH = new Map(PUBLIC_ROUTES.map((route) => [route.path, route]));
 
 /** The public route a typed `/path` token refers to, or null when it is not ours. */
@@ -84,12 +104,12 @@ export function findPublicRoute(token: string): PublicRoute | null {
   return BY_PATH.get(clean) ?? null;
 }
 
-/** Routes whose name contains `query`, best match first — used while typing `/`. */
+/** The important pages whose name contains `query`, best match first — used while typing `/`. */
 export function searchPublicRoutes(query: string, limit = 6): PublicRoute[] {
   const needle = query.toLowerCase().replace(/^\//, "");
-  if (!needle) return PUBLIC_ROUTES.slice(0, limit);
-  const starts = PUBLIC_ROUTES.filter((route) => route.label.startsWith(needle));
-  const contains = PUBLIC_ROUTES.filter(
+  if (!needle) return [];
+  const starts = IMPORTANT_ROUTES.filter((route) => route.label.startsWith(needle));
+  const contains = IMPORTANT_ROUTES.filter(
     (route) => !route.label.startsWith(needle) && route.label.includes(needle),
   );
   return [...starts, ...contains].slice(0, limit);

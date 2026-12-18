@@ -52,7 +52,7 @@ export default function RouteSuggestions({
           }}
         >
           <Ionicons name="link" size={12} color={ink} />
-          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: ink }}>
+          <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: ink }}>
             {route.label}
           </Text>
         </TouchableOpacity>
