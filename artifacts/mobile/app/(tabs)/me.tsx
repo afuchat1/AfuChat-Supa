@@ -18,6 +18,7 @@ import { SettingsRow, SettingsSection } from "@/components/ui/SettingsCard";
 import { Redirect, router, useFocusEffect } from "expo-router";
 import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
 import { PremiumRow } from "@/components/profile/PremiumRow";
+import { PremiumUpgradeCard } from "@/components/profile/PremiumUpgradeCard";
 import { FavoriteSongPickerModal } from "@/components/music/FavoriteSongPickerModal";
 import { getFavoriteMusicTrack } from "@/lib/afuMusic";
 import { EMPTY_FIGURE, WornFigure, fetchWornFigure } from "@/lib/avatarStudio";
@@ -565,7 +566,7 @@ export default function MeScreen() {
           </View>
         </View>
 
-        {/* ── Favorite song — docked flush onto the Premium row, one card ─── */}
+        {/* ── Favorite song + Premium — docked flush, one rounded card ─────── */}
         {favoriteTrack ? (
           <View style={[s.favoriteDock, { backgroundColor: colors.surface }]}>
             <FavoriteSongCard
@@ -579,35 +580,24 @@ export default function MeScreen() {
                 <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginHorizontal: 12 }} />
                 <PremiumRow planLabel={planLabel} onPress={() => router.push("/premium")} colors={colors} />
               </>
-            ) : null}
+            ) : (
+              <PremiumUpgradeCard docked onPress={() => router.push("/premium")} />
+            )}
           </View>
         ) : null}
 
         {/* ── Profile Completion ──────────────────────────────────────────── */}
         <ProfileCompletionBar profile={profile} isPremium={isPremium} colors={colors} accent={accent} />
 
-        {/* ── Premium ─────────────────────────────────────────────────────── */}
-        {!isPremium ? (
-          <TouchableOpacity
-            style={[s.premiumBanner, { backgroundColor: isDark ? "#0f1923" : "#1A1208", borderColor: Colors.gold + "33" }]}
-            onPress={() => router.push("/premium")}
-            activeOpacity={0.88}
-          >
-            <View style={[s.premiumIconWrap, { backgroundColor: "#FFD60A18" }]}>
-              <Ionicons name="diamond" size={20} color="#FFD60A" />
+        {/* ── Premium — on its own when no favorite song is saved ──────────── */}
+        {!favoriteTrack ? (
+          isPremium ? (
+            <View style={[s.favoriteDock, { backgroundColor: colors.surface }]}>
+              <PremiumRow planLabel={planLabel} onPress={() => router.push("/premium")} colors={colors} />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.premiumTitle}>{t("profile.upgrade_to_premium")}</Text>
-              <Text style={s.premiumSub}>{t("profile.verified_perks")}</Text>
-            </View>
-            <View style={[s.premiumChip, { backgroundColor: "#FFD60A22" }]}>
-              <Text style={s.premiumChipText}>{t("profile.upgrade")}</Text>
-            </View>
-          </TouchableOpacity>
-        ) : !favoriteTrack ? (
-          <View style={[s.favoriteDock, { backgroundColor: colors.surface }]}>
-            <PremiumRow planLabel={planLabel} onPress={() => router.push("/premium")} colors={colors} />
-          </View>
+          ) : (
+            <PremiumUpgradeCard onPress={() => router.push("/premium")} />
+          )
         ) : null}
 
         {/* ── My Content — the settings card surface ───────────────────────── */}
@@ -870,22 +860,4 @@ const s = StyleSheet.create({
 
   // Favorite song docked to the Premium row — one card, shared edges
   favoriteDock: { marginTop: 14, marginHorizontal: GUTTER, borderRadius: 18, overflow: "hidden" },
-
-  // Premium banner
-  premiumBanner: {
-    marginTop: 14,
-    marginHorizontal: GUTTER,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 13,
-    borderRadius: 16,
-    borderWidth: 0.5,
-    overflow: "hidden",
-  },
-  premiumIconWrap: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  premiumTitle: { color: "#FFD60A", fontSize: 15, fontFamily: "Inter_700Bold" },
-  premiumSub: { color: "rgba(255,255,255,0.45)", fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
-  premiumChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
-  premiumChipText: { color: "#FFD60A", fontSize: 12, fontFamily: "Inter_600SemiBold" },
 });
