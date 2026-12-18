@@ -21,6 +21,9 @@ export default function RouteSuggestions({
   onPick: (path: string) => void;
 }) {
   const { colors } = useTheme();
+  // A bare `/` is not a request for help — wait until the writer types a
+  // keyword after it before offering pages.
+  if (!query.trim()) return null;
   const routes = searchPublicRoutes(query);
   if (!routes.length) return null;
   const ink = inkOn(colors.accent);
