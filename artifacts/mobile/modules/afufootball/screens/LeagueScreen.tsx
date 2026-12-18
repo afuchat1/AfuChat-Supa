@@ -24,6 +24,7 @@ import {
   Screen,
   StateCard,
 } from "../components/primitives";
+import { SessionExpiredCard } from "../components/SessionExpiredCard";
 import { typography as ty, useFootballTheme } from "../theme";
 
 export function LeagueScreen() {
@@ -105,7 +106,9 @@ export function LeagueScreen() {
       />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 28 }}>
-        {competition.error ? (
+        {competition.sessionExpired ? (
+          <SessionExpiredCard />
+        ) : competition.error ? (
           <StateCard
             tone="error"
             icon="cloud-offline-outline"

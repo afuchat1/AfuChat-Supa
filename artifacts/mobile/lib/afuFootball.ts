@@ -46,6 +46,28 @@ export type FootballNotificationPreferences = {
   updated_at?: string;
 };
 
+/**
+ * The stored session was refused by the server. Screens show a sign-in prompt
+ * for this instead of a data error, because no retry can fix a dead session.
+ */
+export class FootballSessionError extends Error {
+  constructor() {
+    super("Your session expired. Please sign in again.");
+    this.name = "FootballSessionError";
+  }
+}
+
+export function isFootballSessionError(error: unknown): boolean {
+  return (
+    error instanceof FootballSessionError ||
+    (!!error &&
+      typeof error === "object" &&
+      (error as { name?: string }).name === "FootballSessionError")
+  );
+}
+
+const SESSION_REFUSED = /session (?:has )?expired|sign in again|jwt expired|invalid (?:jwt|token|claim)/i;
+
 export const DEFAULT_FOOTBALL_NOTIFICATION_PREFERENCES = {
   kickoff: true,
   goals: true,
@@ -64,14 +86,20 @@ export async function getFootballData<T = Record<string, unknown>>(
 
   if (error) {
     let message = error.message || "";
+    let code = "";
     const context = (error as { context?: Response }).context;
     if (context && typeof context.json === "function") {
       try {
         const details = await context.json();
         if (typeof details?.message === "string") message = details.message;
+        if (typeof details?.code === "string") code = details.code;
       } catch {
         // Keep the safe message returned by Supabase when the response is not JSON.
       }
+    }
+    // A refused session is reported as such, never as missing football data.
+    if (context?.status === 401 || code === "AUTH_REQUIRED" || SESSION_REFUSED.test(message)) {
+      throw new FootballSessionError();
     }
     // Supabase's own transport wording is not something a football screen
     // should show; the provider message is used whenever it reached us.
@@ -81,6 +109,9 @@ export async function getFootballData<T = Record<string, unknown>>(
     throw new Error(message);
   }
   if (!data?.ok) {
+    if (data?.code === "AUTH_REQUIRED" || SESSION_REFUSED.test(String(data?.message ?? ""))) {
+      throw new FootballSessionError();
+    }
     throw new Error(data?.message || "Football data is temporarily unavailable.");
   }
   return data as FootballData<T>;

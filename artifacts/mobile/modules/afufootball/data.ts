@@ -9,6 +9,7 @@
 import { useCallback, useState } from "react";
 import {
   getFootballData,
+  isFootballSessionError,
   listFootballFollows,
   toggleFootballFollow,
   type FootballAction,
@@ -19,7 +20,12 @@ import { useQueryCache } from "@/lib/hooks/useQueryCache";
 import { queryCacheInvalidate } from "@/lib/storage/queryCache";
 
 export type FootballRecord = Record<string, any>;
-export type FootballQueryState<T> = { result: FootballData<T> | null; error: string | null };
+export type FootballQueryState<T> = {
+  result: FootballData<T> | null;
+  error: string | null;
+  /** The stored session was refused; the screen asks the user to sign in. */
+  sessionExpired?: boolean;
+};
 
 export const COMPETITIONS_KEY = "football:competitions";
 export const FOLLOWS_KEY = "football:follows";
@@ -39,6 +45,7 @@ export function useFootballQuery<T = FootballRecord>(
         return {
           result: null,
           error: error instanceof Error ? error.message : "Football data is unavailable.",
+          sessionExpired: isFootballSessionError(error),
         };
       }
     },
@@ -54,6 +61,7 @@ export function useFootballQuery<T = FootballRecord>(
     ...query,
     result: query.data?.result ?? null,
     error: query.data?.error ?? null,
+    sessionExpired: query.data?.sessionExpired ?? false,
     refresh,
   };
 }

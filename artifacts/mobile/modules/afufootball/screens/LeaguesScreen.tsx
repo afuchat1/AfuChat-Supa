@@ -9,6 +9,7 @@ import { safeRouter } from "@/lib/navUtils";
 import { COMPETITIONS_KEY, useFootballQuery, type FootballRecord } from "../data";
 import { useListScrollMemory } from "../scrollMemory";
 import { CompetitionRow } from "../components/rows";
+import { SessionExpiredCard } from "../components/SessionExpiredCard";
 import {
   Group,
   LargeTitle,
@@ -89,6 +90,8 @@ export function LeaguesScreen() {
         </View>
       ))}
     </Group>
+  ) : competitions.sessionExpired ? (
+    <SessionExpiredCard />
   ) : competitions.error ? (
     <StateCard
       tone="error"
