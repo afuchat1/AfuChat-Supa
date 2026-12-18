@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { MeTabSkeleton } from "@/components/ui/Skeleton";
+import { SettingsRow, SettingsSection } from "@/components/ui/SettingsCard";
 import { Redirect, router, useFocusEffect } from "expo-router";
 import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
 import { PremiumRow } from "@/components/profile/PremiumRow";
@@ -58,87 +59,6 @@ const NAV_BTN_SIZE = 40;
 // their separators with a neutral hairline instead — same as the profile.
 const hairlineFor = (isDark: boolean) =>
   isDark ? "rgba(255,255,255,0.10)" : "rgba(28,22,12,0.08)";
-
-// ─── MenuItem ─────────────────────────────────────────────────────────────────
-
-type MenuItemProps = {
-  icon: string;
-  iconColor: string;
-  label: string;
-  value?: string;
-  badge?: string;
-  badgeColor?: string;
-  onPress: () => void;
-  showSeparator?: boolean;
-  colors: any;
-  destructive?: boolean;
-  rightIcon?: string;
-};
-
-function MenuItem({ icon, iconColor, label, value, badge, badgeColor, onPress, showSeparator, colors, destructive, rightIcon }: MenuItemProps) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const { isDark } = useTheme();
-  const { t } = useLanguage();
-  return (
-    <>
-      <Animated.View style={{ transform: [{ scale }] }}>
-        <TouchableOpacity
-          style={mi.row}
-          onPress={() => { Haptics.selectionAsync(); onPress(); }}
-          onPressIn={() => Animated.spring(scale, { toValue: 0.97, useNativeDriver: true, speed: 60, bounciness: 0 }).start()}
-          onPressOut={() => Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 40, bounciness: 4 }).start()}
-          activeOpacity={1}
-        >
-          <View style={mi.icon}>
-            <Ionicons name={icon as any} size={18} color={destructive ? "#FF3B30" : iconColor} />
-          </View>
-          <Text style={[mi.label, { color: destructive ? "#FF3B30" : colors.text }]} numberOfLines={1}>{t(label)}</Text>
-          <View style={mi.right}>
-            {!!value && <Text style={[mi.value, { color: colors.textMuted }]} numberOfLines={1}>{value}</Text>}
-            {!!badge && (
-              <View style={[mi.badge, { backgroundColor: (badgeColor || colors.accent) + "20" }]}>
-                <Text style={[mi.badgeText, { color: badgeColor || colors.accent }]}>{t(badge)}</Text>
-              </View>
-            )}
-            <Ionicons name={(rightIcon ?? "chevron-forward") as any} size={15} color={colors.textMuted + "80"} />
-          </View>
-        </TouchableOpacity>
-      </Animated.View>
-      {showSeparator && <View style={[mi.sep, { backgroundColor: hairlineFor(isDark) }]} />}
-    </>
-  );
-}
-
-const mi = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: GUTTER, paddingVertical: 13, gap: 12 },
-  icon: { width: 22, alignItems: "center" },
-  label: { flex: 1, fontSize: 14.5, fontFamily: "Inter_500Medium" },
-  right: { flexDirection: "row", alignItems: "center", gap: 6 },
-  value: { fontSize: 13, fontFamily: "Inter_400Regular" },
-  badge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 20 },
-  badgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  sep: { height: 0.5, marginLeft: GUTTER + 34 },
-});
-
-// ─── SectionLabel ────────────────────────────────────────────────────────────
-
-function SectionLabel({ icon, label, colors }: { icon: string; label: string; colors: any }) {
-  const { isDark } = useTheme();
-  const { t } = useLanguage();
-  return (
-    <>
-      <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginTop: 20, marginHorizontal: GUTTER }} />
-      <View style={sl.row}>
-        <Ionicons name={icon as any} size={14} color={colors.textMuted} />
-        <Text style={[sl.text, { color: colors.text }]}>{t(label)}</Text>
-      </View>
-    </>
-  );
-}
-const sl = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, marginBottom: 2, marginHorizontal: GUTTER },
-  text: { fontSize: 13.5, fontFamily: "Inter_700Bold" },
-});
 
 // ─── Profile Completion Bar ───────────────────────────────────────────────────
 
@@ -690,74 +610,82 @@ export default function MeScreen() {
           </View>
         ) : null}
 
-        {/* ── My Content ─────────────────────────────────────────────────── */}
-        <View>
-          <SectionLabel icon="grid-outline" label="profile.my_content" colors={colors} />
-          <MenuItem
+        {/* ── My Content — the settings card surface ───────────────────────── */}
+        <SettingsSection
+          title="profile.my_content"
+          colors={colors}
+          style={s.menuSectionFirst}
+          labelStyle={s.menuSectionLabel}
+        >
+          <SettingsRow
             icon="grid"
-            iconColor={accent}
             label="profile.my_posts"
             value={t("common.posts_count", { count: formatCompactNumber(postCount, preferredLang) })}
             onPress={() => router.push("/my-posts")}
-            showSeparator
             colors={colors}
+            accent={accent}
           />
-          <MenuItem
+          <SettingsRow
             icon="bookmark"
-            iconColor={accent}
             label="profile.saved_posts"
             onPress={() => router.push("/app/afusaved" as any)}
-            showSeparator
             colors={colors}
+            accent={accent}
           />
-          <MenuItem
+          <SettingsRow
             icon="time"
-            iconColor={accent}
             label="profile.watch_history"
             onPress={() => router.push("/watch-history" as any)}
+            last
             colors={colors}
+            accent={accent}
           />
-        </View>
+        </SettingsSection>
 
         {/* ── Social & Growth ─────────────────────────────────────────────── */}
-        <View>
-          <SectionLabel icon="sparkles-outline" label="profile.social_growth" colors={colors} />
-          <MenuItem
+        <SettingsSection
+          title="profile.social_growth"
+          colors={colors}
+          style={s.menuSection}
+          labelStyle={s.menuSectionLabel}
+        >
+          <SettingsRow
             icon="trophy"
-            iconColor={accent}
             label="profile.prestige_rewards"
             badge="common.new"
             onPress={() => router.push("/prestige")}
-            showSeparator
             colors={colors}
+            accent={accent}
           />
-          <MenuItem
+          <SettingsRow
             icon="ribbon"
-            iconColor={accent}
             label="profile.achievements"
             onPress={() => router.push("/achievements" as any)}
-            showSeparator
             colors={colors}
+            accent={accent}
           />
-          <MenuItem
+          <SettingsRow
             icon="shirt"
-            iconColor={accent}
             label="avatar_studio.title"
             value={avatarCharacter?.status_label}
             onPress={() => router.push("/avatar-studio" as any)}
+            last
             colors={colors}
+            accent={accent}
           />
-        </View>
+        </SettingsSection>
 
-        {/* ── Settings — the page's last row, same row shape as the rest ───── */}
-        <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginTop: 22, marginHorizontal: GUTTER }} />
-        <MenuItem
-          icon="settings-outline"
-          iconColor={accent}
-          label="profile.settings"
-          onPress={() => router.push("/settings" as any)}
-          colors={colors}
-        />
+        {/* ── Settings — the page's last card, same surface as the rest ────── */}
+        <SettingsSection colors={colors} style={s.menuSection}>
+          <SettingsRow
+            icon="settings-outline"
+            label="profile.settings"
+            onPress={() => router.push("/settings" as any)}
+            last
+            colors={colors}
+            accent={accent}
+          />
+        </SettingsSection>
 
       </ScrollView>
 
@@ -859,6 +787,11 @@ export default function MeScreen() {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
   content: { gap: 0, paddingHorizontal: 0 },
+
+  // Menu groups — the settings screen's rounded card, inset to the page gutter
+  menuSection: { marginHorizontal: GUTTER },
+  menuSectionFirst: { marginHorizontal: GUTTER, marginTop: 18 },
+  menuSectionLabel: { textTransform: "uppercase" },
 
   // Hero — cover, avatar over the edge, counters on the seam
   coverWrap: { width: "100%", overflow: "visible", zIndex: 2, elevation: 2 },
