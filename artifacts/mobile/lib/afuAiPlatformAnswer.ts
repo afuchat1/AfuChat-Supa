@@ -28,6 +28,7 @@ type PlatformTotals = {
 
 type RankedChannel = { label: string; subscribers: number };
 type RankedPost = { excerpt: string; author: string | null; likes: number };
+type RankedCreator = { handle: string; name: string | null; score: number; views: number; likes: number; replies: number };
 
 type PublicData = {
   at: number;
@@ -36,6 +37,7 @@ type PublicData = {
   totals: PlatformTotals;
   channels: RankedChannel[];
   posts: RankedPost[];
+  creators: RankedCreator[];
 };
 
 let cache: PublicData | null = null;
@@ -73,7 +75,7 @@ function countFrom(result: { count?: number | null } | null | undefined): number
 async function loadPublicData(): Promise<PublicData> {
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache;
 
-  const [followed, following, accounts, posts, channels, groups, channelRows, postRows] = await Promise.all([
+  const [followed, following, accounts, posts, channels, groups, channelRows, postRows, engagement] = await Promise.all([
     publicProfiles("handle, display_name, follower_count")
       .gt("follower_count", 0)
       .order("follower_count", { ascending: false })
@@ -110,6 +112,9 @@ async function loadPublicData(): Promise<PublicData> {
       .gt("like_count", 0)
       .order("like_count", { ascending: false })
       .limit(5),
+    // Today's public engagement leaderboard — the platform's own ranking of
+    // public authors by views, likes and replies in the current daily window.
+    supabase.rpc("get_daily_engagement_leaderboard"),
   ]);
 
   const followedRows = ((followed.data ?? []) as any[])
@@ -154,6 +159,19 @@ async function loadPublicData(): Promise<PublicData> {
     }))
     .filter((row) => row.excerpt);
 
+  const creatorRows = ((engagement?.data ?? []) as any[])
+    .filter((row) => row?.handle && row.hide_on_leaderboard !== true)
+    .map((row) => ({
+      handle: clean(row.handle, 40),
+      name: clean(row.display_name, 60) || null,
+      score: Math.max(0, Math.round(Number(row.engagement_score) || 0)),
+      views: Math.max(0, Math.round(Number(row.views_count) || 0)),
+      likes: Math.max(0, Math.round(Number(row.likes_count) || 0)),
+      replies: Math.max(0, Math.round(Number(row.replies_count) || 0)),
+    }))
+    .filter((row) => row.handle)
+    .slice(0, 5);
+
   const value: PublicData = {
     at: Date.now(),
     followed: followedRows,
@@ -166,6 +184,7 @@ async function loadPublicData(): Promise<PublicData> {
     },
     channels: channelList,
     posts: postList,
+    creators: creatorRows,
   };
   cache = value;
   return value;
@@ -177,6 +196,8 @@ const MOST_FOLLOWING_RE = /\b(most following|follows the most people|who follows
 const SIZE_RE = /\bhow many (public )?(users|people|accounts|members|posts|channels|groups)\b/;
 const BIGGEST_CHANNEL_RE = /\b(biggest|largest|most subscribed|top|best) (public )?channels?\b/;
 const MOST_LIKED_RE = /\b(most liked|most-liked|top) (public )?posts?\b/;
+const TOP_CREATOR_RE =
+  /\b(top creators?|trending creators?|most engaging|most engaged|most active|engagement leaderboard|who is trending|who'?s trending|top accounts? today)\b/;
 
 function rankedLines(rows: RankedAccount[], noun: string): string {
   return rows
@@ -200,7 +221,8 @@ export async function answerPlatformDataQuestion(question: string): Promise<stri
   const wantsSize = SIZE_RE.test(text) && aboutPlatform && !aboutSelf;
   const wantsChannels = BIGGEST_CHANNEL_RE.test(text);
   const wantsPosts = MOST_LIKED_RE.test(text) && !aboutSelf;
-  if (!wantsFollowed && !wantsFollowing && !wantsSize && !wantsChannels && !wantsPosts) return null;
+  const wantsCreators = TOP_CREATOR_RE.test(text) && !aboutSelf;
+  if (!wantsFollowed && !wantsFollowing && !wantsSize && !wantsChannels && !wantsPosts && !wantsCreators) return null;
 
   const data = await loadPublicData();
 
@@ -213,6 +235,13 @@ export async function answerPlatformDataQuestion(question: string): Promise<stri
   if (wantsFollowing) {
     if (!data.following.length) return "No public following data is available right now.";
     return `**Accounts that follow the most people on AfuChat** — live:\n\n${rankedLines(data.following, "following")}`;
+  }
+
+  if (wantsCreators) {
+    if (!data.creators.length) return "No public engagement ranking is available right now.";
+    return `**Top creators on AfuChat today** — public engagement, live:\n\n${data.creators
+      .map((row, index) => `${index + 1}. @${row.handle}${row.name ? ` — ${row.name}` : ""} — ${grouped(row.score)} engagement (${grouped(row.views)} views · ${grouped(row.likes)} likes · ${grouped(row.replies)} replies)`)
+      .join("\n")}`;
   }
 
   if (wantsChannels) {

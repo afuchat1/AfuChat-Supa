@@ -11,6 +11,8 @@
  *  - the most-followed accounts on AfuChat and the signed-in user's own
  *    follower rank, so "who has the most followers?" and "where do I rank?"
  *    are answered from real data
+ *  - today's public engagement leaderboard, so "who is trending today?" and
+ *    "top creators" are answered from the platform's own counters
  *
  * Only public content and the signed-in user's own activity are read. Private
  * accounts, private chats, wallets and other users' account data never enter
@@ -456,6 +458,52 @@ async function followersSection(): Promise<string> {
   return lines.filter(Boolean).join("\n");
 }
 
+// ─── Top creators today ─────────────────────────────────────────────────────
+
+/**
+ * Today's public engagement leaderboard.
+ *
+ * `get_daily_engagement_leaderboard()` ranks public authors by the views,
+ * likes and replies their posts collected in the current Uganda-time daily
+ * window, and already honours each author's "hide me from leaderboards"
+ * preference. It answers "who is trending today?", "top creators" and "who is
+ * getting the most engagement?" from the platform's own counters instead of
+ * from a guess. Kept to a hard character budget because it rides in the prompt.
+ */
+const CREATOR_RANK_LIMIT = 5;
+const CREATOR_RANK_MAX_CHARS = 700;
+
+type EngagementRow = {
+  handle: string | null;
+  display_name: string | null;
+  views_count: number | null;
+  likes_count: number | null;
+  replies_count: number | null;
+  engagement_score: number | null;
+  hide_on_leaderboard: boolean | null;
+};
+
+async function creatorsSection(): Promise<string> {
+  const { data, error } = await supabase.rpc("get_daily_engagement_leaderboard");
+  if (error) {
+    console.warn("[AfuAI/live] Engagement leaderboard failed", error.message);
+    return "";
+  }
+  const rows = ((data ?? []) as unknown as EngagementRow[])
+    .filter((row) => row && row.handle && row.hide_on_leaderboard !== true)
+    .slice(0, CREATOR_RANK_LIMIT);
+  if (!rows.length) return "";
+
+  const lines = rows.map((row, index) => {
+    const name = clean(row.display_name, 24);
+    return `${index + 1}. @${clean(row.handle, 30)}${name ? ` — ${name}` : ""} — ${groupedNumber(row.engagement_score)} engagement today (${groupedNumber(row.views_count)} views · ${groupedNumber(row.likes_count)} likes · ${groupedNumber(row.replies_count)} replies)`;
+  });
+  const text = `Top creators today by public engagement (views + 2×likes + 3×replies), current Uganda-time daily window — authoritative; an account not listed is not in today's top:\n${lines.join("\n")}`;
+  return text.length > CREATOR_RANK_MAX_CHARS
+    ? `${text.slice(0, CREATOR_RANK_MAX_CHARS - 1).trimEnd()}…`
+    : text;
+}
+
 // ─── Platform facts ─────────────────────────────────────────────────────────
 
 /**
@@ -484,8 +532,9 @@ function countFrom(result: { count?: number | null } | null | undefined): number
 }
 
 async function platformSection(): Promise<string> {
-  const [accounts, posts, channels, groups] = await Promise.all([
+  const [accounts, verified, posts, channels, groups] = await Promise.all([
     publicAccounts("id", { count: "exact", head: true }),
+    publicAccounts("id", { count: "exact", head: true }).eq("is_verified", true),
     supabase
       .from("posts")
       .select("id", { count: "exact", head: true })
@@ -502,6 +551,7 @@ async function platformSection(): Promise<string> {
 
   const totals = [
     countFrom(accounts) !== null ? `${groupedNumber(countFrom(accounts))} public accounts` : "",
+    countFrom(verified) !== null ? `${groupedNumber(countFrom(verified))} verified` : "",
     countFrom(posts) !== null ? `${groupedNumber(countFrom(posts))} public posts` : "",
     countFrom(channels) !== null ? `${groupedNumber(countFrom(channels))} public channels` : "",
     countFrom(groups) !== null ? `${groupedNumber(countFrom(groups))} public groups` : "",
@@ -582,7 +632,7 @@ export async function getAfuAiLiveContext(
 ): Promise<string> {
   if (!force && cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.text;
 
-  const [trending, followers, platform, football, interests] = await Promise.all([
+  const [trending, followers, creators, platform, football, interests] = await Promise.all([
     trendingSection().catch((error) => {
       console.warn("[AfuAI/live] Trending snapshot failed", error?.message || error);
       return "";
@@ -590,6 +640,10 @@ export async function getAfuAiLiveContext(
     followersSection().catch((error) => {
       console.warn("[AfuAI/live] Follower ranking failed", error?.message || error);
       return "The follower ranking could not be loaded. Do not state or guess who has the most followers or following.";
+    }),
+    creatorsSection().catch((error) => {
+      console.warn("[AfuAI/live] Engagement leaderboard failed", error?.message || error);
+      return "";
     }),
     platformSection().catch((error) => {
       console.warn("[AfuAI/live] Platform facts failed", error?.message || error);
@@ -608,6 +662,7 @@ export async function getAfuAiLiveContext(
   const text = [
     trending ? `### TRENDING ON AFUCHAT NOW\n${trending}` : "",
     followers ? `### MOST-FOLLOWED ACCOUNTS (authoritative follower ranking)\n${followers}` : "",
+    creators ? `### TOP CREATORS TODAY (public engagement ranking)\n${creators}` : "",
     platform ? `### PLATFORM FACTS (public, live)\n${platform}` : "",
     football ? `### AFUFOOTBALL\n${football}` : "",
     interests ? `### THIS USER'S INTERESTS\n${interests}` : "",
@@ -632,9 +687,13 @@ export async function getAfuAiPlatformSnapshot(force = false): Promise<string> {
   if (!force && platformSnapshotCache && Date.now() - platformSnapshotCache.at < CACHE_TTL_MS) {
     return platformSnapshotCache.text;
   }
-  const [followers, platform] = await Promise.all([
+  const [followers, creators, platform] = await Promise.all([
     followersSection().catch((error) => {
       console.warn("[AfuAI/live] Follower ranking failed", error?.message || error);
+      return "";
+    }),
+    creatorsSection().catch((error) => {
+      console.warn("[AfuAI/live] Engagement leaderboard failed", error?.message || error);
       return "";
     }),
     platformSection().catch((error) => {
@@ -644,6 +703,7 @@ export async function getAfuAiPlatformSnapshot(force = false): Promise<string> {
   ]);
   const text = [
     followers ? `MOST-FOLLOWED ACCOUNTS (authoritative follower ranking)\n${followers}` : "",
+    creators ? `TOP CREATORS TODAY (public engagement ranking)\n${creators}` : "",
     platform ? `PLATFORM FACTS (public, live)\n${platform}` : "",
   ]
     .filter(Boolean)

@@ -21,8 +21,10 @@ import { getRecentChatListRows } from "@/lib/chatListSnapshot";
 import { getLocalConversations } from "@/lib/storage/localConversations";
 import { findDirectChatId } from "@/lib/directChat";
 import { AiOverviewCard } from "@/components/search/AiOverviewCard";
+import { AiOverviewLockedCard } from "@/components/search/AiOverviewLockedCard";
 import { fetchAiOverviewInsight, type AiInsight, type AiSearchContext } from "@/lib/aiSearchOverview";
 import { AiQuotaError } from "@/lib/aiHelper";
+import { useAiQuota } from "@/lib/useAiQuota";
 import {
   clearChatSearchHistory,
   loadChatSearchHistory,
@@ -221,6 +223,13 @@ export default function ChatSearchScreen() {
   const overviewBlocked = useRef(false);
   // The rows the overview is grounded in, readable from the debounced fetch.
   const rowsRef = useRef<SearchRow[]>([]);
+  // The shared daily AI allowance. A spent allowance never reaches the AI at
+  // all: the overview stays a locked, blurred placeholder instead.
+  const { budget: aiBudget, refresh: refreshAiQuota } = useAiQuota();
+  const aiBudgetRef = useRef(aiBudget);
+  aiBudgetRef.current = aiBudget;
+  const aiAllowanceSpent =
+    !!aiBudget && Number.isFinite(aiBudget.limit) && aiBudget.remaining <= 0;
 
   // ── Conversations already on the device / server ──────────────────────────
   useEffect(() => {
@@ -479,6 +488,15 @@ export default function ChatSearchScreen() {
       setOverview(null);
       return;
     }
+    // A spent allowance never reaches the AI: the card stays a locked,
+    // blurred placeholder so the search simply shows its plain results.
+    const budget = aiBudgetRef.current;
+    if (budget && Number.isFinite(budget.limit) && budget.remaining <= 0) {
+      overviewBlocked.current = true;
+      overviewTerm.current = "";
+      setOverview(null);
+      return;
+    }
     const cacheKey = term.toLowerCase();
     const cached = overviewCache.current.get(cacheKey);
     if (cached !== undefined) {
@@ -515,11 +533,14 @@ export default function ChatSearchScreen() {
         }
         if (insight) overviewCache.current.set(cacheKey, insight);
         setOverview(insight);
+        void refreshAiQuota();
       } catch (error) {
-        // A spent allowance is not a search failure: plain results stay.
+        // A spent allowance is not a search failure: plain results stay and
+        // the locked placeholder explains why there is no overview.
         if (error instanceof AiQuotaError) {
           overviewBlocked.current = true;
           setOverview(null);
+          void refreshAiQuota();
         }
       }
     }, 700);
@@ -653,15 +674,21 @@ export default function ChatSearchScreen() {
     : "Public groups and channels will show up here";
 
   // The assistant answers the search in place — an overview, not a bare icon —
-  // whether or not the search itself matched any chat.
+  // whether or not the search itself matched any chat. Once the shared AI
+  // allowance is spent the card stays as a locked, blurred placeholder and no
+  // AI request is ever made.
+  const lockedOverviewCard = aiAllowanceSpent && aiBudget && normalizedQuery.length >= 3
+    ? <AiOverviewLockedCard budget={aiBudget} />
+    : null;
   const overviewCard = overview ? (
     <AiOverviewCard
       insight={overview}
       query={query}
       onSuggestion={(term) => setQuery(term)}
       onNavigate={(route) => safeRouter.push(route as any)}
+      onQuotaSpent={() => { void refreshAiQuota(); }}
     />
-  ) : null;
+  ) : lockedOverviewCard;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 6 }]}>
