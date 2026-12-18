@@ -24,6 +24,7 @@ import { extractEmbeddedArtwork } from "@/lib/musicArtwork";
 import type { MusicTrackInput } from "@/lib/afuMusic";
 import { useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import { useTheme } from "@/hooks/useTheme";
+import { useSectionScrollMemory } from "@/lib/hooks/useSectionScrollMemory";
 import { useLanguage } from "@/context/LanguageContext";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 
@@ -339,6 +340,7 @@ export default function AfuMusicApp({
   const [coverFile, setCoverFile] = useState<CoverFile | null>(null);
   const [coverAutoFilled, setCoverAutoFilled] = useState(false);
   const searchRequestRef = useRef(0);
+  const sectionScroll = useSectionScrollMemory("afumusic", section);
 
   const loadTracks = useCallback(async () => {
     setLoadError(false);
@@ -827,6 +829,9 @@ export default function AfuMusicApp({
         </View>
       </View>
       <ScrollView
+        ref={sectionScroll.scrollRef}
+        onScroll={sectionScroll.onScroll}
+        scrollEventThrottle={16}
         style={styles.pageScroll}
         contentContainerStyle={styles.pageContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={accent} />}

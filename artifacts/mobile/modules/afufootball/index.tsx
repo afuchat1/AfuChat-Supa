@@ -33,6 +33,7 @@ import {
   type FootballNotificationPreferences,
 } from "@/lib/afuFootball";
 import { useQueryCache } from "@/lib/hooks/useQueryCache";
+import { useSectionScrollMemory } from "@/lib/hooks/useSectionScrollMemory";
 import { queryCacheInvalidate } from "@/lib/storage/queryCache";
 
 type FootballRecord = Record<string, any>;
@@ -675,15 +676,22 @@ export function AfuFootballApp({ initialSection }: { initialSection?: string }) 
     const section = next === "overview" ? undefined : next === "teams" ? "followed" : next;
     router.setParams({ section, id: undefined, userId: undefined });
   };
-  const live = useFootballQuery<FootballRecord>("football:live", "live");
+  const sectionScroll = useSectionScrollMemory("afufootball", selectedSection);
+  // Only the sections that show match data ask the provider for it, so opening
+  // Leagues or Following directly does not also download scores and fixtures.
+  const needsMatchData = selectedSection === "overview" || selectedSection === "matches";
+  const needsCompetitions =
+    selectedSection === "overview" || selectedSection === "competitions" || selectedSection === "standings";
+  const live = useFootballQuery<FootballRecord>("football:live", "live", {}, needsMatchData);
   const fixtureDate = localDateKey(date);
   const fixtureTimeZone = localTimeZone();
   const dated = useFootballQuery<FootballRecord>(
     `football:fixtures:${fixtureDate}:${fixtureTimeZone ?? "provider-default"}`,
     "fixtures",
     { date: fixtureDate, timezone: fixtureTimeZone },
+    needsMatchData,
   );
-  const competitions = useFootballQuery<FootballRecord>("football:competitions", "competitions");
+  const competitions = useFootballQuery<FootballRecord>("football:competitions", "competitions", {}, needsCompetitions);
   const follows = useFollows();
   const { colors, pitch, green, navy } = usePalette();
   const liveFixtures = fixtureItems(live.result?.response ?? []);
@@ -692,12 +700,22 @@ export function AfuFootballApp({ initialSection }: { initialSection?: string }) 
   const following = follows.data ?? [];
   const firstCompetition = compItems.find((row) => (row.league ?? row).id != null);
   const firstLeague = firstCompetition?.league ?? firstCompetition ?? {};
-  const standingsSeason = firstLeague.season ?? firstLeague.seasons?.find((season: FootballRecord) => season.current)?.year ?? new Date().getFullYear();
+  // The provider lists each competition's seasons beside `league`, not inside
+  // it, and a cup can report `coverage.standings: false`. Ask for the table of
+  // a competition that actually publishes one, with its current season.
+  const standingsCompetition = compItems.find((row) => {
+    const league = row.league ?? row;
+    const currentSeason = (row.seasons ?? league.seasons ?? []).find((season: FootballRecord) => season.current);
+    return league.id != null && !!currentSeason && currentSeason.coverage?.standings !== false;
+  });
+  const standingsLeague = standingsCompetition?.league ?? standingsCompetition ?? {};
+  const standingsSeasons: FootballRecord[] = standingsCompetition?.seasons ?? standingsLeague.seasons ?? [];
+  const standingsSeason = standingsSeasons.find((season) => season.current)?.year ?? standingsLeague.season ?? new Date().getFullYear();
   const standingsQuery = useFootballQuery<FootballRecord>(
-    `football:home-standings:${firstLeague.id ?? "none"}:${standingsSeason}`,
+    `football:home-standings:${standingsLeague.id ?? "none"}:${standingsSeason}`,
     "standings",
-    { league: firstLeague.id, season: standingsSeason },
-    selectedSection === "standings" && !!firstLeague.id,
+    { league: standingsLeague.id, season: standingsSeason },
+    selectedSection === "standings" && !!standingsLeague.id,
   );
   const standingsRows: FootballRecord[] = standingsQuery.result?.response?.[0]?.league?.standings?.flat?.() ?? [];
   const warning = recordWarning(live.result, dated.result, competitions.result, standingsQuery.result);
@@ -737,7 +755,13 @@ export function AfuFootballApp({ initialSection }: { initialSection?: string }) 
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: Math.max(insets.top, Platform.OS === "web" ? 67 : 10) + 4, paddingBottom: insets.bottom + (Platform.OS === "web" ? 34 : 8) + 104 }}>
+      <ScrollView
+        ref={sectionScroll.scrollRef}
+        onScroll={sectionScroll.onScroll}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingTop: Math.max(insets.top, Platform.OS === "web" ? 67 : 10) + 4, paddingBottom: insets.bottom + (Platform.OS === "web" ? 34 : 8) + 104 }}
+      >
         <FootballBrandHeader />
         <View style={styles.heroImage}>
           <ExpoImage
@@ -775,7 +799,7 @@ export function AfuFootballApp({ initialSection }: { initialSection?: string }) 
               if (selectedSection === "teams") void follows.refresh();
               else if (selectedSection === "competitions") void competitions.refresh();
               else if (selectedSection === "standings") {
-                if (firstLeague.id) void standingsQuery.refresh();
+                if (standingsLeague.id) void standingsQuery.refresh();
                 else void competitions.refresh();
               } else {
                 void live.refresh();
@@ -908,7 +932,7 @@ export function AfuFootballApp({ initialSection }: { initialSection?: string }) 
 
         {selectedSection === "standings" ? (
           <>
-            <SectionTitle title={firstLeague.name ? `${firstLeague.name} Standings` : "Standings"} note="Current table from the football provider." right={<Pressable onPress={() => selectHomeSection("competitions")} style={styles.headerLink}><Ionicons name="trophy-outline" size={18} color="#FFFFFF" /></Pressable>} />
+            <SectionTitle title={(standingsLeague.name ?? firstLeague.name) ? `${standingsLeague.name ?? firstLeague.name} Standings` : "Standings"} note="Current table from the football provider." right={<Pressable onPress={() => selectHomeSection("competitions")} style={styles.headerLink}><Ionicons name="trophy-outline" size={18} color="#FFFFFF" /></Pressable>} />
             {!firstLeague.id ? (
               <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
                 <View style={[styles.emptyMark, { backgroundColor: pitch }]}><Ionicons name="bar-chart-outline" size={22} color={colors.accent} /></View>
@@ -916,6 +940,8 @@ export function AfuFootballApp({ initialSection }: { initialSection?: string }) 
                 <Text style={[styles.muted, { color: colors.textMuted, textAlign: "center", marginTop: 5 }]}>Open a league to view its current table.</Text>
                 <Pressable onPress={() => selectHomeSection("competitions")} style={[styles.primaryButton, { backgroundColor: colors.accent, marginTop: 15 }]}><Text style={styles.primaryButtonText}>Browse competitions</Text></Pressable>
               </View>
+            ) : !standingsLeague.id ? (
+              <DataNotice emptyText="Standings are not available for this competition" />
             ) : standingsRows.length ? (
               <View style={[styles.panel, { backgroundColor: colors.surface }]}>
                 <SectionTitle title="Table" tone="card" />
@@ -1034,11 +1060,13 @@ export function FootballLeagueScreen() {
   const followQuery = useFollows();
   const competitionRecord = competition.result?.response?.find((row) => String((row.league ?? row).id) === String(id)) ?? competition.result?.response?.[0];
   const league = competitionRecord?.league ?? competitionRecord;
-  const season = league?.season
-    ?? league?.seasons?.find((candidate: FootballRecord) => candidate.current)?.year
-    ?? new Date().getFullYear();
+  // Seasons are listed beside `league` in the provider record; a cup can also
+  // report `coverage.standings: false`, so no table request is sent for it.
+  const currentSeason = (competitionRecord?.seasons ?? league?.seasons ?? []).find((candidate: FootballRecord) => candidate.current);
+  const season = currentSeason?.year ?? league?.season ?? new Date().getFullYear();
+  const standingsAvailable = currentSeason ? currentSeason.coverage?.standings !== false : true;
   const fixtures = useFootballQuery<FootballRecord>(`football:league-fixtures:${id}:${season}`, "fixtures", { league: id, season });
-  const standings = useFootballQuery<FootballRecord>(`football:standings:${id}:${season}`, "standings", { league: id, season });
+  const standings = useFootballQuery<FootballRecord>(`football:standings:${id}:${season}`, "standings", { league: id, season }, !!id && standingsAvailable);
   const isFollowing = (followQuery.data ?? []).some((follow) => follow.entity_type === "league" && follow.entity_id === String(id));
   const standingsRows: FootballRecord[] = standings.result?.response?.[0]?.league?.standings?.flat?.() ?? [];
   const { colors, pitch, green } = usePalette();
@@ -1049,7 +1077,7 @@ export function FootballLeagueScreen() {
       <SectionTitle title="Fixtures" note="Competition schedule returned by the provider." />
       <DataNotice error={fixtures.error} loading={fixtures.loading} stale={fixtures.isStale || !!fixtures.result?.stale} onRetry={() => void fixtures.refresh()} emptyText={!fixtures.error && !fixtures.loading && !(fixtures.result?.response?.length) ? "No competition fixtures available" : undefined} />
       {fixtureItems(fixtures.result?.response ?? []).map((item) => <FixtureRow key={String(item.fixture?.id)} item={item} />)}
-      {standingsRows.length ? <View style={[styles.panel, { backgroundColor: colors.surface }]}><SectionTitle title="Standings" note="Official table rows available from the provider." /><View style={styles.tableHeader}><Text style={[styles.tableHead, { color: colors.textMuted, width: 28 }]}>#</Text><Text style={[styles.tableHead, { color: colors.textMuted, flex: 1 }]}>TEAM</Text><Text style={[styles.tableHead, { color: colors.textMuted, width: 36, textAlign: "right" }]}>PL</Text><Text style={[styles.tableHead, { color: colors.textMuted, width: 39, textAlign: "right" }]}>GD</Text><Text style={[styles.tableHead, { color: green, width: 38, textAlign: "right" }]}>PTS</Text></View>{standingsRows.map((row, index) => <Pressable key={`${row.team?.id}-${index}`} onPress={() => safeRouter.push(`/football/team/${row.team?.id}`)} style={styles.tableRow}><Text style={[styles.tableRank, { color: colors.textMuted }]}>{row.rank}</Text><View style={styles.tableTeam}><Logo uri={row.team?.logo} label={row.team?.name} size={24} /><Text numberOfLines={1} style={[styles.tableTeamName, { color: colors.text }]}>{row.team?.name}</Text></View><Text style={[styles.tableStat, { color: colors.textSecondary }]}>{row.all?.played ?? "—"}</Text><Text style={[styles.tableStat, { color: colors.textSecondary }]}>{row.goalsDiff ?? "—"}</Text><Text style={[styles.tablePoints, { color: green }]}>{row.points ?? "—"}</Text></Pressable>)}</View> : standings.error ? <DataNotice error={standings.error} onRetry={() => void standings.refresh()} /> : standings.loading ? <DataNotice loading /> : null}
+      {!standingsAvailable ? <DataNotice emptyText="Standings are not available for this competition" /> : standingsRows.length ? <View style={[styles.panel, { backgroundColor: colors.surface }]}><SectionTitle title="Standings" note="Official table rows available from the provider." /><View style={styles.tableHeader}><Text style={[styles.tableHead, { color: colors.textMuted, width: 28 }]}>#</Text><Text style={[styles.tableHead, { color: colors.textMuted, flex: 1 }]}>TEAM</Text><Text style={[styles.tableHead, { color: colors.textMuted, width: 36, textAlign: "right" }]}>PL</Text><Text style={[styles.tableHead, { color: colors.textMuted, width: 39, textAlign: "right" }]}>GD</Text><Text style={[styles.tableHead, { color: green, width: 38, textAlign: "right" }]}>PTS</Text></View>{standingsRows.map((row, index) => <Pressable key={`${row.team?.id}-${index}`} onPress={() => safeRouter.push(`/football/team/${row.team?.id}`)} style={styles.tableRow}><Text style={[styles.tableRank, { color: colors.textMuted }]}>{row.rank}</Text><View style={styles.tableTeam}><Logo uri={row.team?.logo} label={row.team?.name} size={24} /><Text numberOfLines={1} style={[styles.tableTeamName, { color: colors.text }]}>{row.team?.name}</Text></View><Text style={[styles.tableStat, { color: colors.textSecondary }]}>{row.all?.played ?? "—"}</Text><Text style={[styles.tableStat, { color: colors.textSecondary }]}>{row.goalsDiff ?? "—"}</Text><Text style={[styles.tablePoints, { color: green }]}>{row.points ?? "—"}</Text></Pressable>)}</View> : standings.error ? <DataNotice error={standings.error} onRetry={() => void standings.refresh()} /> : standings.loading ? <DataNotice loading /> : null}
     </ScreenFrame>
   );
 }
