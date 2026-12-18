@@ -63,7 +63,7 @@ export async function getFootballData<T = Record<string, unknown>>(
   });
 
   if (error) {
-    let message = error.message || "Football data is temporarily unavailable.";
+    let message = error.message || "";
     const context = (error as { context?: Response }).context;
     if (context && typeof context.json === "function") {
       try {
@@ -72,6 +72,11 @@ export async function getFootballData<T = Record<string, unknown>>(
       } catch {
         // Keep the safe message returned by Supabase when the response is not JSON.
       }
+    }
+    // Supabase's own transport wording is not something a football screen
+    // should show; the provider message is used whenever it reached us.
+    if (!message || /non-2xx|failed to send a request/i.test(message)) {
+      message = "Football data is temporarily unavailable. Please try again.";
     }
     throw new Error(message);
   }

@@ -108,7 +108,11 @@ export function LeaguesScreen() {
 
   return (
     <Screen>
-      <LargeTitle title="Leagues" subtitle="Competitions from the football provider" />
+      <LargeTitle
+        title="Leagues"
+        subtitle="Competitions from the football provider"
+        onBack={() => safeRouter.back("/apps")}
+      />
       <SearchField
         value={query}
         onChangeText={setQuery}

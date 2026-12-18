@@ -222,6 +222,7 @@ export function MatchdayScreen() {
       <LargeTitle
         title="Football"
         subtitle={`${longDateLabel(date)} · Live scores & fixtures`}
+        onBack={() => safeRouter.back("/apps")}
         right={
           <View style={{ flexDirection: "row", gap: 8 }}>
             <IconButton

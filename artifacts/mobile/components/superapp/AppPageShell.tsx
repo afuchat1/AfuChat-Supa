@@ -7,7 +7,8 @@ import { useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import AppBottomNav, { appNavReservedSpace, type AppNavItem } from "./AppBottomNav";
 import type { FullAppId } from "@/lib/superapp/appRouteIds";
 import { normalizeAppNavKey as normalizeRouteNavKey } from "@/lib/superapp/appNavigation";
-import { activateApp, appRouteHref, backWithinApp, deactivateApp, recordAppRoute } from "@/lib/superapp/appHistory";
+import { activateApp, appHasEarlierScreen, appRouteHref, backWithinApp, deactivateApp, recordAppRoute } from "@/lib/superapp/appHistory";
+import { armAppBackHistory, armAppBackSentinel, releaseAppBackHistory } from "@/lib/superapp/appBackHistory";
 import { setAppBackHandler } from "@/lib/backNavigation";
 
 export type { FullAppId } from "@/lib/superapp/appRouteIds";
@@ -130,11 +131,18 @@ export default function AppPageShell({ appId, activeKey, showNav = true, childre
 
   React.useEffect(() => {
     recordAppRoute(appId, appRouteHref(appId, section));
+    // Once there is a screen behind this one, a browser back press belongs to
+    // the app instead of leaving it.
+    if (appHasEarlierScreen()) armAppBackSentinel();
   }, [appId, section]);
 
-  // Android hardware back returns through the app's own screens first.
+  // System back returns through the app's own screens first: the hardware
+  // button on Android, the browser's own back control on the web.
   React.useEffect(() => {
-    if (Platform.OS === "web") return;
+    if (Platform.OS === "web") {
+      armAppBackHistory();
+      return () => releaseAppBackHistory();
+    }
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => backWithinApp());
     return () => subscription.remove();
   }, [appId]);

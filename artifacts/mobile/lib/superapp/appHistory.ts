@@ -55,6 +55,16 @@ export function recordAppRoute(appId: FullAppId, href: string): void {
 }
 
 /**
+ * True while the active app has a screen behind the current one, so the
+ * browser's back control has somewhere to go inside the app.
+ */
+export function appHasEarlierScreen(): boolean {
+  if (!activeAppId) return false;
+  const stack = history[activeAppId];
+  return !!stack && stack.length > 1;
+}
+
+/**
  * Go to the previous screen inside the active app.
  * Returns false when the user is not inside an app, or the app has no earlier
  * screen — the caller then leaves the app.
