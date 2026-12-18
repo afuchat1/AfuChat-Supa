@@ -483,7 +483,10 @@ function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
           handler sends them here, so hiding it left the navigator empty. */}
       <Tabs.Screen name="discover"      options={{ lazy: true, sceneStyle: otherSceneStyle }} />
       <Tabs.Screen name="shorts"        options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
-      <Tabs.Screen name="search"        options={{ href: null, sceneStyle: otherSceneStyle }} />
+      {/* Linkable (no href: null) so a /search navigation resolves while the
+          user is inside the tabs; the screen only redirects to AfuSearch. The
+          bar itself is hidden on every route, so it never adds a tab. */}
+      <Tabs.Screen name="search"        options={{ sceneStyle: otherSceneStyle }} />
       {/* Registered (not href: null) so /contacts and /communities resolve.
           The native tab bar is hidden on every route, so neither tab shows. */}
       <Tabs.Screen name="contacts"      options={{ sceneStyle: otherSceneStyle }} />

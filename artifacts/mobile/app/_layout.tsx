@@ -278,6 +278,8 @@ function AppNavigationStack() {
       <Stack.Screen name="(tabs)"     options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="payment-return" options={{ animation: "slide_from_right", gestureEnabled: true }} />
       <Stack.Screen name="apps"       options={{ animation: "slide_from_right" }} />
+      {/* Short /search links hand off to AfuSearch in the app shell. */}
+      <Stack.Screen name="search"     options={{ animation: "none" }} />
       {/* Mini-app sections share one route shell, so section changes should not
           transition as independent full-screen pages. */}
       <Stack.Screen

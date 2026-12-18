@@ -13,6 +13,26 @@ import {
 import { MUSIC_BAR_ROW_HEIGHT, MusicBarRow, useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
 import type { FullAppId } from "@/lib/superapp/appRouteIds";
 
+/** Height of the floating navigation pill itself, without the music row. */
+export const APP_NAV_PILL_HEIGHT = 56;
+/** Breathing room kept between the pill and the content above it. */
+export const APP_NAV_PILL_GAP = 8;
+
+/**
+ * Screen space the floating pill occupies from the bottom edge of the shell.
+ * Mirrors FloatingNavSurface's own bottom offset so the app shell can reserve
+ * exactly that much and no list row ever scrolls underneath the bar.
+ */
+export function appNavReservedSpace(insetsBottom: number, hasMusicRow: boolean): number {
+  return (
+    APP_NAV_PILL_HEIGHT +
+    (hasMusicRow ? MUSIC_BAR_ROW_HEIGHT : 0) +
+    Math.max(insetsBottom, 8) +
+    6 +
+    APP_NAV_PILL_GAP
+  );
+}
+
 export type AppNavItem = {
   key: string;
   label: string;
@@ -45,7 +65,7 @@ export default function AppBottomNav({ appId, items, activeKey }: Props) {
 
   return (
     <FloatingNavSurface
-      height={56 + musicRowH}
+      height={APP_NAV_PILL_HEIGHT + musicRowH}
       cornerRadius={musicRowH > 0 ? 26 : undefined}
       contentStyle={floatingNavigationStyles.navStack}
       onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}

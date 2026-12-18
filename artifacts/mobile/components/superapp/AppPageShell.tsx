@@ -1,8 +1,10 @@
 import React from "react";
 import { BackHandler, Platform, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
-import AppBottomNav, { type AppNavItem } from "./AppBottomNav";
+import { useGlobalMusicPlayer } from "@/components/GlobalMusicPlayer";
+import AppBottomNav, { appNavReservedSpace, type AppNavItem } from "./AppBottomNav";
 import type { FullAppId } from "@/lib/superapp/appRouteIds";
 import { normalizeAppNavKey as normalizeRouteNavKey } from "@/lib/superapp/appNavigation";
 import { activateApp, appRouteHref, backWithinApp, deactivateApp, recordAppRoute } from "@/lib/superapp/appHistory";
@@ -103,10 +105,17 @@ type Props = {
 
 export default function AppPageShell({ appId, activeKey, showNav = true, children }: Props) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { activeMusic } = useGlobalMusicPlayer();
   const params = useLocalSearchParams<{ section?: string | string[] }>();
   const section = Array.isArray(params.section) ? params.section[0] : params.section;
   const items = getAppNav(appId);
   const shouldShowNav = showNav && items.length > 1;
+  // The pill floats above the screen, so its height is reserved for the app's
+  // content. Without this the last rows of every list scroll under the bar.
+  const navSpace = shouldShowNav
+    ? appNavReservedSpace(insets.bottom, Boolean(activeMusic))
+    : 0;
 
   // Record the app's own screens so its back controls can return through them
   // instead of closing the app on the first press.
@@ -131,7 +140,9 @@ export default function AppPageShell({ appId, activeKey, showNav = true, childre
   }, [appId]);
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ flex: 1, minHeight: 0, position: "relative" }}>{children}</View>
+      <View style={{ flex: 1, minHeight: 0, position: "relative", paddingBottom: navSpace }}>
+        {children}
+      </View>
       {shouldShowNav && <AppBottomNav appId={appId} items={items} activeKey={activeKey} />}
     </View>
   );
