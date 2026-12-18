@@ -9,6 +9,20 @@ export function isWebUrl(url: string): boolean {
   return WEB_URL_PATTERN.test(url.trim());
 }
 
+/** The bare host of a web address (`www.` stripped), or "" when it has none. */
+export function hostOfUrl(url: string): string {
+  const match = /^https?:\/\/([^/?#]+)/i.exec(url.trim());
+  return match ? match[1].replace(/^www\./i, "").toLowerCase() : "";
+}
+
+const OWN_SITE_HOST = /(^|\.)afuchat\.(com|app)$/i;
+
+/** True for our own website, which opens without the external-site warning. */
+export function isOwnSiteUrl(url: string): boolean {
+  const host = hostOfUrl(url);
+  return !!host && OWN_SITE_HOST.test(host);
+}
+
 /** Route recognized AfuChat links internally; open all other links with the OS. */
 export async function openExternalLink(url: string): Promise<void> {
   const trimmed = url.trim();

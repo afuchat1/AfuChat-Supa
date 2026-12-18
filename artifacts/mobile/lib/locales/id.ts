@@ -85,6 +85,8 @@ const id: LocaleBundle = {
     "video": "video"
   },
   phrases: {
+    "Link": "Tautan",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "Tautan ini membuka situs di luar AfuChat. Kami tidak mengendalikan apa yang ditampilkannya.",
     "{{count}} AI action left today": "Tersisa {{count}} tindakan AI hari ini",
     "{{count}} AI actions left today": "Tersisa {{count}} tindakan AI hari ini",
     "{{used}} of {{limit}} AI actions used today": "{{used}} dari {{limit}} aksi AI terpakai hari ini",

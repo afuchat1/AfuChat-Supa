@@ -85,6 +85,8 @@ const bn: LocaleBundle = {
     "video": "ভিডিও"
   },
   phrases: {
+    "Link": "লিংক",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "এই লিংকটি AfuChat-এর বাইরের একটি ওয়েবসাইট খোলে। এটি কী দেখায় তা আমরা নিয়ন্ত্রণ করি না।",
     "{{count}} AI action left today": "আজ {{count}}টি AI অ্যাকশন বাকি আছে",
     "{{count}} AI actions left today": "আজ {{count}}টি AI অ্যাকশন বাকি আছে",
     "{{used}} of {{limit}} AI actions used today": "আজ {{limit}}টির মধ্যে {{used}}টি AI অ্যাকশন ব্যবহৃত হয়েছে",

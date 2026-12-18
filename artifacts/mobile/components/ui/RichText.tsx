@@ -24,7 +24,10 @@ import {
   type MentionTarget,
 } from "@/lib/mentionProfiles";
 import { useTheme } from "@/hooks/useTheme";
+import { useLanguage } from "@/context/LanguageContext";
 import { inkOn } from "@/lib/contrastInk";
+import { hostOfUrl } from "@/lib/openExternalLink";
+import { findPublicRoute } from "@/lib/publicRoutes";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -40,6 +43,7 @@ type SpanType =
   | "url"
   | "mention"
   | "hashtag"
+  | "route"
   | "email";
 
 type Span = {
@@ -60,7 +64,7 @@ type Span = {
  *   URL / www / email / @mention / #hashtag
  */
 export const INLINE_RE =
-  /((?:^|\n)>[ \t]?[^\n]*|\*\*[^*\n]+?\*\*|(?<![A-Za-z0-9_])__[^_\n]+?__(?![A-Za-z0-9_])|~~[^~\n]+?~~|\|\|[^|\n]+?\|\||`[^`\n]+?`|(?<![A-Za-z0-9_])_[^_\n]+?_(?![A-Za-z0-9_])|https?:\/\/[^\s<)"'\]]+|www\.[^\s<)"'\]]+\.[^\s<)"'\]]{2,}|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|@[A-Za-z0-9_]{1,30}|#[A-Za-z0-9_]{2,30})/g;
+  /((?:^|\n)>[ \t]?[^\n]*|\*\*[^*\n]+?\*\*|(?<![A-Za-z0-9_])__[^_\n]+?__(?![A-Za-z0-9_])|~~[^~\n]+?~~|\|\|[^|\n]+?\|\||`[^`\n]+?`|(?<![A-Za-z0-9_])_[^_\n]+?_(?![A-Za-z0-9_])|https?:\/\/[^\s<)"'\]]+|www\.[^\s<)"'\]]+\.[^\s<)"'\]]{2,}|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|@[A-Za-z0-9_]{1,30}|#[A-Za-z0-9_]{2,30}|(?<![A-Za-z0-9_@/.])\/[a-z0-9][a-z0-9\-\/]{0,48})/g;
 
 function parseRichText(text: string): Span[] {
   if (!text) return [];
@@ -95,6 +99,10 @@ function parseRichText(text: string): Span[] {
         spans.push({ text: m, type: "mention" });
       } else if (m.startsWith("#")) {
         spans.push({ text: m, type: "hashtag" });
+      } else if (m.startsWith("/")) {
+        // Only pages of ours are linkable; anything else stays plain text.
+        const route = findPublicRoute(m);
+        spans.push(route ? { text: route.path, type: "route" } : { text: m, type: "text" });
       } else if (m.includes("@") && !m.startsWith("http")) {
         spans.push({ text: m, type: "email" });
       } else {
@@ -272,6 +280,7 @@ export function RichText({
   tail,
 }: RichTextProps) {
   const { colors } = useTheme();
+  const { t } = useLanguage();
   const openLink = useOpenLink();
   const { showLinkSheet } = useOpenLinkActions();
   const { session } = useAuth();
@@ -298,6 +307,10 @@ export function RichText({
       case "hashtag": {
         const tag = span.text.replace("#", "");
         router.push({ pathname: "/app/afusearch", params: { tag } } as any);
+        break;
+      }
+      case "route": {
+        router.push(span.text as any);
         break;
       }
     }
@@ -387,11 +400,14 @@ export function RichText({
                 </Text>
               </Text>
             );
-          case "url":
+          case "url": {
+            // A link leaves the app, so it shows as one compact chip instead of
+            // a long address, and tapping it warns before opening.
+            const host = hostOfUrl(span.text);
             return (
               <Text
                 key={i}
-                style={[styles.link, { color: effectiveLinkColor }]}
+                style={[styles.tagPill, { color: tagInk, backgroundColor: effectiveLinkColor }]}
                 onPress={() => handlePress(span)}
                 onLongPress={selectable ? undefined : () => {
                   let url = span.text;
@@ -401,7 +417,27 @@ export function RichText({
                 selectable={selectable}
                 suppressHighlighting
               >
-                {span.text}
+                {host ? (
+                  <Image
+                    source={{ uri: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64` }}
+                    style={styles.linkFavicon}
+                  />
+                ) : null}
+                <Text style={[styles.mention, { color: tagInk }]}>{` ${t("Link")} ›`}</Text>
+              </Text>
+            );
+          }
+          case "route":
+            // A page of ours: the route name without its slash, opening it here.
+            return (
+              <Text
+                key={i}
+                style={[styles.tagPill, { color: tagInk, backgroundColor: effectiveLinkColor }]}
+                onPress={() => handlePress(span)}
+                selectable={selectable}
+                suppressHighlighting
+              >
+                {span.text.slice(1)}
               </Text>
             );
           case "hashtag":
@@ -492,6 +528,13 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 1,
+  },
+  linkFavicon: {
+    width: 12,
+    height: 12,
+    borderRadius: 2,
+    overflow: "hidden" as const,
+    verticalAlign: "middle" as any,
   },
   mentionAvatar: {
     width: 16,

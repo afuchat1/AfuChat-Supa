@@ -32,6 +32,8 @@ import { useLanguage } from "@/context/LanguageContext";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import { showAlert } from "@/lib/alert";
+import RouteSuggestions from "@/components/ui/RouteSuggestions";
+import { activeRouteQuery } from "@/lib/publicRoutes";
 import { uploadToStorage } from "@/lib/mediaUpload";
 import { aiEnhancePost, aiGenerateHashtags, aiGenerateCaption } from "@/lib/aiHelper";
 import {
@@ -128,6 +130,7 @@ export default function CreatePostScreen() {
 
   // ── state ──────────────────────────────────────────────────────────────────
   const [content,          setContent]          = useState(params.prefill ?? "");
+  const [routeQuery,       setRouteQuery]       = useState<string | null>(null);
   // Pre-populate with a shared image URL when coming from "Share to Feed" in chat
   const initialImages = useMemo(() => {
     if (params.imageUrls) {
@@ -368,13 +371,26 @@ export default function CreatePostScreen() {
               placeholder="What's on your mind?"
               placeholderTextColor={colors.textMuted}
               value={content}
-              onChangeText={setContent}
+              onChangeText={(next) => {
+                setContent(next);
+                setRouteQuery(activeRouteQuery(next));
+              }}
               multiline
               autoFocus={!params.prefill}
               maxLength={MAX_CHARS + 30}
               textAlignVertical="top"
               scrollEnabled={false}
             />
+
+            {routeQuery !== null && (
+              <RouteSuggestions
+                query={routeQuery}
+                onPick={(path) => {
+                  setContent((prev) => prev.replace(/\/[a-z0-9\-\/]*$/i, `${path} `));
+                  setRouteQuery(null);
+                }}
+              />
+            )}
 
             {/* AI loading bar */}
             {aiLoading && (

@@ -169,6 +169,8 @@ function withLocales(
 const TABLES = withLocales("phrases", {
   en: {},
   sw: {
+    "Link": "Kiungo",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "Kiungo hiki kinafungua tovuti iliyo nje ya AfuChat. Hatudhibiti inayoonyesha.",
     "{{count}} AI action left today": "Tendo {{count}} la AI limebaki leo",
     "{{count}} AI actions left today": "Matendo {{count}} ya AI yamebaki leo",
     "{{used}} of {{limit}} AI actions used today": "{{used}} kati ya {{limit}} matendo ya AI yametumika leo",
@@ -449,6 +451,8 @@ const TABLES = withLocales("phrases", {
     "Get Started": "Anza",
   },
   fr: {
+    "Link": "Lien",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "Ce lien ouvre un site web en dehors d AfuChat. Nous ne controlons pas ce qu il affiche.",
     "{{count}} AI action left today": "Il reste {{count}} action IA aujourd’hui",
     "{{count}} AI actions left today": "Il reste {{count}} actions IA aujourd’hui",
     "{{used}} of {{limit}} AI actions used today": "{{used}} sur {{limit}} actions IA utilisées aujourd'hui",
@@ -728,6 +732,8 @@ const TABLES = withLocales("phrases", {
     "Get Started": "Commencer",
   },
   es: {
+    "Link": "Enlace",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "Este enlace abre un sitio web fuera de AfuChat. No controlamos lo que muestra.",
     "{{count}} AI action left today": "Te queda {{count}} acción de IA hoy",
     "{{count}} AI actions left today": "Te quedan {{count}} acciones de IA hoy",
     "{{used}} of {{limit}} AI actions used today": "{{used}} de {{limit}} acciones de IA usadas hoy",
@@ -1007,6 +1013,8 @@ const TABLES = withLocales("phrases", {
     "Get Started": "Empezar",
   },
   ar: {
+    "Link": "رابط",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "يفتح هذا الرابط موقعًا خارج AfuChat. لا نتحكم في ما يعرضه.",
     "{{count}} AI action left today": "باقي {{count}} إجراء ذكاء اصطناعي اليوم",
     "{{count}} AI actions left today": "باقي {{count}} إجراءات ذكاء اصطناعي اليوم",
     "{{used}} of {{limit}} AI actions used today": "{{used}} من {{limit}} إجراءات ذكاء اصطناعي مستخدمة اليوم",
@@ -1286,6 +1294,8 @@ const TABLES = withLocales("phrases", {
     "Get Started": "ابدأ",
   },
   zh: {
+    "Link": "链接",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "此链接会打开 AfuChat 之外的网站。我们无法控制其显示的内容。",
     "{{count}} AI action left today": "今天还剩 {{count}} 次 AI 操作",
     "{{count}} AI actions left today": "今天还剩 {{count}} 次 AI 操作",
     "{{used}} of {{limit}} AI actions used today": "今天已使用 {{used}}/{{limit}} 次 AI 操作",
@@ -1590,6 +1600,8 @@ const TABLES = withLocales("phrases", {
     "Get Started": "开始使用",
   },
   am: {
+    "Link": "አገናኝ",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "ይህ አገናኝ ከAfuChat ውጭ ያለን ድረ-ገጽ ይከፍታል። ምን እንደሚያሳይ አናውቅም።",
     "{{count}} AI action left today": "{{count}} የAI ተግባር ቀርቷል ለዛሬ",
     "{{count}} AI actions left today": "{{count}} የAI ተግባራት ቀርተዋል ለዛሬ",
     "{{used}} of {{limit}} AI actions used today": "{{used}} ከ{{limit}} የAI ተግባራት ዛሬ ተጠቅመዋል",
@@ -1870,6 +1882,8 @@ const TABLES = withLocales("phrases", {
     "Get Started": "ጀምር",
   },
   rw: {
+    "Link": "Umurongo",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "Iyi link ifungura urubuga ruri hanze ya AfuChat. Ntidushobora kugenzura ibirimo.",
     "{{count}} AI action left today": "{{count}} igikorwa cya AI kisigaye uyu munsi",
     "{{count}} AI actions left today": "{{count}} ibikorwa bya AI bisigaye uyu munsi",
     "{{used}} of {{limit}} AI actions used today": "{{used}} muri {{limit}} ibikorwa bya AI byakoreshejwe uyu munsi",
@@ -2150,6 +2164,8 @@ const TABLES = withLocales("phrases", {
     "Get Started": "Tangira",
   },
   lg: {
+    "Link": "Link",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "Link eno eggulawo omukutu oguli ebweru wa AfuChat. Tetusobola kuddukanya ebirimu.",
     "{{count}} AI action left today": "{{count}} kikolwa kya AI kye kisigadde leero",
     "{{count}} AI actions left today": "{{count}} bikolwa bya AI bye bisigadde leero",
     "{{used}} of {{limit}} AI actions used today": "{{used}} ku {{limit}} bikolwa bya AI ebikozeseddwa leero",

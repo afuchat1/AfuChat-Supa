@@ -70,6 +70,8 @@ import VideoTrimmerModal from "@/components/chat/VideoTrimmerModal";
 import ChatFileAttachmentCard from "@/components/chat/ChatFileAttachmentCard";
 import MessageReactions from "@/components/chat/MessageReactions";
 import { AiMentionText } from "@/components/chat/AiMentionText";
+import RouteSuggestions from "@/components/ui/RouteSuggestions";
+import { activeRouteQuery } from "@/lib/publicRoutes";
 import { MusicShareCard } from "@/components/music/MusicShareCard";
 import * as Speech from "expo-speech";
 import * as Clipboard from "expo-clipboard";
@@ -3272,6 +3274,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
     return { left, top, width: menuWidth };
   }, [messageMenuAnchor, messageMenuHeight]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [routeQuery, setRouteQuery] = useState<string | null>(null);
   const [mentionSuggestions, setMentionSuggestions] = useState<{ id: string; handle: string; display_name: string; avatar_url: string | null }[]>([]);
   const [showRedEnvelope, setShowRedEnvelope] = useState(false);
   const [showAiEditor, setShowAiEditor] = useState(false);
@@ -10426,6 +10429,16 @@ STRICT RULES:
           </ScrollView>
         )}
 
+        {routeQuery !== null && (
+          <RouteSuggestions
+            query={routeQuery}
+            onPick={(path) => {
+              setInput((prev) => prev.replace(/\/[a-z0-9\-\/]*$/i, `${path} `));
+              setRouteQuery(null);
+            }}
+          />
+        )}
+
         {(attachmentPreview || selectedImages.length > 0) && (
           <View style={[st.attachPreviewBar, {
             // Keep the attachment section opaque; only its controls adapt
@@ -10863,6 +10876,7 @@ STRICT RULES:
                                 setMentionSuggestions([]);
                               }
                             }
+                            setRouteQuery(activeRouteQuery(next));
                           }}
                           onContentSizeChange={(event) => {
                             if (Platform.OS === "web") {

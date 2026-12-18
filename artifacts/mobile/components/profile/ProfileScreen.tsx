@@ -29,6 +29,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { AvatarViewer } from "@/components/ui/AvatarViewer";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import UserName from "@/components/ui/UserName";
+import { RichText } from "@/components/ui/RichText";
 import { ProfileNotFoundView } from "@/app/profile-not-found";
 import { ProfilePrivateView } from "@/app/profile-private";
 import { ContactProfileSkeleton } from "@/components/ui/Skeleton";
@@ -891,9 +892,9 @@ export function ProfileScreen({
           {renderProfileIdentity()}
 
           {!!profile.bio && (
-            <Text style={[s.bio, { color: colors.text }]} numberOfLines={6}>
+            <RichText style={[s.bio, { color: colors.text }]} numberOfLines={6} linkColor={colors.accent}>
               {profile.bio}
-            </Text>
+            </RichText>
           )}
 
           {/* Joined / country / website — one quiet inline row. */}
