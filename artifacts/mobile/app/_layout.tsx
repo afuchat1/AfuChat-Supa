@@ -338,7 +338,8 @@ function GlobalBottomNav() {
 function GlobalMusicDock() {
   const { session, user } = useAuth();
   const pathname = usePathname();
-  const segments = useSegments();
+  // Typed routes infer a tuple per route, so read it as a plain segment list.
+  const segments = useSegments() as string[];
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isDesktop = Platform.OS === "web" && width >= 980;

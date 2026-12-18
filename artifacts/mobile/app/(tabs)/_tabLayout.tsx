@@ -484,8 +484,10 @@ function ClassicTabLayout({ isLoggedIn }: { isLoggedIn: boolean }) {
       <Tabs.Screen name="discover"      options={{ lazy: true, sceneStyle: otherSceneStyle }} />
       <Tabs.Screen name="shorts"        options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
       <Tabs.Screen name="search"        options={{ href: null, sceneStyle: otherSceneStyle }} />
-      <Tabs.Screen name="contacts"      options={{ href: null, sceneStyle: otherSceneStyle }} />
-      <Tabs.Screen name="communities"   options={{ href: null, sceneStyle: otherSceneStyle }} />
+      {/* Registered (not href: null) so /contacts and /communities resolve.
+          The native tab bar is hidden on every route, so neither tab shows. */}
+      <Tabs.Screen name="contacts"      options={{ sceneStyle: otherSceneStyle }} />
+      <Tabs.Screen name="communities"   options={{ sceneStyle: otherSceneStyle }} />
       <Tabs.Screen name="apps"          options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
       <Tabs.Screen name="me"            options={{ href: isLoggedIn ? undefined : null, lazy: true, sceneStyle: otherSceneStyle }} />
     </Tabs>

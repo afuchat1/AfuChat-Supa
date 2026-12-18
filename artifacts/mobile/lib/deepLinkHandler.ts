@@ -31,6 +31,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { decodeId } from "./shortId";
 import { postKey } from "./postSlug";
 import { parsePaymentReturnParams } from "./paymentReturn";
+import { getStaticRouteForSegment, isReservedRouteSegment } from "./routeCatalog";
 
 export const PENDING_JOIN_KEY = "pending_join_group_id";
 
@@ -114,31 +115,15 @@ const NAV_ROUTES: Record<string, string> = {
   business:           "/app/afubusiness",
 };
 
-/**
- * These path segments are NOT user handles — they are app routes.
- * Any single-segment URL that matches one of these is not treated as a user handle.
- */
-const SYSTEM_ROUTES = new Set([
-  ...Object.keys(NAV_ROUTES),
-  "wallet", "settings", "chat", "premium", "onboarding",
-  "login", "register", "search", "discover", "communities", "contacts",
-  "apps", "browser", "moments", "shorts", "stories", "post", "video", "article",
-  "shop", "freelance", "company", "mini-programs", "prestige",
-  "username-market", "match", "gifts", "events", "market", "jobs",
-  "support", "qr-scanner", "digital-id", "language-settings",
-  "me", "call", "red-envelope", "p",
-  "saved-posts", "my-posts", "profile", "followers", "user-discovery",
-  "device-security", "status", "contact", "group",
-  "channel", "digital-events", "ref", "app", "download", "privacy",
-  "terms", "about", "help", "feedback", "likes",
-  "explore", "trending", "feed", "home", "index", "join",
-  "achievements", "watch-history",
-  "business", "collections", "welcome",
-  "store", "paid-communities", "phone-contacts", "file-manager",
-  "create-post", "username-market", "user-discovery",
-  "profile-not-found", "profile-private",
-  "id", "report", "register", "reset-password", "chat-info",
-]);
+// App section words are reserved by routeCatalog, which derives them from the
+// generated route manifest. A single-segment URL that matches one is never a
+// user handle, so this table cannot drift from the file tree.
+
+/** True when a single-segment link has a real destination in the app. */
+export function hasDeepLinkDestination(segment: string): boolean {
+  const clean = segment.toLowerCase();
+  return Boolean(NAV_ROUTES[clean] || getStaticRouteForSegment(clean));
+}
 
 /** Validate that a string looks like a real user handle */
 function isValidHandle(s: string): boolean {
@@ -399,12 +384,18 @@ export async function handleIncomingUrl(
       if (navPath) {
         return { type: "navigate", path: navPath };
       }
+      // Any other real top-level screen (avatar-studio, language-select, …)
+      // opens directly instead of being mistaken for a profile handle.
+      const staticRoute = getStaticRouteForSegment(seg);
+      if (staticRoute) {
+        return { type: "navigate", path: staticRoute };
+      }
     }
 
     // 4. Profile-style link: https://afuchat.com/handle
     if (segments.length === 1) {
       const handle = segments[0].toLowerCase();
-      if (!SYSTEM_ROUTES.has(handle) && isValidHandle(handle)) {
+      if (!isReservedRouteSegment(handle) && isValidHandle(handle)) {
         return { type: "navigate", path: "/[handle]", params: { handle } };
       }
     }

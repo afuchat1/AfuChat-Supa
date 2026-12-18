@@ -22,9 +22,10 @@ function routePathsFromFile(filePath) {
   const relativePath = relative(appRoot, filePath).replaceAll("\\", "/");
   const parts = relativePath.replace(/\.(?:ts|tsx)$/, "").split("/");
   const fileName = parts.at(-1);
-  // Expo Router reserves _layout for layout config; other underscore-prefixed
-  // files (for example _tabLayout.tsx) are routable and appear in its sitemap.
-  if (!fileName || fileName === "_layout" || fileName.startsWith("+")) return [];
+  // Expo Router only registers files that do not start with "_" or "+":
+  // _layout.tsx configures a directory, other underscore files (for example
+  // _tabLayout.tsx) are shared modules, and + files are special routes.
+  if (!fileName || fileName.startsWith("_") || fileName.startsWith("+")) return [];
 
   const routeParts = [...parts];
   if (routeParts.at(-1) === "index") routeParts.pop();
