@@ -867,7 +867,9 @@ async function requestAfuAiChatReply(
   const response = await fetch(`${getEdgeFnBase()}/afu-ai-reply`, {
     method: "POST",
     headers: await aiRequestHeaders(),
-    body: JSON.stringify({ chat_id: chatId, messages, fast: true, max_tokens: maxTokens }),
+    // The conversation itself uses the latest full model; the short helper
+    // tasks in lib/aiHelper.ts keep `fast: true` for the fastest tier.
+    body: JSON.stringify({ chat_id: chatId, messages, fast: false, max_tokens: maxTokens }),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");

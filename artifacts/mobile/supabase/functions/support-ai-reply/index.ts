@@ -37,7 +37,11 @@ const SERVICE_ROLE_KEY  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 // SUPABASE_ANON_KEY is auto-injected by the Supabase runtime — used as the
 // Bearer token when calling another edge function on the same project.
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-const ENGAGERA_BASE     = `${SUPABASE_URL}/functions/v1`;
+/** Moves the provider endpoint without a code change; defaults to this project's chat function. */
+const ENGAGERA_BASE_URL = (Deno.env.get("ENGAGERA_BASE_URL") ?? "").trim().replace(/\/+$/, "");
+const ENGAGERA_BASE     = ENGAGERA_BASE_URL || `${SUPABASE_URL}/functions/v1`;
+/** Latest general model; `engagera-pro` supersedes the retired 2.x aliases. */
+const ENGAGERA_MODEL    = (Deno.env.get("ENGAGERA_MODEL") ?? "").trim() || "engagera-pro";
 
 // ─── Category-aware hints for the system prompt ──────────────────────────────
 const CATEGORY_HINTS: Record<string, string> = {
@@ -191,7 +195,7 @@ Category: ${ticket.category ?? "general"}`;
         },
         body: JSON.stringify({
           messages: engMessages,
-          model: "engagera-pro",
+          model: ENGAGERA_MODEL,
           stream: false,
         }),
         signal: controller.signal,

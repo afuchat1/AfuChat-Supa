@@ -8,6 +8,7 @@
  * and sets `has_ai_draft = true` on the ticket.
  */
 
+import { chat as engageraChat, resolveModel } from "../lib/engagera.js";
 import { asString, readJson } from "../lib/http.js";
 import { caller, rest, serviceKey, supabaseBase } from "../lib/supabase.js";
 
@@ -136,44 +137,20 @@ Category: ${ticket.category ?? "general"}`;
     // ── 4. Call Engagera ─────────────────────────────────────────────────────
     // The Engagera edge function lives on the same Supabase project, so the
     // call must carry Authorization: Bearer <anon-key> or it returns 401.
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45_000);
-    let engRes;
+    let aiReply = "";
     try {
-      engRes = await fetch(`${supabaseBase(env)}/functions/v1/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${ctx.apikey}`,
-          "x-engagera-api-key": env.ENGAGERA_API_KEY,
-        },
-        body: JSON.stringify({
+      aiReply = (
+        await engageraChat(env, {
           messages: engMessages,
-          model: "engagera-pro",
-          stream: false,
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    if (!engRes.ok) {
-      console.error("[support-ai-reply] Engagera request failed with status:", engRes.status);
+          model: resolveModel(env, null),
+          apiKey: env.ENGAGERA_API_KEY,
+          bearer: ctx.apikey,
+          timeoutMs: 45000,
+        })
+      ).trim();
+    } catch (error) {
+      console.error("[support-ai-reply] Engagera request failed:", error?.message);
       return ctx.json({ error: "AI service unavailable" }, 502);
-    }
-
-    const engData = await engRes.json().catch(() => null);
-    if (engData === null) {
-      console.error("[support-ai-reply] Engagera returned invalid JSON");
-      return ctx.json({ error: "AI returned an invalid response" }, 502);
-    }
-    const rawReply = engData?.message?.content ?? engData?.content ?? "";
-    const aiReply = typeof rawReply === "string" ? rawReply.trim() : "";
-
-    if (!aiReply) {
-      console.error("[support-ai-reply] Empty AI response");
-      return ctx.json({ error: "AI returned empty response" }, 502);
     }
 
     // ── 5. Insert AI reply + mark ticket ────────────────────────────────────

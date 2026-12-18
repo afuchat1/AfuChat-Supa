@@ -15,6 +15,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
+import { LinearGradient } from "@/components/ui/SafeGradient";
 import * as Haptics from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -243,6 +244,18 @@ const TIER_CONFIG: Record<string, TierCfg> = {
 };
 
 const PAID_TIERS = ["silver", "gold", "platinum"] as const;
+
+/** Membership card gradients — deep, saturated grounds so white copy stays legible. */
+const HERO_GRADIENTS: Record<string, [string, string]> = {
+  free: ["#2B3040", "#4E566A"],
+  silver: ["#202634", "#7C89A3"],
+  gold: ["#2E1F07", "#B07A1E"],
+  platinum: ["#1B1846", "#3F3AB0"],
+};
+
+function heroGradient(tier: string): [string, string] {
+  return HERO_GRADIENTS[tier] ?? HERO_GRADIENTS.platinum;
+}
 
 function durationLabel(days: number) {
   if (days >= 365) return `${Math.round(days / 365)} yr`;
@@ -517,23 +530,57 @@ export default function PremiumScreen() {
             </View>
           ) : (
             <>
-        {isPremium && subscription && (
-          <View style={[s.activeBar, { backgroundColor: tierColor + "12", borderColor: tierColor + "33" }]}>
-            <Ionicons name="shield-checkmark" size={14} color={tierColor} />
-            <Text style={[s.activeBarTxt, { color: colors.text }]}>
-              {TIER_CONFIG[subscription.plan_tier]?.badge ?? subscription.plan_name} · {daysLeft}d
-            </Text>
-            <TouchableOpacity
-              onPress={handleCancel}
-              disabled={cancelling}
-              hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel subscription"
-            >
-              <Text style={[s.cancelTxt, { color: colors.textSecondary }]}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+        {/* ── Membership card ─────────────────────────────────────────────── */}
+        <Animated.View style={{ opacity: fadeAnim }}>
+          <LinearGradient
+            colors={heroGradient(activeTier)}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={s.hero}
+          >
+            <View style={s.heroTop}>
+              <View style={s.heroBadge}>
+                <Ionicons name="diamond" size={11} color="#FFD86B" />
+                <Text style={s.heroBadgeTxt}>{cfg?.badge}</Text>
+              </View>
+              {activeTier !== "free" && (
+                <View style={s.heroVerified}>
+                  <Ionicons name="shield-checkmark" size={12} color="rgba(255,255,255,0.9)" />
+                  <Text style={s.heroVerifiedTxt}>Verified</Text>
+                </View>
+              )}
+            </View>
+
+            <View style={s.heroPriceRow}>
+              <Text style={s.heroPrice}>{acoinPrice}</Text>
+              <Text style={s.heroUnit}>AC</Text>
+              <View style={s.heroDurPill}>
+                <Text style={s.heroDurTxt}>
+                  {`/ ${selectedPlan ? durationLabel(selectedPlan.duration_days) : activeTier === "free" ? "no charge" : "unavailable"}`}
+                </Text>
+              </View>
+            </View>
+            <Text style={s.heroEquiv}>{usdPrice} USD{localPrice ? ` · ≈ ${localPrice}` : ""}</Text>
+
+            {isPremium && subscription && (
+              <View style={s.heroStatus}>
+                <Ionicons name="shield-checkmark" size={13} color="#FFD86B" />
+                <Text style={s.heroStatusTxt}>
+                  {TIER_CONFIG[subscription.plan_tier]?.badge ?? subscription.plan_name} · {daysLeft}d
+                </Text>
+                <TouchableOpacity
+                  onPress={handleCancel}
+                  disabled={cancelling}
+                  hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel subscription"
+                >
+                  <Text style={s.heroCancel}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </LinearGradient>
+        </Animated.View>
 
         {/* Tier tabs */}
         <View style={[s.tabs, { backgroundColor: cardBg, borderColor: sep }]}>
@@ -557,7 +604,7 @@ export default function PremiumScreen() {
                 testID={`premium-tier-${tier}`}
               >
                 <Text style={s.tabEmoji}>{tc.emoji}</Text>
-                <Text style={[s.tabLabel, { color: active ? colors.text : colors.textSecondary }]}>
+                <Text style={[s.tabLabel, { color: active ? tc.color : colors.textSecondary }]}>
                   {tc.badge}
                 </Text>
                 {isCurrent && <View style={[s.currentDot, { backgroundColor: tc.color }]} />}
@@ -567,37 +614,6 @@ export default function PremiumScreen() {
         </View>
 
         <Animated.View style={[s.body, { opacity: fadeAnim }]}>
-
-          {/* Price card */}
-          <View style={[s.card, { backgroundColor: cardBg, borderColor: sep }]}>
-            <View style={s.priceTopRow}>
-              <View style={s.priceLeft}>
-                {/* Big ACoin number */}
-                <View style={s.priceMainRow}>
-                  <Text style={[s.priceNum, { color: colors.text }]}>{acoinPrice}</Text>
-                  <Text style={[s.priceUnit, { color: colors.textMuted }]}>AC</Text>
-                  <View style={[s.durPill, { backgroundColor: tierColor + "18" }]}>
-                    <Text style={[s.durTxt, { color: colors.textSecondary }]}>
-                      / {selectedPlan ? durationLabel(selectedPlan.duration_days) : activeTier === "free" ? "no charge" : "unavailable"}
-                    </Text>
-                  </View>
-                </View>
-                {/* USD + local currency */}
-                <View style={s.equivRow}>
-                <Text style={[s.usdTxt, { color: colors.textSecondary }]}>{usdPrice} USD</Text>
-                  {localPrice ? (
-                    <Text style={[s.localTxt, { color: colors.textSecondary }]}> · ≈ {localPrice}</Text>
-                  ) : null}
-                </View>
-              </View>
-              {["silver", "gold", "platinum"].includes(activeTier) && (
-                <View style={[s.verBadge, { backgroundColor: tierColor + "15", borderColor: tierColor + "40" }]}>
-                  <Ionicons name="shield-checkmark" size={13} color={tierColor} />
-                  <Text style={[s.verTxt, { color: colors.textSecondary }]}>Verified</Text>
-                </View>
-              )}
-            </View>
-          </View>
 
           {/* Features */}
           <View style={[s.card, s.featCard, { backgroundColor: cardBg, borderColor: sep }]}>
@@ -698,7 +714,7 @@ export default function PremiumScreen() {
           </TouchableOpacity>
         ) : selectedPlan ? (
           <TouchableOpacity
-            style={[s.ctaBtn, { backgroundColor: colors.accent }, (subscribing || cancelling) && { opacity: 0.55 }]}
+            style={(subscribing || cancelling) && { opacity: 0.55 }}
             onPress={handleSubscribe}
             disabled={subscribing || cancelling}
             activeOpacity={0.85}
@@ -706,18 +722,25 @@ export default function PremiumScreen() {
             accessibilityLabel={isSwitching ? `Switch to ${cfg?.badge}` : `Get ${cfg?.badge} for ${usdPrice}`}
             testID="premium-primary-cta"
           >
-            {subscribing ? (
-              <ActivityIndicator color={colors.bubbleText} size="small" />
-            ) : (
-              <>
-                <Ionicons name="diamond" size={16} color={colors.bubbleText} />
-                <Text style={[s.ctaBtnTxt, { color: colors.bubbleText }]}>
-                  {isSwitching
-                    ? `Switch to ${cfg?.badge} · ${acoinPrice} AC`
-                    : `Get ${cfg?.badge} · ${usdPrice}`}
-                </Text>
-              </>
-            )}
+            <LinearGradient
+              colors={heroGradient(activeTier)}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={s.ctaBtn}
+            >
+              {subscribing ? (
+                <ActivityIndicator color={colors.bubbleText} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="diamond" size={16} color={colors.bubbleText} />
+                  <Text style={[s.ctaBtnTxt, { color: colors.bubbleText }]}>
+                    {isSwitching
+                      ? `Switch to ${cfg?.badge} · ${acoinPrice} AC`
+                      : `Get ${cfg?.badge} · ${usdPrice}`}
+                  </Text>
+                </>
+              )}
+            </LinearGradient>
           </TouchableOpacity>
         ) : (
           <View style={[s.currentBar, { backgroundColor: cardBg, borderColor: sep }]}>
@@ -795,18 +818,69 @@ const s = StyleSheet.create({
   retryButton: { minHeight: 46, paddingHorizontal: 18, borderRadius: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 4 },
   retryButtonText: { fontSize: 14, fontFamily: "Inter_700Bold" },
 
-  activeBar: {
+  // Membership card
+  hero: {
+    borderRadius: 22,
+    padding: 20,
+    overflow: "hidden",
+    shadowColor: "#0B0B1A",
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
+  },
+  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  heroBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignSelf: "stretch",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.14)",
   },
-  activeBarTxt: { flex: 1, minWidth: 0, fontSize: 13, fontFamily: "Inter_500Medium", textAlign: "left" },
-  cancelTxt: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  heroBadgeTxt: { fontSize: 10.5, fontFamily: "Inter_700Bold", letterSpacing: 1, color: "#FFFFFF" },
+  heroVerified: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
+  heroVerifiedTxt: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "rgba(255,255,255,0.92)" },
+  heroPriceRow: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 18, flexWrap: "wrap" },
+  heroPrice: { fontSize: 46, fontFamily: "Inter_700Bold", letterSpacing: -1.8, color: "#FFFFFF" },
+  heroUnit: { fontSize: 20, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.75)" },
+  heroDurPill: {
+    marginLeft: 4,
+    alignSelf: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  heroDurTxt: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "rgba(255,255,255,0.92)" },
+  heroEquiv: { fontSize: 14, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.68)", marginTop: 4 },
+  heroStatus: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.16)",
+  },
+  heroStatusTxt: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12.5,
+    fontFamily: "Inter_600SemiBold",
+    color: "#FFD86B",
+    letterSpacing: 0.3,
+  },
+  heroCancel: { fontSize: 12, fontFamily: "Inter_500Medium", color: "rgba(255,255,255,0.72)" },
 
   tabs: {
     flexDirection: "row",
@@ -838,34 +912,6 @@ const s = StyleSheet.create({
     borderWidth: 1,
     padding: 20,
   },
-  priceTopRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
-  priceLeft: { flex: 1, minWidth: 0, gap: 5 },
-  priceMainRow: { flexDirection: "row", alignItems: "baseline", gap: 5, flexWrap: "wrap" },
-  priceNum: { fontSize: 40, fontFamily: "Inter_700Bold", letterSpacing: -1.5 },
-  priceUnit: { fontSize: 20, fontFamily: "Inter_400Regular", marginBottom: 2 },
-  durPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    marginLeft: 4,
-    alignSelf: "center",
-  },
-  durTxt: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  equivRow: { flexDirection: "row", alignItems: "center" },
-  usdTxt: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
-  localTxt: { fontSize: 14, fontFamily: "Inter_400Regular" },
-  verBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 9,
-    borderWidth: 1,
-    marginLeft: 12,
-  },
-  verTxt: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-
   featCard: { padding: 0, overflow: "hidden" },
   featSec: { padding: 18 },
   featSecHead: { flexDirection: "row", alignItems: "center", gap: 9, marginBottom: 12 },

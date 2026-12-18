@@ -115,6 +115,25 @@ printf '%s' "$SUPABASE_URL" | npx wrangler secret put SUPABASE_URL --config serv
 
 Never put a value in `[vars]` — `[vars]` is plaintext in the deployed config.
 
+### AI provider endpoint and models
+
+`afu-ai-reply` and `support-ai-reply` reach Engagera through this project's own
+`chat` edge function (`src/lib/engagera.js`). Everything about that call is
+configurable, so a provider change is a secret update, not a code change:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ENGAGERA_BASE_URL` | `<SUPABASE_URL>/functions/v1` | Base URL of the Engagera chat endpoint |
+| `ENGAGERA_MODEL` | `engagera-pro` | Latest general model |
+| `ENGAGERA_FAST_MODEL` | `engagera-lite` | Fastest tier (`fast: true` requests) |
+| `ENGAGERA_LEGACY_MODEL` | `ENGAGERA_FAST_MODEL` | Model for the bounded signed-out allowance |
+
+Requests naming a model the provider serves today are honoured; a missing name
+or a retired alias such as `engagera-2.0` / `engagera-2.1` — which older
+installed builds still send — resolves to the current tier, so released apps
+keep working. The Supabase-hosted copies of both functions read the same
+variables (`supabase secrets set ENGAGERA_MODEL=…`).
+
 ## Test
 
 ```bash

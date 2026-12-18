@@ -16,8 +16,11 @@ import {
 import { MeTabSkeleton } from "@/components/ui/Skeleton";
 import { Redirect, router, useFocusEffect } from "expo-router";
 import { FavoriteSongCard } from "@/components/music/FavoriteSongCard";
+import { PremiumRow } from "@/components/profile/PremiumRow";
 import { FavoriteSongPickerModal } from "@/components/music/FavoriteSongPickerModal";
 import { getFavoriteMusicTrack } from "@/lib/afuMusic";
+import { EMPTY_FIGURE, WornFigure, fetchWornFigure } from "@/lib/avatarStudio";
+import { ProfileAvatar } from "@/components/avatar/ProfileAvatar";
 import type { AfuMusicTrack } from "@/modules/afumusic";
 import { navigateToProfile } from "@/lib/navigateToProfile";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,11 +31,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatCompactNumber, formatDate } from "@/lib/i18n";
 import { useTheme } from "@/hooks/useTheme";
-import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import { AvatarViewer } from "@/components/ui/AvatarViewer";
 import { ProfileCover } from "@/components/profile/ProfileCover";
-import { FloatingGlassSurface } from "@/components/ui/FloatingNavSurface";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useProfileCoverTone } from "@/hooks/useProfileCoverTone";
 import QRPosterSheet from "@/components/ui/QRPosterSheet";
@@ -53,6 +54,11 @@ const NAV_BTN_SIZE = 40;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+// The theme's border token is transparent, so flat rows and section rules draw
+// their separators with a neutral hairline instead — same as the profile.
+const hairlineFor = (isDark: boolean) =>
+  isDark ? "rgba(255,255,255,0.10)" : "rgba(28,22,12,0.08)";
+
 // ─── MenuItem ─────────────────────────────────────────────────────────────────
 
 type MenuItemProps = {
@@ -71,6 +77,7 @@ type MenuItemProps = {
 
 function MenuItem({ icon, iconColor, label, value, badge, badgeColor, onPress, showSeparator, colors, destructive, rightIcon }: MenuItemProps) {
   const scale = useRef(new Animated.Value(1)).current;
+  const { isDark } = useTheme();
   const { t } = useLanguage();
   return (
     <>
@@ -82,8 +89,8 @@ function MenuItem({ icon, iconColor, label, value, badge, badgeColor, onPress, s
           onPressOut={() => Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 40, bounciness: 4 }).start()}
           activeOpacity={1}
         >
-          <View style={[mi.iconWrap, { backgroundColor: iconColor + "14" }]}>
-            <Ionicons name={icon as any} size={18} color={iconColor} />
+          <View style={mi.icon}>
+            <Ionicons name={icon as any} size={18} color={destructive ? "#FF3B30" : iconColor} />
           </View>
           <Text style={[mi.label, { color: destructive ? "#FF3B30" : colors.text }]} numberOfLines={1}>{t(label)}</Text>
           <View style={mi.right}>
@@ -97,30 +104,31 @@ function MenuItem({ icon, iconColor, label, value, badge, badgeColor, onPress, s
           </View>
         </TouchableOpacity>
       </Animated.View>
-      {showSeparator && <View style={[mi.sep, { backgroundColor: colors.border }]} />}
+      {showSeparator && <View style={[mi.sep, { backgroundColor: hairlineFor(isDark) }]} />}
     </>
   );
 }
 
 const mi = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 13, gap: 12 },
-  iconWrap: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: GUTTER, paddingVertical: 13, gap: 12 },
+  icon: { width: 22, alignItems: "center" },
   label: { flex: 1, fontSize: 14.5, fontFamily: "Inter_500Medium" },
   right: { flexDirection: "row", alignItems: "center", gap: 6 },
   value: { fontSize: 13, fontFamily: "Inter_400Regular" },
   badge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 20 },
   badgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  sep: { height: 0.5, marginLeft: 60 },
+  sep: { height: 0.5, marginLeft: GUTTER + 34 },
 });
 
 // ─── SectionLabel ────────────────────────────────────────────────────────────
 
-function SectionLabel({ icon, label, colors, flat, ruleColor }: { icon: string; label: string; colors: any; flat?: boolean; ruleColor?: string }) {
+function SectionLabel({ icon, label, colors }: { icon: string; label: string; colors: any }) {
+  const { isDark } = useTheme();
   const { t } = useLanguage();
   return (
     <>
-      {flat ? <View style={{ height: 1, backgroundColor: ruleColor ?? colors.border, marginTop: 22, marginHorizontal: GUTTER }} /> : null}
-      <View style={[sl.row, { marginTop: flat ? 14 : 24 }]}>
+      <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginTop: 20, marginHorizontal: GUTTER }} />
+      <View style={sl.row}>
         <Ionicons name={icon as any} size={14} color={colors.textMuted} />
         <Text style={[sl.text, { color: colors.text }]}>{t(label)}</Text>
       </View>
@@ -128,28 +136,8 @@ function SectionLabel({ icon, label, colors, flat, ruleColor }: { icon: string; 
   );
 }
 const sl = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8, marginHorizontal: GUTTER },
+  row: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, marginBottom: 2, marginHorizontal: GUTTER },
   text: { fontSize: 13.5, fontFamily: "Inter_700Bold" },
-});
-
-// ─── MenuCard ─────────────────────────────────────────────────────────────────
-
-function MenuCard({ children, colors, flat }: { children: React.ReactNode; colors: any; flat?: boolean }) {
-  // On the desktop shell the page is already one raised card, so groups sit
-  // directly on it and are separated by a hairline instead of another card.
-  return (
-    <View
-      style={[
-        mc.card,
-        flat ? null : { backgroundColor: colors.cardSurface },
-      ]}
-    >
-      {children}
-    </View>
-  );
-}
-const mc = StyleSheet.create({
-  card: { borderRadius: 16, overflow: "hidden", marginHorizontal: GUTTER },
 });
 
 // ─── Profile Completion Bar ───────────────────────────────────────────────────
@@ -159,7 +147,7 @@ type ProfileFields = {
   website_url?: string | null; display_name?: string | null; handle?: string | null;
 };
 
-function ProfileCompletionBar({ profile, isPremium, colors, accent, flat }: { profile: ProfileFields | null; isPremium: boolean; colors: any; accent: string; flat?: boolean }) {
+function ProfileCompletionBar({ profile, isPremium, colors, accent }: { profile: ProfileFields | null; isPremium: boolean; colors: any; accent: string }) {
   const fillAnim = useRef(new Animated.Value(0)).current;
   const { t } = useLanguage();
   const checks = [
@@ -176,9 +164,8 @@ function ProfileCompletionBar({ profile, isPremium, colors, accent, flat }: { pr
   }, [pct]);
   if (score === checks.length) return null;
   return (
-    <View style={{ marginTop: 14 }}>
-      <MenuCard colors={colors} flat={flat}>
-        <TouchableOpacity style={pc.wrap} onPress={() => router.push("/profile/edit")} activeOpacity={0.8}>
+    <View style={{ marginTop: 16, marginHorizontal: GUTTER }}>
+      <TouchableOpacity style={pc.wrap} onPress={() => router.push("/profile/edit")} activeOpacity={0.8}>
           <View style={pc.topRow}>
             <View style={{ flex: 1 }}>
               <Text style={[pc.title, { color: colors.text }]}>{t("profile.complete")}</Text>
@@ -201,13 +188,12 @@ function ProfileCompletionBar({ profile, isPremium, colors, accent, flat }: { pr
               </View>
             ))}
           </View>
-        </TouchableOpacity>
-      </MenuCard>
+      </TouchableOpacity>
     </View>
   );
 }
 const pc = StyleSheet.create({
-  wrap: { padding: 14, gap: 10 },
+  wrap: { paddingVertical: 12, gap: 10 },
   topRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   title: { fontSize: 14, fontFamily: "Inter_600SemiBold", marginBottom: 1 },
   sub: { fontSize: 12, fontFamily: "Inter_400Regular" },
@@ -229,9 +215,6 @@ export default function MeScreen() {
   // not paint its own opaque background over it.
   const { width } = useWindowDimensions();
   const isDesktopShell = Platform.OS === "web" && width >= 980;
-  // The theme's border token is transparent, so the flat sections draw their
-  // separators with a neutral hairline instead.
-  const ruleColor = isDark ? "rgba(255,255,255,0.10)" : "rgba(28,22,12,0.08)";
 
   // Web: the profile card gets a visible, themed scrollbar so long pages read
   // as scrollable instead of hiding their position.
@@ -290,6 +273,22 @@ export default function MeScreen() {
       .catch(() => {});
     return () => { active = false; };
   }, [user?.id]));
+
+  // The figurine you wear is your profile picture and a status symbol — its
+  // rank label also shows on the Avatar Studio row.
+  const [wornFigure, setWornFigure] = useState<WornFigure>(EMPTY_FIGURE);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    if (!user?.id) {
+      setWornFigure(EMPTY_FIGURE);
+      return;
+    }
+    fetchWornFigure(user.id)
+      .then((figure) => { if (active) setWornFigure(figure); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [user?.id]));
+  const avatarCharacter = wornFigure.character;
 
   const afuId = useMemo(() => {
     if (!profile?.id) return "00000000";
@@ -478,7 +477,6 @@ export default function MeScreen() {
     );
   }
 
-  const acoin = profile?.acoin || 0;
   const isOrg = !!(profile?.is_organization_verified || profile?.is_business_mode);
   const renderProfileAvatar = (placement: "cover" | "inline") => (
     <TouchableOpacity
@@ -496,7 +494,8 @@ export default function MeScreen() {
         },
       ]}
     >
-      <Avatar
+      <ProfileAvatar
+        figure={wornFigure}
         uri={profile?.avatar_url}
         name={profile?.display_name}
         size={AVATAR_SIZE}
@@ -509,35 +508,6 @@ export default function MeScreen() {
         </View>
       )}
     </TouchableOpacity>
-  );
-
-  // Settings and the cover editor float on the cover, exactly like the public
-  // profile's controls.
-  const renderHeroControls = () => (
-    <>
-      <FloatingGlassSurface style={s.navBtn} contentStyle={s.navBtnContent} cornerRadius={NAV_BTN_SIZE / 2}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={t("profile.settings")}
-          onPress={() => router.push("/settings" as any)}
-          activeOpacity={0.7}
-          style={s.navBtnPress}
-        >
-          <Ionicons name="settings-outline" size={19} color={isDark ? "#FFFFFF" : "#000000"} />
-        </TouchableOpacity>
-      </FloatingGlassSurface>
-      <FloatingGlassSurface style={s.navBtn} contentStyle={s.navBtnContent} cornerRadius={NAV_BTN_SIZE / 2}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Edit profile cover"
-          onPress={() => router.push("/profile/edit")}
-          activeOpacity={0.7}
-          style={s.navBtnPress}
-        >
-          <Ionicons name="camera" size={18} color={isDark ? "#FFFFFF" : "#000000"} />
-        </TouchableOpacity>
-      </FloatingGlassSurface>
-    </>
   );
 
   const renderProfileIdentity = () => {
@@ -615,11 +585,10 @@ export default function MeScreen() {
             showTopFade={profileStatusTone === "dark"}
             style={[s.coverWrap, { height: profileCoverHeight }]}
           >
-            <View style={[s.navRow, { top: navTop }]}>{renderHeroControls()}</View>
             {renderProfileAvatar("cover")}
           </ProfileCover>
         ) : (
-          <View style={[s.noCoverNavRow, { paddingTop: navTop }]}>{renderHeroControls()}</View>
+          <View style={[s.noCoverNavRow, { paddingTop: navTop }]} />
         )}
 
         <View style={[s.identityBand, profile?.banner_url && s.identityBandWithCover]}>
@@ -676,38 +645,26 @@ export default function MeScreen() {
           </View>
         </View>
 
-        {/* ── ACoin balance ─────────────────────────────────────────────── */}
-        <TouchableOpacity
-          style={[s.acoinCard, {
-            backgroundColor: Colors.gold + (isDark ? "14" : "12"),
-            borderColor: Colors.gold + "26",
-          }]}
-          onPress={() => router.push("/prestige")}
-          activeOpacity={0.85}
-        >
-          <View style={[s.acoinIconWrap, { backgroundColor: Colors.gold + "1F" }]}>
-            <Text style={s.acoinEmoji}>🪙</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[s.acoinBalance, { color: Colors.gold }]}>{formatCompactNumber(acoin, preferredLang)} {t("profile.acoin_balance")}</Text>
-            <Text style={[s.acoinSub, { color: colors.textMuted }]}>{t("profile.activity_unlocks")}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={15} color={Colors.gold + "80"} />
-        </TouchableOpacity>
-
-        {/* ── Favorite song (only when one is saved) ──────────────────────── */}
+        {/* ── Favorite song — docked flush onto the Premium row, one card ─── */}
         {favoriteTrack ? (
-          <View style={{ marginTop: 14, marginHorizontal: GUTTER }}>
+          <View style={[s.favoriteDock, { backgroundColor: colors.surface }]}>
             <FavoriteSongCard
               track={favoriteTrack}
               isOwn
               onEdit={() => setFavoritePickerOpen(true)}
+              docked
             />
+            {isPremium ? (
+              <>
+                <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginHorizontal: 12 }} />
+                <PremiumRow planLabel={planLabel} onPress={() => router.push("/premium")} colors={colors} />
+              </>
+            ) : null}
           </View>
         ) : null}
 
         {/* ── Profile Completion ──────────────────────────────────────────── */}
-        <ProfileCompletionBar profile={profile} isPremium={isPremium} colors={colors} accent={accent} flat={isDesktopShell} />
+        <ProfileCompletionBar profile={profile} isPremium={isPremium} colors={colors} accent={accent} />
 
         {/* ── Premium ─────────────────────────────────────────────────────── */}
         {!isPremium ? (
@@ -727,75 +684,80 @@ export default function MeScreen() {
               <Text style={s.premiumChipText}>{t("profile.upgrade")}</Text>
             </View>
           </TouchableOpacity>
-        ) : (
-          <View style={{ marginTop: 14 }}>
-            <MenuCard colors={colors} flat={isDesktopShell}>
-              <MenuItem
-                icon="diamond"
-                iconColor={Colors.gold}
-                label="profile.premium_active"
-                value={planLabel}
-                onPress={() => router.push("/premium")}
-                colors={colors}
-              />
-            </MenuCard>
+        ) : !favoriteTrack ? (
+          <View style={[s.favoriteDock, { backgroundColor: colors.surface }]}>
+            <PremiumRow planLabel={planLabel} onPress={() => router.push("/premium")} colors={colors} />
           </View>
-        )}
+        ) : null}
 
         {/* ── My Content ─────────────────────────────────────────────────── */}
         <View>
-           <SectionLabel icon="grid-outline" label="profile.my_content" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
-          <MenuCard colors={colors} flat={isDesktopShell}>
-            <MenuItem
-              icon="grid"
-              iconColor={accent}
-               label="profile.my_posts"
-                value={t("common.posts_count", { count: formatCompactNumber(postCount, preferredLang) })}
-              onPress={() => router.push("/my-posts")}
-              showSeparator
-              colors={colors}
-            />
-            <MenuItem
-              icon="bookmark"
-              iconColor={accent}
-               label="profile.saved_posts"
-              onPress={() => router.push("/app/afusaved" as any)}
-              showSeparator
-              colors={colors}
-            />
-            <MenuItem
-              icon="time"
-              iconColor={accent}
-               label="profile.watch_history"
-              onPress={() => router.push("/watch-history" as any)}
-              showSeparator
-              colors={colors}
-            />
-          </MenuCard>
+          <SectionLabel icon="grid-outline" label="profile.my_content" colors={colors} />
+          <MenuItem
+            icon="grid"
+            iconColor={accent}
+            label="profile.my_posts"
+            value={t("common.posts_count", { count: formatCompactNumber(postCount, preferredLang) })}
+            onPress={() => router.push("/my-posts")}
+            showSeparator
+            colors={colors}
+          />
+          <MenuItem
+            icon="bookmark"
+            iconColor={accent}
+            label="profile.saved_posts"
+            onPress={() => router.push("/app/afusaved" as any)}
+            showSeparator
+            colors={colors}
+          />
+          <MenuItem
+            icon="time"
+            iconColor={accent}
+            label="profile.watch_history"
+            onPress={() => router.push("/watch-history" as any)}
+            colors={colors}
+          />
         </View>
 
         {/* ── Social & Growth ─────────────────────────────────────────────── */}
         <View>
-           <SectionLabel icon="sparkles-outline" label="profile.social_growth" colors={colors} flat={isDesktopShell} ruleColor={ruleColor} />
-          <MenuCard colors={colors} flat={isDesktopShell}>
-            <MenuItem
-              icon="trophy"
-              iconColor={accent}
-               label="profile.prestige_rewards"
-               badge="common.new"
-              onPress={() => router.push("/prestige")}
-              showSeparator
-              colors={colors}
-            />
-            <MenuItem
-              icon="ribbon"
-              iconColor={accent}
-               label="profile.achievements"
-              onPress={() => router.push("/achievements" as any)}
-              colors={colors}
-            />
-          </MenuCard>
+          <SectionLabel icon="sparkles-outline" label="profile.social_growth" colors={colors} />
+          <MenuItem
+            icon="trophy"
+            iconColor={accent}
+            label="profile.prestige_rewards"
+            badge="common.new"
+            onPress={() => router.push("/prestige")}
+            showSeparator
+            colors={colors}
+          />
+          <MenuItem
+            icon="ribbon"
+            iconColor={accent}
+            label="profile.achievements"
+            onPress={() => router.push("/achievements" as any)}
+            showSeparator
+            colors={colors}
+          />
+          <MenuItem
+            icon="shirt"
+            iconColor={accent}
+            label="avatar_studio.title"
+            value={avatarCharacter?.status_label}
+            onPress={() => router.push("/avatar-studio" as any)}
+            colors={colors}
+          />
         </View>
+
+        {/* ── Settings — the page's last row, same row shape as the rest ───── */}
+        <View style={{ height: 0.5, backgroundColor: hairlineFor(isDark), marginTop: 22, marginHorizontal: GUTTER }} />
+        <MenuItem
+          icon="settings-outline"
+          iconColor={accent}
+          label="profile.settings"
+          onPress={() => router.push("/settings" as any)}
+          colors={colors}
+        />
 
       </ScrollView>
 
@@ -803,6 +765,7 @@ export default function MeScreen() {
         visible={avatarOpen}
         uri={profile?.avatar_url}
         name={profile?.display_name || undefined}
+        figure={wornFigure}
         onClose={() => setAvatarOpen(false)}
       />
 
@@ -897,29 +860,16 @@ export default function MeScreen() {
 const s = StyleSheet.create({
   content: { gap: 0, paddingHorizontal: 0 },
 
-  // Hero — cover, floating controls, avatar over the edge, counters on the seam
+  // Hero — cover, avatar over the edge, counters on the seam
   coverWrap: { width: "100%", overflow: "visible", zIndex: 2, elevation: 2 },
-  navRow: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 8,
-    zIndex: 3,
-  },
   noCoverNavRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
+    justifyContent: "flex-start",
     gap: 8,
     paddingHorizontal: 12,
     paddingBottom: 8,
   },
-  navBtn: { width: NAV_BTN_SIZE, height: NAV_BTN_SIZE, borderRadius: NAV_BTN_SIZE / 2, flexShrink: 0 },
-  navBtnContent: { flex: 1 },
-  navBtnPress: { flex: 1, alignItems: "center", justifyContent: "center" },
 
   identityBand: { paddingHorizontal: GUTTER, paddingBottom: 14, gap: 8 },
   // The cover paints above the page, so the band sits on top of it for the
@@ -980,27 +930,13 @@ const s = StyleSheet.create({
   businessChip: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
   businessChipText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
 
-  // ACoin balance — one quiet gold card under the hero
-  acoinCard: {
-    marginTop: 4,
-    marginHorizontal: GUTTER,
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  acoinIconWrap: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  acoinEmoji: { fontSize: 15 },
-  acoinBalance: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  acoinSub: { fontSize: 10.5, fontFamily: "Inter_400Regular", marginTop: 2 },
-
   // Counters — big numbers with bold labels, exactly like the profile
   statCell: { flex: 1, alignItems: "center", gap: 3 },
   statNum: { fontSize: 23, fontFamily: "Inter_700Bold", letterSpacing: -0.5 },
   statLabel: { fontSize: 12.5, fontFamily: "Inter_700Bold", letterSpacing: 0.1 },
+
+  // Favorite song docked to the Premium row — one card, shared edges
+  favoriteDock: { marginTop: 14, marginHorizontal: GUTTER, borderRadius: 18, overflow: "hidden" },
 
   // Premium banner
   premiumBanner: {

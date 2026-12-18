@@ -14,11 +14,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { LinearGradient } from "@/components/ui/SafeGradient";
+import { AvatarFigure } from "@/components/avatar/AvatarFigure";
+import { RARITY_COLORS, WornFigure, characterPalette } from "@/lib/avatarStudio";
 
 type Props = {
   visible: boolean;
   uri?: string | null;
   name?: string;
+  /** The figurine the profile is wearing — shown instead of the photo. */
+  figure?: WornFigure | null;
   onClose: () => void;
 };
 
@@ -45,13 +50,16 @@ function hashColor(name?: string): string {
  * button) to dismiss. Image is sized to the smaller window dimension so it
  * stays square on every aspect ratio (mobile, tablet, desktop preview).
  */
-function AvatarViewerContent({ visible, uri, name, onClose }: Props) {
+function AvatarViewerContent({ visible, uri, name, figure, onClose }: Props) {
   const { colors, isDark } = useTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const size = Math.min(width, height) - 48;
   const initials = getInitials(name);
   const fallbackBg = hashColor(name);
+  const worn = figure?.character ?? null;
+  const wornPalette = worn ? characterPalette(worn) : null;
+  const wornRarity = worn ? RARITY_COLORS[worn.rarity] ?? wornPalette!.accent : null;
 
 
   return (
@@ -77,11 +85,37 @@ function AvatarViewerContent({ visible, uri, name, onClose }: Props) {
             <Text style={[styles.nameTxt, { color: colors.text }]} numberOfLines={1}>
               {name}
             </Text>
+            {worn ? (
+              <View style={styles.statusRow}>
+                <View style={[styles.statusDot, { backgroundColor: wornRarity! }]} />
+                <Text style={[styles.statusTxt, { color: wornRarity! }]} numberOfLines={1}>
+                  {worn.status_label}
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
 
         <Pressable onPress={(e) => e.stopPropagation()}>
-          {uri ? (
+          {worn && wornPalette ? (
+            <View style={{ width: size, height: size, borderRadius: 16, overflow: "hidden" }}>
+              <LinearGradient
+                colors={[wornPalette.accent + "3D", wornPalette.metal + "14"]}
+                start={{ x: 0.15, y: 0 }}
+                end={{ x: 0.85, y: 1 }}
+                style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}
+              />
+              <View style={styles.figureWrap}>
+                <AvatarFigure
+                  character={figure?.character}
+                  head={figure?.head}
+                  outfit={figure?.outfit}
+                  accessory={figure?.accessory}
+                  size={Math.round(size * 0.82)}
+                />
+              </View>
+            </View>
+          ) : uri ? (
             <Image
               source={{ uri }}
               style={{
@@ -151,6 +185,30 @@ const styles = StyleSheet.create({
   nameTxt: {
     fontSize: 18,
     fontFamily: "Inter_600SemiBold",
+  },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 4,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  statusTxt: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  figureWrap: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
   },
   fallback: {
     alignItems: "center",
