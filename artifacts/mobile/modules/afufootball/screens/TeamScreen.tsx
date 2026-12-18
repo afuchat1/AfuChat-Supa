@@ -22,6 +22,7 @@ import {
   Screen,
   StateCard,
 } from "../components/primitives";
+import { SessionExpiredCard } from "../components/SessionExpiredCard";
 import { typography as ty, useFootballTheme } from "../theme";
 
 export function TeamScreen() {
@@ -90,7 +91,9 @@ export function TeamScreen() {
       />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 28 }}>
-        {teamQuery.error ? (
+        {teamQuery.sessionExpired ? (
+          <SessionExpiredCard />
+        ) : teamQuery.error ? (
           <StateCard
             tone="error"
             icon="cloud-offline-outline"

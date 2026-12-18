@@ -31,7 +31,7 @@ import UserName from "@/components/ui/UserName";
 let ViewShot: any = ({ children, style, ...rest }: any) => <View style={style} {...rest}>{children}</View>;
 try { ViewShot = require("react-native-view-shot").default; } catch (_) {}
 
-const BRAND = Colors.brand;
+const BRAND = Colors.brandOnDark;
 const CEO_HANDLE = "amkaweesi";
 
 type MemberRole = "ceo" | "staff" | "member";

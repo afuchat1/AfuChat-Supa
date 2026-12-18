@@ -1,7 +1,6 @@
 import React from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { Image, Text, TouchableOpacity, View } from "react-native";
-import Colors from "@/constants/colors";
 
 export type PaymentProvider = "whop" | "pesapal";
 
@@ -67,11 +66,11 @@ export function PaymentProviderPicker({
               <Ionicons
                 name="card-outline"
                 size={26}
-                color={storeOption.selected ? Colors.brand : colors.textMuted}
+                color={storeOption.selected ? colors.accent : colors.textMuted}
               />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ color: storeOption.selected ? Colors.brand : colors.text, fontSize: 14, fontFamily: "Inter_600SemiBold" }}>
+              <Text style={{ color: storeOption.selected ? colors.accent : colors.text, fontSize: 14, fontFamily: "Inter_600SemiBold" }}>
                 {storeOption.label}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 }}>
@@ -81,7 +80,7 @@ export function PaymentProviderPicker({
             <Ionicons
               name={storeOption.selected ? "radio-button-on" : "radio-button-off"}
               size={20}
-              color={storeOption.selected ? Colors.brand : colors.textMuted}
+              color={storeOption.selected ? colors.accent : colors.textMuted}
             />
           </TouchableOpacity>
         )}
@@ -115,14 +114,14 @@ export function PaymentProviderPicker({
                 <PaymentProviderLogo provider={provider} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ color: selected ? Colors.brand : colors.text, fontSize: 14, fontFamily: "Inter_600SemiBold" }}>
+                <Text style={{ color: selected ? colors.accent : colors.text, fontSize: 14, fontFamily: "Inter_600SemiBold" }}>
                   {label}
                 </Text>
               </View>
               <Ionicons
                 name={selected ? "radio-button-on" : "radio-button-off"}
                 size={20}
-                color={selected ? Colors.brand : colors.textMuted}
+                color={selected ? colors.accent : colors.textMuted}
               />
             </TouchableOpacity>
           );

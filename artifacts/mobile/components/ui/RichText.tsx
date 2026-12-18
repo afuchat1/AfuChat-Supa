@@ -15,7 +15,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Linking, StyleSheet, Text } from "react-native";
 import Image from "@/components/ui/OptimizedImage";
 import { router } from "expo-router";
-import { useAppAccent } from "@/context/AppAccentContext";
 import { useOpenLink, useOpenLinkActions } from "@/lib/useOpenLink";
 import { useAuth } from "@/context/AuthContext";
 import { navigateToProfile } from "@/lib/navigateToProfile";
@@ -25,6 +24,10 @@ import {
   type MentionTarget,
 } from "@/lib/mentionProfiles";
 import { useTheme } from "@/hooks/useTheme";
+import { useLanguage } from "@/context/LanguageContext";
+import { inkOn } from "@/lib/contrastInk";
+import { hostOfUrl } from "@/lib/openExternalLink";
+import { findPublicRoute } from "@/lib/publicRoutes";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -40,6 +43,7 @@ type SpanType =
   | "url"
   | "mention"
   | "hashtag"
+  | "route"
   | "email";
 
 type Span = {
@@ -60,7 +64,7 @@ type Span = {
  *   URL / www / email / @mention / #hashtag
  */
 export const INLINE_RE =
-  /((?:^|\n)>[ \t]?[^\n]*|\*\*[^*\n]+?\*\*|(?<![A-Za-z0-9_])__[^_\n]+?__(?![A-Za-z0-9_])|~~[^~\n]+?~~|\|\|[^|\n]+?\|\||`[^`\n]+?`|(?<![A-Za-z0-9_])_[^_\n]+?_(?![A-Za-z0-9_])|https?:\/\/[^\s<)"'\]]+|www\.[^\s<)"'\]]+\.[^\s<)"'\]]{2,}|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|@[A-Za-z0-9_]{1,30}|#[A-Za-z0-9_]{2,30})/g;
+  /((?:^|\n)>[ \t]?[^\n]*|\*\*[^*\n]+?\*\*|(?<![A-Za-z0-9_])__[^_\n]+?__(?![A-Za-z0-9_])|~~[^~\n]+?~~|\|\|[^|\n]+?\|\||`[^`\n]+?`|(?<![A-Za-z0-9_])_[^_\n]+?_(?![A-Za-z0-9_])|https?:\/\/[^\s<)"'\]]+|www\.[^\s<)"'\]]+\.[^\s<)"'\]]{2,}|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}|@[A-Za-z0-9_]{1,30}|#[A-Za-z0-9_]{2,30}|(?<![A-Za-z0-9_@/.])\/[a-z0-9][a-z0-9\-\/]{0,48})/g;
 
 function parseRichText(text: string): Span[] {
   if (!text) return [];
@@ -95,6 +99,10 @@ function parseRichText(text: string): Span[] {
         spans.push({ text: m, type: "mention" });
       } else if (m.startsWith("#")) {
         spans.push({ text: m, type: "hashtag" });
+      } else if (m.startsWith("/")) {
+        // Only pages of ours are linkable; anything else stays plain text.
+        const route = findPublicRoute(m);
+        spans.push(route ? { text: route.path, type: "route" } : { text: m, type: "text" });
       } else if (m.includes("@") && !m.startsWith("http")) {
         spans.push({ text: m, type: "email" });
       } else {
@@ -148,8 +156,8 @@ function extractColor(style: any, fallback: string): string {
  * Renders a tagged @handle with the avatar of whatever owns it — a profile,
  * a public channel, or a group chat. In posts the label is the owner's name;
  * in chats it stays the real @username that was typed. Both remain tappable to
- * that exact destination. A handle that resolves to nothing renders inactive:
- * plain, not bold, not tappable.
+ * that exact destination. A handle that resolves to nothing keeps the same
+ * filled pill, but is not tappable.
  */
 function MentionAvatar({
   handle,
@@ -162,7 +170,6 @@ function MentionAvatar({
   mentionColor: string;
   display: "handle" | "name";
 }) {
-  const { colors } = useTheme();
   const raw = handle.replace("@", "").toLowerCase();
   const [target, setTarget] = useState<MentionTarget | null | undefined>(getCachedMentionTarget(raw));
 
@@ -175,30 +182,35 @@ function MentionAvatar({
     return () => { cancelled = true; };
   }, [raw]);
 
-  // Unresolved (still loading or unknown) renders as inactive text.
+  // Solid pill with contrast-aware ink — the same treatment AfuAI tags use.
+  const ink = inkOn(mentionColor);
+
+  // Unresolved (still loading or unknown) keeps the same filled pill so every
+  // tag stays just as visible; it simply leads nowhere when tapped.
   if (!target) {
     return (
-      <Text style={[styles.mentionInactive, { color: colors.textMuted }]}>@{raw}</Text>
+      <Text style={[styles.tagPill, { color: ink, backgroundColor: mentionColor }]}>@{raw}</Text>
     );
   }
 
   const ownerName = target.displayName?.trim() || "";
   const label = display === "name" && ownerName ? ownerName : `@${raw}`;
   const initial = (display === "name" && ownerName ? ownerName : raw).charAt(0).toUpperCase() || "?";
-  const avatarBackground = /^#[\da-f]{6}$/i.test(mentionColor)
-    ? `${mentionColor}22`
-    : "rgba(127,127,127,0.18)";
 
   return (
-    <Text onPress={onPress} suppressHighlighting>
+    <Text
+      onPress={onPress}
+      suppressHighlighting
+      style={[styles.tagPill, { backgroundColor: mentionColor }]}
+    >
       {target.avatarUrl ? (
         <Image source={{ uri: target.avatarUrl }} style={styles.mentionAvatar} />
       ) : (
-        <Text style={[styles.mentionAvatarPlaceholder, { color: mentionColor, backgroundColor: avatarBackground }]}>
+        <Text style={[styles.mentionAvatarPlaceholder, { color: ink, backgroundColor: `${ink}33` }]}>
           {initial}
         </Text>
       )}
-      <Text style={[styles.mention, { color: mentionColor }]}> {label}</Text>
+      <Text style={[styles.mention, { color: ink }]}> {label}</Text>
     </Text>
   );
 }
@@ -267,11 +279,15 @@ export function RichText({
   mentionDisplay = "handle",
   tail,
 }: RichTextProps) {
-  const { accent } = useAppAccent();
+  const { colors } = useTheme();
+  const { t } = useLanguage();
   const openLink = useOpenLink();
   const { showLinkSheet } = useOpenLinkActions();
   const { session } = useAuth();
-  const effectiveLinkColor = linkColor ?? accent;
+  // Theme-resolved accent, so tags and links stay visible on dark surfaces too.
+  const effectiveLinkColor = linkColor ?? colors.accent;
+  // Hashtags are filled pills: the tag colour is the fill, this is the ink.
+  const tagInk = inkOn(effectiveLinkColor);
 
   function handlePress(span: Span) {
     switch (span.type) {
@@ -291,6 +307,10 @@ export function RichText({
       case "hashtag": {
         const tag = span.text.replace("#", "");
         router.push({ pathname: "/app/afusearch", params: { tag } } as any);
+        break;
+      }
+      case "route": {
+        router.push(span.text as any);
         break;
       }
     }
@@ -380,11 +400,14 @@ export function RichText({
                 </Text>
               </Text>
             );
-          case "url":
+          case "url": {
+            // A link leaves the app, so it shows as one compact chip instead of
+            // a long address, and tapping it warns before opening.
+            const host = hostOfUrl(span.text);
             return (
               <Text
                 key={i}
-                style={[styles.link, { color: effectiveLinkColor }]}
+                style={[styles.tagPill, { color: tagInk, backgroundColor: effectiveLinkColor }]}
                 onPress={() => handlePress(span)}
                 onLongPress={selectable ? undefined : () => {
                   let url = span.text;
@@ -394,14 +417,34 @@ export function RichText({
                 selectable={selectable}
                 suppressHighlighting
               >
-                {span.text}
+                {host ? (
+                  <Image
+                    source={{ uri: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64` }}
+                    style={styles.linkFavicon}
+                  />
+                ) : null}
+                <Text style={[styles.mention, { color: tagInk }]}>{` ${t("Link")} ›`}</Text>
+              </Text>
+            );
+          }
+          case "route":
+            // A page of ours: the route name without its slash, opening it here.
+            return (
+              <Text
+                key={i}
+                style={[styles.tagPill, styles.routePill, { color: tagInk, backgroundColor: effectiveLinkColor }]}
+                onPress={() => handlePress(span)}
+                selectable={selectable}
+                suppressHighlighting
+              >
+                {span.text.slice(1)}
               </Text>
             );
           case "hashtag":
             return (
               <Text
                 key={i}
-                style={[styles.bold, { color: inheritedColor }]}
+                style={[styles.tagPill, { color: tagInk, backgroundColor: effectiveLinkColor }]}
                 onPress={() => handlePress(span)}
                 selectable={selectable}
                 suppressHighlighting
@@ -479,8 +522,23 @@ const styles = StyleSheet.create({
   mention: {
     fontFamily: "Inter_600SemiBold",
   },
-  mentionInactive: {
-    fontFamily: "Inter_400Regular",
+  /** A page name is always bold, wherever it is shown. */
+  routePill: {
+    fontFamily: "Inter_700Bold",
+  },
+  /** Solid pill behind every tag — mentions and hashtags alike. */
+  tagPill: {
+    fontFamily: "Inter_600SemiBold",
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  linkFavicon: {
+    width: 12,
+    height: 12,
+    borderRadius: 2,
+    overflow: "hidden" as const,
+    verticalAlign: "middle" as any,
   },
   mentionAvatar: {
     width: 16,

@@ -28,6 +28,7 @@ import {
   Segmented,
   StateCard,
 } from "../components/primitives";
+import { SessionExpiredCard } from "../components/SessionExpiredCard";
 import { typography as ty, useFootballTheme } from "../theme";
 
 type Tab = "summary" | "stats" | "lineups";
@@ -189,7 +190,9 @@ export function MatchScreen() {
       />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 28 }}>
-        {match.error ? (
+        {match.sessionExpired ? (
+          <SessionExpiredCard />
+        ) : match.error ? (
           <StateCard
             tone="error"
             icon="cloud-offline-outline"

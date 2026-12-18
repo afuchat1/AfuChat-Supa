@@ -26,7 +26,7 @@ const BUILD   = (Constants.expoConfig?.android as any)?.versionCode
   ? String((Constants.expoConfig?.android as any).versionCode)
   : "232";
 
-const ACCENT = Colors.brand;
+
 
 // ─── Feature cards ────────────────────────────────────────────────────────────
 // Reflects the actual screens and capabilities in the app.
@@ -99,6 +99,7 @@ const GITHUB_URL = "https://github.com/afuchat1/AfuChat-Supa";
 
 export default function AboutScreen() {
   const { colors, isDark } = useTheme();
+  const ACCENT = colors.accent;
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const [donateOpen, setDonateOpen] = useState(false);

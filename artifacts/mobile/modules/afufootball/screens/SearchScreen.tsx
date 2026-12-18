@@ -18,6 +18,7 @@ import {
   Skeleton,
   StateCard,
 } from "../components/primitives";
+import { SessionExpiredCard } from "../components/SessionExpiredCard";
 import { useFootballTheme } from "../theme";
 
 const SCOPES = [
@@ -80,6 +81,7 @@ export function SearchScreen({ embedded = false }: { embedded?: boolean } = {}) 
   const leagueRows = leagues.result?.response ?? [];
   const loading = !!search && (teams.loading || leagues.loading);
   const error = teams.error ?? leagues.error;
+  const sessionExpired = teams.sessionExpired || leagues.sessionExpired;
   const nothingFound = !!search && !loading && !error && !teamRows.length && !leagueRows.length;
 
   const openTeam = useCallback((id: string) => {
@@ -122,7 +124,9 @@ export function SearchScreen({ embedded = false }: { embedded?: boolean } = {}) 
 
         {loading ? <LoadingGroup /> : null}
 
-        {error ? (
+        {sessionExpired ? (
+          <SessionExpiredCard />
+        ) : error ? (
           <StateCard
             tone="error"
             icon="cloud-offline-outline"

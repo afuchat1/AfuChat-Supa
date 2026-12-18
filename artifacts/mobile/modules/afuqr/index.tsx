@@ -162,7 +162,7 @@ export default function AfuQRApp() {
           >
             <View style={s.resultTop}>
               <View style={[s.resultIconWrap, { backgroundColor: Colors.brand + "18" }]}>
-                <Ionicons name={typeInfo.icon} size={20} color={Colors.brand} />
+                <Ionicons name={typeInfo.icon} size={20} color={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[s.resultType, { color: colors.textMuted }]}>{typeInfo.label}</Text>

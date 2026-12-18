@@ -85,6 +85,8 @@ const ja: LocaleBundle = {
     "video": "動画",
   },
   phrases: {
+    "Link": "リンク",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "このリンクは AfuChat の外部サイトを開きます。表示内容は当社が管理するものではありません。",
     "{{count}} AI action left today": "今日はあと{{count}}回AIを利用できます",
     "{{count}} AI actions left today": "今日はあと{{count}}回AIを利用できます",
     "{{used}} of {{limit}} AI actions used today": "本日{{limit}}回中{{used}}回のAI操作を使用済み",

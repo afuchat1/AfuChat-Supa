@@ -85,6 +85,8 @@ const ru: LocaleBundle = {
     "video": "видео"
   },
   phrases: {
+    "Link": "Ссылка",
+    "This link opens a website outside AfuChat. We do not control what it shows.": "Эта ссылка открывает сайт за пределами AfuChat. Мы не контролируем его содержимое.",
     "{{count}} AI action left today": "Осталось {{count}} действие ИИ на сегодня",
     "{{count}} AI actions left today": "Осталось {{count}} действий ИИ на сегодня",
     "{{used}} of {{limit}} AI actions used today": "Сегодня использовано {{used}} из {{limit}} действий ИИ",

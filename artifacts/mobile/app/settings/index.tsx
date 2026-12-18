@@ -60,7 +60,7 @@ export default function SettingsScreen() {
     !widgetStatus.wasAdded &&
     !widgetStatus.dismissed;
 
-  const BRAND = Colors.brand;
+  const BRAND = colors.accent;
 
   return (
     <View style={[s.root, { backgroundColor: colors.backgroundSecondary }]}>

@@ -34,6 +34,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { formatCompactNumber, formatDate } from "@/lib/i18n";
 import { useTheme } from "@/hooks/useTheme";
 import UserName from "@/components/ui/UserName";
+import { RichText } from "@/components/ui/RichText";
 import { AvatarViewer } from "@/components/ui/AvatarViewer";
 import { ProfileCover } from "@/components/profile/ProfileCover";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
@@ -541,7 +542,9 @@ export default function MeScreen() {
           {renderProfileIdentity()}
 
           {!!profile?.bio && (
-            <Text style={[s.bio, { color: colors.text }]} numberOfLines={4}>{profile.bio}</Text>
+            <RichText style={[s.bio, { color: colors.text }]} numberOfLines={4} linkColor={colors.accent}>
+              {profile.bio}
+            </RichText>
           )}
 
           <View style={s.actionGrid}>

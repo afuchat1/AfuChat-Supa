@@ -40,12 +40,11 @@ import {
   formatShopAcoin,
   PLATFORM_FEE_PCT,
 } from "@/lib/shop";
-import Colors from "@/constants/colors";
 import { showAlert } from "@/lib/alert";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
+import Colors from "@/constants/colors";
 
-const BRAND = Colors.brand;
 const GOLD = "#D4A853";
 const SUCCESS = "#34C759";
 const DANGER = "#FF3B30";
@@ -64,6 +63,7 @@ function StarRow({ rating, setRating, interactive = true }: { rating: number; se
 
 function ChatBubble({ msg, isMine }: { msg: OrderMessage; isMine: boolean }) {
   const { colors } = useTheme();
+  const BRAND = colors.accent;
   const isSystem = msg.message.startsWith("✅") || msg.message.startsWith("⚠️") || msg.message.startsWith("💰") || msg.message.startsWith("Order placed");
   const time = new Date(msg.created_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true });
 
@@ -88,7 +88,7 @@ function ChatBubble({ msg, isMine }: { msg: OrderMessage; isMine: boolean }) {
         </View>
       )}
       <View style={{ maxWidth: "72%", gap: 3 }}>
-        <View style={[sb.bubble, isMine ? { backgroundColor: BRAND } : { backgroundColor: colors.surface }]}>
+        <View style={[sb.bubble, isMine ? { backgroundColor: Colors.brand } : { backgroundColor: colors.surface }]}>
           <Text style={{ color: isMine ? "#fff" : colors.text, fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20 }}>
             {msg.message}
           </Text>
@@ -103,6 +103,7 @@ export default function OrderDetailScreen() {
   const { id: orderId } = useLocalSearchParams<{ id: string }>();
   const { user, profile, refreshProfile } = useAuth();
   const { colors } = useTheme();
+  const BRAND = colors.accent;
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -472,7 +473,7 @@ export default function OrderDetailScreen() {
           <View style={[st.section, { backgroundColor: colors.surface }]}>
             <Text style={[st.sectionTitle, { color: colors.text }]}>Timeline</Text>
             <View style={st.timelineItem}>
-              <View style={[st.timelineDot, { backgroundColor: BRAND }]} />
+              <View style={[st.timelineDot, { backgroundColor: Colors.brand }]} />
               <View style={{ flex: 1 }}>
                 <Text style={[{ color: colors.text, fontFamily: "Inter_500Medium", fontSize: 13 }]}>Order placed</Text>
                 <Text style={[{ color: colors.textMuted, fontSize: 11 }]}>{new Date(order.created_at).toLocaleString()}</Text>
@@ -534,7 +535,7 @@ export default function OrderDetailScreen() {
               blurOnSubmit={false}
             />
             <TouchableOpacity
-              style={[st.sendBtn, { backgroundColor: messageText.trim() ? BRAND : colors.inputBg }]}
+              style={[st.sendBtn, { backgroundColor: messageText.trim() ? Colors.brand : colors.inputBg }]}
               onPress={handleSendMessage}
               disabled={!messageText.trim() || sending}
               activeOpacity={0.8}

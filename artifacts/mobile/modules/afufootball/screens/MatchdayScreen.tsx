@@ -25,6 +25,7 @@ import {
 } from "../data";
 import { useListScrollMemory } from "../scrollMemory";
 import { FixtureRow } from "../components/rows";
+import { SessionExpiredCard } from "../components/SessionExpiredCard";
 import {
   Group,
   IconButton,
@@ -51,7 +52,15 @@ function DateStrip({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingBottom: 14 }}
+      // The web scroll container defaults to flexGrow: 1, which stretched the
+      // day cards down the whole screen and pushed the fixtures list away.
+      style={{ flexGrow: 0, flexShrink: 0 }}
+      contentContainerStyle={{
+        paddingHorizontal: 20,
+        gap: 8,
+        paddingBottom: 14,
+        alignItems: "center",
+      }}
     >
       {DAY_OFFSETS.map((offset) => {
         const date = addDays(today, offset);
@@ -200,6 +209,8 @@ export function MatchdayScreen() {
 
   const empty = fixtures.loading ? (
     <LoadingRows />
+  ) : fixtures.sessionExpired ? (
+    <SessionExpiredCard />
   ) : fixtures.error ? (
     <StateCard
       tone="error"
@@ -222,6 +233,7 @@ export function MatchdayScreen() {
       <LargeTitle
         title="Football"
         subtitle={`${longDateLabel(date)} · Live scores & fixtures`}
+        onBack={() => safeRouter.back("/apps")}
         right={
           <View style={{ flexDirection: "row", gap: 8 }}>
             <IconButton

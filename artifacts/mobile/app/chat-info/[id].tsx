@@ -27,7 +27,6 @@ import { useTheme } from "@/hooks/useTheme";
 import { Avatar } from "@/components/ui/Avatar";
 import UserName from "@/components/ui/UserName";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
-import Colors from "@/constants/colors";
 import * as Haptics from "@/lib/haptics";
 import { showAlert } from "@/lib/alert";
 import { showToast } from "@/lib/toast";
@@ -232,7 +231,7 @@ export default function ChatInfoScreen() {
   // it floats on the chats canvas as its own raised card.
   const { width: windowWidth } = useWindowDimensions();
   const desktopPane = isDesktopChatPane(windowWidth);
-  const BRAND = accent ?? Colors.brand;
+  const BRAND = accent ?? colors.accent;
   const callStartingRef = useRef(false);
 
   // ── Core state ──────────────────────────────────────────────────────────────

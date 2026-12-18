@@ -9,7 +9,7 @@ import { useFollowToggle, useFollows } from "../data";
 import { useListScrollMemory } from "../scrollMemory";
 import { FollowRow } from "../components/rows";
 import { Group, LargeTitle, Screen, Skeleton, StateCard } from "../components/primitives";
-import { useFootballTheme } from "../theme";
+import { radius, useFootballTheme } from "../theme";
 
 export function FollowingScreen() {
   const t = useFootballTheme();
@@ -51,17 +51,17 @@ export function FollowingScreen() {
     setRefreshing(false);
   }, [follows.refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Every followed team or competition belongs to one list card, the way the
+  // provider's other grouped lists read, instead of a card per row.
   const renderItem = useCallback(
     ({ item, index }: { item: (typeof follows.items)[number]; index: number }) => (
-      <Group>
-        <FollowRow
-          item={item}
-          last={index === follows.items.length - 1}
-          onOpen={open}
-          onRemove={remove}
-          busy={busyId === item.entity_id}
-        />
-      </Group>
+      <FollowRow
+        item={item}
+        last={index === follows.items.length - 1}
+        onOpen={open}
+        onRemove={remove}
+        busy={busyId === item.entity_id}
+      />
     ),
     [follows.items.length, open, remove, busyId],
   );
@@ -93,7 +93,11 @@ export function FollowingScreen() {
 
   return (
     <Screen>
-      <LargeTitle title="Following" subtitle="Your teams and competitions" />
+      <LargeTitle
+        title="Following"
+        subtitle="Your teams and competitions"
+        onBack={() => safeRouter.back("/apps")}
+      />
       <FlatList
         ref={scroll.listRef}
         onScroll={scroll.onScroll}
@@ -104,7 +108,17 @@ export function FollowingScreen() {
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
         ListEmptyComponent={empty}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={
+          follows.items.length
+            ? {
+                marginHorizontal: 20,
+                marginBottom: 18,
+                borderRadius: radius.card,
+                backgroundColor: t.card,
+                overflow: "hidden",
+              }
+            : { paddingBottom: 24 }
+        }
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.tertiary} />

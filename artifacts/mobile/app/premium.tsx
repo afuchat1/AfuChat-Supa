@@ -205,7 +205,7 @@ const TIER_CONFIG: Record<string, TierCfg> = {
     ],
   },
   platinum: {
-    color: "#3934A3",
+    color: "#6C66D6",
     emoji: "💎",
     badge: "PLATINUM",
     sections: [

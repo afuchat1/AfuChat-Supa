@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { Avatar } from "@/components/ui/Avatar";
+import { inkOn } from "@/lib/contrastInk";
 
 /**
  * AfuAI replies often name people as `@handle`. This renders those handles as
@@ -106,14 +107,15 @@ function InlineRuns({ text, color, fontSize, lineHeight }: { text: string; color
 
 function MentionChip({ handle, user, accent, fontSize }: { handle: string; user: MentionUser | null; accent: string; fontSize: number }) {
   const label = `@${user?.handle || handle}`;
+  const ink = inkOn(accent);
   return (
     <Pressable
       accessibilityRole="link"
       onPress={() => router.push(`/@${user?.handle || handle}` as any)}
-      style={({ pressed }) => [styles.chip, { borderColor: accent + "55", backgroundColor: accent + "14" }, pressed && { opacity: 0.7 }]}
+      style={({ pressed }) => [styles.chip, { backgroundColor: accent, borderColor: accent }, pressed && { opacity: 0.7 }]}
     >
-      <Avatar uri={user?.avatar_url ?? null} name={user?.display_name || label} size={16} />
-      <Text style={[styles.chipText, { color: accent, fontSize: Math.max(fontSize - 2, 10) }]} numberOfLines={1}>
+      <Avatar uri={user?.avatar_url ?? null} name={user?.display_name || user?.handle || handle} size={16} />
+      <Text style={[styles.chipText, { color: ink, fontSize: Math.max(fontSize - 2, 10) }]} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
