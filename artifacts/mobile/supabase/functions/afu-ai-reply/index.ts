@@ -78,13 +78,48 @@ function clientAddress(request: Request): string {
   return forwarded.filter(Boolean).pop() || "unknown";
 }
 
+/** Latest general model; `engagera-pro` supersedes the retired 2.x aliases. */
+const ENGAGERA_MODEL = (Deno.env.get("ENGAGERA_MODEL") ?? "").trim() || "engagera-pro";
+/** Fastest tier, used for short helper tasks and the bounded legacy allowance. */
+const ENGAGERA_FAST_MODEL = (Deno.env.get("ENGAGERA_FAST_MODEL") ?? "").trim() || "engagera-lite";
+const ENGAGERA_LEGACY_MODEL = (Deno.env.get("ENGAGERA_LEGACY_MODEL") ?? "").trim() || ENGAGERA_FAST_MODEL;
+/** Moves the provider endpoint without a code change. */
+const ENGAGERA_BASE_URL = (Deno.env.get("ENGAGERA_BASE_URL") ?? "").trim().replace(/\/+$/, "");
+
+/** Models the provider serves today. Retired aliases are not listed on purpose. */
+const SERVED_MODELS = new Set([
+  "engagera-pro",
+  "engagera-lite",
+  "engagera-reason",
+  "engagera-code",
+  "engagera-vision",
+  "engagera-voice",
+  "engagera-image",
+]);
+
+/**
+ * Which model answers this request. A current name is honoured; a missing name
+ * or a retired alias (`engagera-2.0` / `engagera-2.1`) from an older build
+ * resolves to the current tier, so released apps keep working.
+ */
+function resolveModel(
+  requested?: unknown,
+  options: { fast?: boolean; legacy?: boolean } = {},
+): string {
+  const name = typeof requested === "string" ? requested.trim().toLowerCase() : "";
+  if (SERVED_MODELS.has(name)) return name;
+  if (options.legacy) return ENGAGERA_LEGACY_MODEL;
+  return options.fast ? ENGAGERA_FAST_MODEL : ENGAGERA_MODEL;
+}
+
 async function chatWithEngagera(
   supabaseUrl: string,
   messages: unknown[],
   maxTokens: number,
   apiKey: string,
+  model: string = resolveModel(),
 ): Promise<string> {
-  const response = await fetch(`${supabaseUrl}/functions/v1/chat`, {
+  const response = await fetch(`${ENGAGERA_BASE_URL || `${supabaseUrl}/functions/v1`}/chat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -92,9 +127,9 @@ async function chatWithEngagera(
     },
     body: JSON.stringify({
       messages,
-      model: "engagera-2.1",
+      model,
       max_tokens: maxTokens,
-       stream: false,
+      stream: false,
     }),
   });
   if (!response.ok) throw new Error(`Engagera error: ${response.status}`);
@@ -226,7 +261,13 @@ Deno.serve(async (request) => {
   const maxTokens = Math.min(Math.floor(requestedMax), tokenCeiling);
 
   try {
-    const reply = await chatWithEngagera(supabaseUrl, messages, maxTokens, apiKey);
+    const reply = await chatWithEngagera(
+      supabaseUrl,
+      messages,
+      maxTokens,
+      apiKey,
+      resolveModel(body?.model, { fast: fast === true, legacy: isLegacy }),
+    );
 
     // AfuAI conversation turn: save the answer here instead of on the client,
     // so it still lands when the user leaves the chat screen (or the app is

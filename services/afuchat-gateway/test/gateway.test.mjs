@@ -254,6 +254,40 @@ check(
   { quota: r.body.ai_quota, paths: calls.map((c) => c.path) },
 );
 
+// ── 12a-ii. the provider call names the current model, not a retired alias ──
+const chatBody = JSON.parse(calls.find((c) => c.path === "/functions/v1/chat")?.body ?? "{}");
+check(
+  "12a-ii afu-ai-reply asks for the current model",
+  chatBody.model === "engagera-pro" && chatBody.stream === false,
+  { model: chatBody.model },
+);
+
+// ── 12a-iii. `fast` asks for the fastest tier ───────────────────────────────
+reset();
+r = await call("/functions/v1/afu-ai-reply", {
+  method: "POST",
+  body: { messages: [{ role: "user", content: "hi" }], fast: true },
+});
+const fastBody = JSON.parse(calls.find((c) => c.path === "/functions/v1/chat")?.body ?? "{}");
+check(
+  "12a-iii fast requests use the fast model",
+  r.status === 200 && fastBody.model === "engagera-lite" && fastBody.max_tokens === 300,
+  { model: fastBody.model, max_tokens: fastBody.max_tokens },
+);
+
+// ── 12a-iv. a retired alias from an older build is still served ─────────────
+reset();
+r = await call("/functions/v1/afu-ai-reply", {
+  method: "POST",
+  body: { messages: [{ role: "user", content: "hi" }], model: "engagera-2.1" },
+});
+const retiredBody = JSON.parse(calls.find((c) => c.path === "/functions/v1/chat")?.body ?? "{}");
+check(
+  "12a-iv a retired model alias resolves to the current model",
+  r.status === 200 && retiredBody.model === "engagera-pro" && r.body.reply === "Hi from mock",
+  { model: retiredBody.model, reply: r.body.reply },
+);
+
 // ── 12b. a spent AI allowance stops the call before the provider ────────────
 reset();
 quotaAllowed = false;

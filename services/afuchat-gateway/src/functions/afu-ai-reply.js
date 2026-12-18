@@ -13,6 +13,7 @@
  *    quota stays bounded without breaking released apps.
  */
 
+import { chat as engageraChat, resolveModel } from "../lib/engagera.js";
 import { caller, rest, rpc, serviceKey, supabaseBase } from "../lib/supabase.js";
 
 export const requires = ["ENGAGERA_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"];
@@ -68,27 +69,6 @@ function clientAddress(request) {
   if (cf) return cf;
   const forwarded = (request.headers.get("x-forwarded-for") ?? "").split(",").map((part) => part.trim());
   return forwarded.filter(Boolean).pop() || "unknown";
-}
-
-async function chatWithEngagera(env, messages, maxTokens, apiKey) {
-  const response = await fetch(`${supabaseBase(env)}/functions/v1/chat`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-engagera-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      messages,
-      model: "engagera-2.1",
-      max_tokens: maxTokens,
-      stream: false,
-    }),
-  });
-  if (!response.ok) throw new Error(`Engagera error: ${response.status}`);
-  const data = await response.json();
-  const text = data?.message?.content ?? data?.content ?? "";
-  if (!text) throw new Error("Engagera returned empty content");
-  return text;
 }
 
 export async function handle(request, env, ctx) {
@@ -187,9 +167,14 @@ export async function handle(request, env, ctx) {
   // Never let the caller ask for an unbounded completion.
   const tokenCeiling = isLegacy ? LEGACY_MAX_TOKENS : 2048;
   const maxTokens = Math.min(Math.floor(requestedMax), tokenCeiling);
+  // The latest general model answers by default and `fast` asks for the fastest
+  // tier; the bounded legacy allowance always uses the fast tier. A retired
+  // alias such as `engagera-2.1` from an older build resolves to the current
+  // model instead of failing, so released apps keep working.
+  const model = resolveModel(env, body?.model, { fast: fast === true, legacy: isLegacy });
 
   try {
-    const reply = await chatWithEngagera(env, messages, maxTokens, apiKey);
+    const reply = await engageraChat(env, { messages, model, maxTokens, apiKey });
 
     // The answer was produced, so charge it to the user's shared budget now.
     if (!isLegacy) {
