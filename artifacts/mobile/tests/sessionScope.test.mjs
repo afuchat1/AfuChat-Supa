@@ -15,13 +15,9 @@ const SCANNED_DIRS = ["app", "components", "context", "lib", "modules"];
  * Afu product sharing this project. A session may only end when the user signs
  * out here or revokes that device from the signed-in devices list.
  *
- * The one deliberate exception is changing the password: that ends every
- * session on the account, which is the point of a password change.
+ * There is no exception: no flow in AfuChat, password change included, may end
+ * a session other than the one AfuChat itself is signed in with.
  */
-const PASSWORD_CHANGE_SIGNOUTS = {
-  "app/(auth)/login.tsx": 1,
-  "app/(auth)/reset-password.tsx": 1,
-};
 
 function sourceFiles(dir, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -32,7 +28,7 @@ function sourceFiles(dir, out = []) {
   return out;
 }
 
-test("only the password-change flows sign out globally", () => {
+test("no flow signs out globally", () => {
   const bare = {};
   for (const dir of SCANNED_DIRS) {
     for (const file of sourceFiles(join(root, dir))) {
@@ -43,5 +39,22 @@ test("only the password-change flows sign out globally", () => {
       if (count > 0) bare[relative(root, file)] = count;
     }
   }
-  assert.deepEqual(bare, PASSWORD_CHANGE_SIGNOUTS);
+  assert.deepEqual(bare, {});
+});
+
+test("signing out never targets another product's session", () => {
+  // Every Afu product signs in against this same Supabase project, but each
+  // sign-in is its own session: AfuChat's sign-out may only end the session
+  // AfuChat itself holds, so AfuCloud, AfuMovies and the rest stay signed in.
+  // "others" or "global" here would end their sessions too.
+  const scopes = new Set();
+  for (const dir of SCANNED_DIRS) {
+    for (const file of sourceFiles(join(root, dir))) {
+      const source = readFileSync(file, "utf8");
+      for (const match of source.matchAll(/\.auth\.signOut\(\s*\{[^}]*scope:\s*["']([a-z]+)["']/g)) {
+        scopes.add(match[1]);
+      }
+    }
+  }
+  assert.deepEqual([...scopes].sort(), ["local"]);
 });

@@ -187,7 +187,13 @@ function ForgotPasswordModal({ visible, onClose, accent }: { visible: boolean; o
     const { error: e2 } = await supabase.auth.updateUser({ password: newPwd });
     setLoading(false);
     if (e2) showAlert(t("Error"), e2.message);
-    else { showAlert(t("Password updated"), t("Your password has been changed. Please sign in.")); await supabase.auth.signOut(); onClose(); }
+    else {
+      showAlert(t("Password updated"), t("Your password has been changed. Please sign in."));
+      // This device only: a password change in AfuChat must not end the
+      // account's other sessions, in AfuChat or in another Afu product.
+      await supabase.auth.signOut({ scope: "local" });
+      onClose();
+    }
   }
 
   return (
