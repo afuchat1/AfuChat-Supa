@@ -594,7 +594,10 @@ export default function SignInScreen() {
       let postAuthRoute: any = returnTarget || "/(tabs)/chats";
       if (data.user) {
         if (!data.user.email_confirmed_at) {
-          await supabase.auth.signOut();
+          // Local scope only: signing in on this device must never revoke the
+          // account's other sessions (another phone, or another Afu product).
+          // Sessions end only when the user signs out or revokes a device.
+          await supabase.auth.signOut({ scope: "local" });
           setLoading(false);
           Keyboard.dismiss();
           setVerifyEmail(resolvedEmail); setVerifyVisible(true); return;
@@ -606,14 +609,14 @@ export default function SignInScreen() {
           postAuthRoute = { pathname: "/onboarding", params: { userId: data.user.id } } as any;
         }
         if (prof?.account_deleted) {
-          setLoading(false); await supabase.auth.signOut();
+          setLoading(false); await supabase.auth.signOut({ scope: "local" });
           showAlert("Account Deleted", "This account has been permanently deleted."); return;
         }
         if (prof?.scheduled_deletion_at) {
           const days = Math.max(0, Math.ceil((new Date(prof.scheduled_deletion_at).getTime() - Date.now()) / 86400000));
           setLoading(false);
           showAlert("Account Scheduled for Deletion", `Your account will be deleted in ${days} day${days !== 1 ? "s" : ""}. Restore it?`, [
-            { text: "Delete Anyway", style: "destructive", onPress: async () => supabase.auth.signOut() },
+            { text: "Delete Anyway", style: "destructive", onPress: async () => supabase.auth.signOut({ scope: "local" }) },
             { text: "Restore", style: "default", onPress: async () => { await supabase.from("profiles").update({ scheduled_deletion_at: null }).eq("id", data.user!.id); router.replace("/(tabs)/chats"); } },
           ]); return;
         }
