@@ -35,6 +35,7 @@ import { clearProfileCache } from "@/lib/profileCache";
 import { clearOnboardingCompleted, setOnboardingCompleted } from "@/lib/onboardingState";
 import { startOfflineSync, stopOfflineSync } from "@/lib/offlineSync";
 import { ensureAfuAiChat } from "@/lib/afuAiBot";
+import { registerCurrentDeviceSession } from "@/lib/sessionDevices";
 import { safeRouter } from "@/lib/navUtils";
 import {
   getActivePlanTier,
@@ -619,8 +620,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         removeStoredAccount(signedOutUserId).catch(() => {});
       }
 
-      // Sign out from Supabase (best-effort — works offline too via local clear).
-      void supabase.auth.signOut().catch(() => {});
+      // Sign out of THIS device only. Supabase's default scope is "global",
+      // which revokes every session on the account — the same account signed in
+      // on another phone, or on another Afu product sharing this project, would
+      // be thrown out too. Other devices are ended deliberately from the
+      // signed-in devices list instead.
+      void supabase.auth.signOut({ scope: "local" }).catch(() => {});
 
       // Route immediately. The local wipe and remote sign-out are deliberately
       // fire-and-forget so a hung native store/network cannot freeze navigation.
@@ -1090,6 +1095,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (session && profile && !isSwitchingRef.current && !isLinkingRef.current) {
       saveCurrentSession();
+      // Give this auth session a readable device label so the signed-in devices
+      // list (and the new-IP sign-in email) name the device instead of a raw
+      // user agent.
+      void registerCurrentDeviceSession().catch(() => {});
     }
   }, [session?.access_token, profile?.id]);
 

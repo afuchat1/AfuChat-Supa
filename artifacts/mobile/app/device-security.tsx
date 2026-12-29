@@ -16,8 +16,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { GlassBackButton } from "@/components/ui/GlassBackButton";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as Device from "expo-device";
 import { useAuth } from "@/context/AuthContext";
+import {
+  listDeviceSessions,
+  registerCurrentDeviceSession,
+  revokeDeviceSession,
+  revokeOtherDeviceSessions,
+  type DeviceSession,
+} from "@/lib/sessionDevices";
 import { useTheme } from "@/hooks/useTheme";
 import { supabase } from "@/lib/supabase";
 import Colors from "@/constants/colors";
@@ -35,17 +41,6 @@ import {
 
 let LocalAuthentication: typeof import("expo-local-authentication") | null = null;
 try { LocalAuthentication = require("expo-local-authentication"); } catch {}
-
-type DeviceSession = {
-  id: string;
-  device_name: string;
-  device_type: string;
-  platform: string;
-  last_seen: string;
-  ip_address: string;
-  is_current: boolean;
-  location?: string;
-};
 
 type SecurityPref = {
   two_factor_enabled: boolean;
@@ -172,31 +167,10 @@ export default function DeviceSecurityScreen() {
 
   const registerCurrentDevice = useCallback(async () => {
     if (!user) return;
-    const deviceName = Device.deviceName || Device.modelName || "This Device";
-    const platform = Platform.OS;
-    const deviceType = Device.deviceType === Device.DeviceType.TABLET ? "Tablet" : "Phone";
-
-    await supabase.from("device_sessions")
-      .update({ is_current: false })
-      .eq("user_id", user.id)
-      .eq("is_current", true);
-
-    const { data: existing } = await supabase.from("device_sessions")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("device_name", deviceName)
-      .eq("platform", platform)
-      .maybeSingle();
-
-    if (existing?.id) {
-      await supabase.from("device_sessions")
-        .update({ is_current: true, last_seen: new Date().toISOString() })
-        .eq("id", existing.id);
-    } else {
-      await supabase.from("device_sessions").insert({
-        user_id: user.id, device_name: deviceName, device_type: deviceType,
-        platform, is_current: true, last_seen: new Date().toISOString(),
-      });
+    try {
+      await registerCurrentDeviceSession();
+    } catch {
+      // The label is cosmetic — the session itself is already listed.
     }
   }, [user]);
 
@@ -206,11 +180,11 @@ export default function DeviceSecurityScreen() {
     try {
       await registerCurrentDevice();
 
-      const [{ data: prefData }, { data: sessionData }] = await Promise.all([
+      const [prefResult, sessionData] = await Promise.all([
         supabase.from("security_preferences").select("user_id, two_factor_enabled, require_pin, biometric_lock, screenshot_protection").eq("user_id", user.id).maybeSingle(),
-        supabase.from("device_sessions").select("id, device_name, device_type, platform, last_seen, ip_address, is_current, location").eq("user_id", user.id)
-          .order("is_current", { ascending: false }).order("last_seen", { ascending: false }),
+        listDeviceSessions(),
       ]);
+      const prefData = prefResult.data;
 
       if (prefData) setPrefs({ ...defaults, ...prefData });
 
@@ -223,7 +197,7 @@ export default function DeviceSecurityScreen() {
         biometric_lock: localBioEnabled,
       }));
 
-      setSessions(sessionData || []);
+      setSessions(sessionData);
 
       if (LocalAuthentication) {
         const [supported, enrolled] = await Promise.all([
@@ -349,9 +323,16 @@ export default function DeviceSecurityScreen() {
         text: "Revoke", style: "destructive",
         onPress: async () => {
           setRevoking(session.id);
-          await supabase.from("device_sessions").delete().eq("id", session.id);
-          setSessions((prev) => prev.filter((s) => s.id !== session.id));
-          setRevoking(null);
+          try {
+            // Ends that device's auth session; every other device, including
+            // this one and any other Afu product, stays signed in.
+            await revokeDeviceSession(session.id);
+            setSessions((prev) => prev.filter((s) => s.id !== session.id));
+          } catch (error) {
+            showAlert("Error", (error as Error)?.message);
+          } finally {
+            setRevoking(null);
+          }
         },
       },
     ]);
@@ -363,9 +344,13 @@ export default function DeviceSecurityScreen() {
       {
         text: "Sign Out All Others", style: "destructive",
         onPress: async () => {
-          await supabase.from("device_sessions").delete().eq("user_id", user!.id).eq("is_current", false);
-          setSessions((prev) => prev.filter((s) => s.is_current));
-          showAlert("Done", "All other devices have been signed out.");
+          try {
+            await revokeOtherDeviceSessions();
+            setSessions((prev) => prev.filter((s) => s.is_current));
+            showAlert("Done", "All other devices have been signed out.");
+          } catch (error) {
+            showAlert("Error", (error as Error)?.message);
+          }
         },
       },
     ]);
