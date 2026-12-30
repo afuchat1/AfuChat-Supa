@@ -77,7 +77,9 @@ export default function ResetPasswordNative() {
       if (e1) throw new Error(t("The code is invalid or expired."));
       const { error: e2 } = await supabase.auth.updateUser({ password: newPwd });
       if (e2) throw e2;
-      await supabase.auth.signOut();
+      // This device only: changing the password here must not end the
+      // account's other sessions, in AfuChat or in another Afu product.
+      await supabase.auth.signOut({ scope: "local" });
       showAlert(t("Password updated"), t("Your password has been changed. Please sign in."));
       router.replace("/(auth)/login");
     } catch (e: any) {
