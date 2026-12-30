@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
-const SCANNED_DIRS = ["app", "components", "context", "lib", "modules"];
+const SCANNED_DIRS = ["app", "components", "context", "hooks", "lib", "modules"];
 
 /**
  * Signing out must only ever end the session on this device.
@@ -28,18 +28,38 @@ function sourceFiles(dir, out = []) {
   return out;
 }
 
-test("no flow signs out globally", () => {
-  const bare = {};
+/**
+ * The arguments of every `signOut(` call, so the guard sees what the call
+ * actually passes instead of one exact spelling of it. The pattern tolerates
+ * `.auth` and `.signOut` split across lines; 200 characters is more than the
+ * option object of a sign-out call can take.
+ */
+function signOutCalls() {
+  const calls = [];
   for (const dir of SCANNED_DIRS) {
     for (const file of sourceFiles(join(root, dir))) {
       const source = readFileSync(file, "utf8");
-      // A bare `signOut()` takes the "global" default; anything passing an
-      // explicit scope is device-local (or deliberately chosen).
-      const count = source.match(/\.auth\.signOut\(\s*\)/g)?.length ?? 0;
-      if (count > 0) bare[relative(root, file)] = count;
+      for (const match of source.matchAll(/\.auth\s*\.\s*signOut\s*\(/g)) {
+        calls.push({
+          file: relative(root, file),
+          args: source.slice(match.index + match[0].length, match.index + match[0].length + 200),
+        });
+      }
     }
   }
-  assert.deepEqual(bare, {});
+  return calls;
+}
+
+test("no flow signs out globally", () => {
+  // A bare `signOut()`, `signOut({})` or `signOut(options)` all take the
+  // "global" default, so every call has to name its scope explicitly.
+  const withoutScope = {};
+  for (const call of signOutCalls()) {
+    if (!/^\s*\{\s*scope\s*:/.test(call.args)) {
+      withoutScope[call.file] = (withoutScope[call.file] ?? 0) + 1;
+    }
+  }
+  assert.deepEqual(withoutScope, {});
 });
 
 test("signing out never targets another product's session", () => {
@@ -48,13 +68,9 @@ test("signing out never targets another product's session", () => {
   // AfuChat itself holds, so AfuCloud, AfuMovies and the rest stay signed in.
   // "others" or "global" here would end their sessions too.
   const scopes = new Set();
-  for (const dir of SCANNED_DIRS) {
-    for (const file of sourceFiles(join(root, dir))) {
-      const source = readFileSync(file, "utf8");
-      for (const match of source.matchAll(/\.auth\.signOut\(\s*\{[^}]*scope:\s*["']([a-z]+)["']/g)) {
-        scopes.add(match[1]);
-      }
-    }
+  for (const call of signOutCalls()) {
+    const match = call.args.match(/^\s*\{\s*scope\s*:\s*["']([a-z]+)["']/);
+    if (match) scopes.add(match[1]);
   }
   assert.deepEqual([...scopes].sort(), ["local"]);
 });

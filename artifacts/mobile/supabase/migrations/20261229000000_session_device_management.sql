@@ -12,8 +12,11 @@
 --     others — which deletes that auth session and therefore only ends that
 --     device's session, never the caller's own.
 --
--- Nothing here signs a user out of another Afu product, and signing out of
--- AfuChat stays local to the device (see AuthContext.signOut).
+-- Signing out of AfuChat stays local to the device (see AuthContext.signOut),
+-- so it never ends another product's session. Revoking a device from the
+-- signed-in list is the one deliberate exception: it ends that session wherever
+-- it was created — including another Afu product — because it is the same
+-- session on the same account.
 
 -- ── device_sessions: bind a row to the auth session it describes ─────────────
 -- The app already keeps a friendly device label here. Linking it to

@@ -155,6 +155,7 @@ export default function DeviceSecurityScreen() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const [sessions, setSessions] = useState<DeviceSession[]>([]);
+  const [sessionsError, setSessionsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [prefs, setPrefs] = useState<SecurityPref>(defaults);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -180,11 +181,13 @@ export default function DeviceSecurityScreen() {
     try {
       await registerCurrentDevice();
 
-      const [prefResult, sessionData] = await Promise.all([
+      // Preferences and devices load independently: a device list that cannot
+      // be fetched (RPC not deployed yet, offline) must not blank the toggles.
+      const [prefResult, sessionResult] = await Promise.allSettled([
         supabase.from("security_preferences").select("user_id, two_factor_enabled, require_pin, biometric_lock, screenshot_protection").eq("user_id", user.id).maybeSingle(),
         listDeviceSessions(),
       ]);
-      const prefData = prefResult.data;
+      const prefData = prefResult.status === "fulfilled" ? prefResult.value.data : null;
 
       if (prefData) setPrefs({ ...defaults, ...prefData });
 
@@ -197,7 +200,12 @@ export default function DeviceSecurityScreen() {
         biometric_lock: localBioEnabled,
       }));
 
-      setSessions(sessionData);
+      if (sessionResult.status === "fulfilled") {
+        setSessions(sessionResult.value);
+        setSessionsError(false);
+      } else {
+        setSessionsError(true);
+      }
 
       if (LocalAuthentication) {
         const [supported, enrolled] = await Promise.all([
@@ -474,10 +482,20 @@ export default function DeviceSecurityScreen() {
               </View>
             )}
             ListEmptyComponent={
-              <View style={styles.empty}>
-                <Ionicons name="phone-portrait" size={48} color={colors.textMuted} />
-                <Text style={[styles.emptyText, { color: colors.textMuted }]}>No devices found</Text>
-              </View>
+              sessionsError ? (
+                <View style={styles.empty}>
+                  <Ionicons name="cloud-offline" size={48} color={colors.textMuted} />
+                  <Text style={[styles.emptyText, { color: colors.textMuted }]}>Couldn't load your devices</Text>
+                  <TouchableOpacity onPress={loadAll} hitSlop={8}>
+                    <Text style={[styles.retryText, { color: colors.accent }]}>Try again</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={styles.empty}>
+                  <Ionicons name="phone-portrait" size={48} color={colors.textMuted} />
+                  <Text style={[styles.emptyText, { color: colors.textMuted }]}>No devices found</Text>
+                </View>
+              )
             }
           />
         )
@@ -611,6 +629,7 @@ const styles = StyleSheet.create({
   deviceMeta: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17 },
   empty: { alignItems: "center", paddingTop: 60, gap: 12 },
   emptyText: { fontSize: 14, fontFamily: "Inter_400Regular" },
+  retryText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   secGroup: { fontSize: 11, fontFamily: "Inter_700Bold", letterSpacing: 0.5, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 8 },
   prefCard: { borderRadius: 14, overflow: "hidden", marginHorizontal: 14 },
   prefRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 14 },

@@ -64,8 +64,10 @@ BEGIN
     RAISE EXCEPTION 'Conversion is unavailable right now.';
   END IF;
 
-  -- Credit the rate-correct amount for the Nexa actually spent, so a stale
-  -- balance on an old client can neither overpay nor shortchange the wallet.
+  -- Credit the rate-correct amount for the whole balance drop. An old client
+  -- writes the balances it cached, so the drop also contains Nexa it earned
+  -- since: that Nexa is converted here rather than lost. The client can only
+  -- choose how much it writes off, never the credit it receives.
   v_credit := FLOOR((v_nexa_delta - CEIL(v_nexa_delta * v_fee / 100.0)) / v_rate);
 
   IF v_credit < 1 THEN
